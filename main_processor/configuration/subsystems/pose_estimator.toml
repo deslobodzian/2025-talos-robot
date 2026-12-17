@@ -1,0 +1,33 @@
+[subsystem]
+name = "pose_estimator"
+node = "//main_processor/pose_estimator:node"
+critical = false
+period_us = 5000
+backend = "ekf"
+cameras = [
+  "/vision/state/front_left",
+  "/vision/state/front_right",
+  "/vision/state/rear_left",
+  "/vision/state/rear_right",
+]
+max_observation_age_us = 1500000
+observation_future_tolerance_us = 20000
+drivetrain_timeout_us = 100000
+initial_x_m = 7.15
+initial_y_m = 4.026
+initial_yaw_rad = 3.141593
+max_innovation_m = 3.0
+max_yaw_innovation_rad = 0.2618
+
+[kalman]
+state_std_x_m = 0.1
+state_std_y_m = 0.1
+state_std_yaw_rad = 0.1
+
+[factor_graph]
+odometry_std_x_m = 0.01
+odometry_std_y_m = 0.01
+odometry_std_yaw_rad = 0.005
+prior_std_x_m = 1.0
+prior_std_y_m = 1.0
+prior_std_yaw_rad = 0.5

@@ -1,0 +1,25 @@
+[subsystem]
+name = "superstructure"
+period_us = 10000
+target_source = "super"
+safe_transit_elevator_m = 0.42
+safe_wrist_min_rad = 0.20
+safe_wrist_max_rad = 1.85
+wrist_intake_clearance_rad = 0.50
+intake_retract_guard_angle_rad = 0.15
+intake_deployed_roller_threshold_rad = 0.80
+
+[poses.stow]
+elevator_height_m = 0.05
+wrist_angle_rad = 1.35
+intake_angle_rad = 0.0
+
+[poses.coral_l4]
+elevator_height_m = 1.45
+wrist_angle_rad = 1.15
+intake_angle_rad = 0.0
+
+[poses.handoff]
+elevator_height_m = 0.18
+wrist_angle_rad = -0.15
+intake_angle_rad = 0.0

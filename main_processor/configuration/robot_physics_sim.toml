@@ -1,0 +1,134 @@
+include = "robot.toml"
+
+[robot]
+# The 2025 REEFSCAPE MuJoCo gateway's config: the launcher and hardware_node
+# refuse it without --sim.
+simulation_only = true
+sim_gateway = "//main_processor/simulation/reefscape_2025:sim_gateway"
+
+[studio]
+field_glb = "bazel-bin/main_processor/simulation/reefscape_2025/reefscape_2025.glb"
+robot_glb = "bazel-bin/main_processor/configuration/robot.glb"
+# Enable disabled-only Studio writes (/drive auto selection, live PID/param
+# tuning) in local simulation; robot_field.toml keeps this off (REQ-SAFE-49).
+allow_disabled_writes = true
+
+# Facing Blue Reef Tag 21 at (5.321, 4.026), clear of starting line (7.56 m).
+[simulation.start_pose]
+x_m = 7.15
+y_m = 4.026
+yaw_rad = 3.141593
+
+[simulation.mujoco]
+robot_model = "mujoco/robot.xml"
+seed = 1
+sleeping = true
+pieces_every_ticks = 3
+
+# Ground Coral intake + rear-to-center funnel feeding funnel_handoff into
+# coral_capture when superstructure holds HANDOFF (recapture_cooldown_s = 0.0
+# so coral_roller can capture immediately on handoff).
+[[simulation.mujoco.manipulators]]
+name = "coral_intake"
+mode = "hopper"
+capture_site = "intake_capture"
+gate_joint = "intake_pivot_hinge"
+min_gate_position = 0.80
+max_gate_position = 1.50
+roller_joint = "intake_roller_hinge"
+roller_sign = 1.0
+min_roller_speed_radps = 20.0
+max_capture_speed_mps = 6.0
+eject_speed_radps = 20.0
+eject_site = "intake_eject"
+eject_velocity_mps = 2.0
+recapture_cooldown_s = 0.0
+slot_sites = ["funnel_slot_0"]
+capacity = 1
+capture_preloaded_in_slots = true
+feed_joint = "funnel_roller_hinge"
+feed_sign = 1.0
+min_feed_speed_radps = 15.0
+feed_rate_hz = 4.0
+release_site = "funnel_handoff"
+release_velocity_mps = 1.6
+
+# Coral roller end-effector on wrist body.
+[[simulation.mujoco.manipulators]]
+name = "coral_roller"
+mode = "grasp"
+capture_site = "coral_capture"
+hold_site = "coral_hold"
+eject_site = "coral_eject"
+roller_joint = "coral_roller_hinge"
+roller_sign = 1.0
+min_roller_speed_radps = 15.0
+eject_speed_radps = 20.0
+eject_velocity_mps = 2.2
+recapture_cooldown_s = 0.35
+grasp_stiffness_n_per_m = 400.0
+grasp_damping_n_per_mps = 25.0
+grasp_rot_stiffness_nm_per_rad = 4.0
+grasp_rot_damping_nm_per_radps = 0.05
+breakaway_force_n = 120.0
+release_on_gate_open = false
+
+# Algae roller end-effector on wrist body.
+[[simulation.mujoco.manipulators]]
+name = "algae_roller"
+mode = "grasp"
+capture_site = "algae_capture"
+hold_site = "algae_hold"
+eject_site = "algae_eject"
+roller_joint = "algae_roller_hinge"
+roller_sign = 1.0
+min_roller_speed_radps = 15.0
+eject_speed_radps = 20.0
+eject_velocity_mps = 4.8
+recapture_cooldown_s = 0.35
+grasp_stiffness_n_per_m = 450.0
+grasp_damping_n_per_mps = 28.0
+grasp_rot_stiffness_nm_per_rad = 4.0
+grasp_rot_damping_nm_per_radps = 0.05
+breakaway_force_n = 140.0
+release_on_gate_open = false
+
+[simulation.mujoco.vision]
+field_layout = "mujoco/2025-reefscape-welded.json"
+cameras = [
+  "front_left",
+  "front_right",
+  "rear_left",
+  "rear_right",
+]
+publish_detections = true
+detection_hz = 30.0
+simulate_monocular_depth = false
+pixel_noise_std_px = 1.5
+dropout_prob = 0.02
+objective_sites = [
+  { site = "blue_reef", radius_m = 0.832, id = 1 },
+  { site = "red_reef", radius_m = 0.832, id = 2 },
+]
+
+[subsystems.drivetrain]
+integrate_heading = false
+
+[subsystems.world]
+detection_topics = ["/sim/event/detections"]
+
+[subsystems.end_effector.digital_inputs.coral_beam]
+sim_sensor = "coral_beam"
+sim_closed_reads = true
+
+[subsystems.end_effector.digital_inputs.algae_beam]
+sim_sensor = "algae_beam"
+sim_closed_reads = true
+
+[subsystems.coral_intake.digital_inputs.funnel_beam]
+sim_sensor = "funnel_beam"
+sim_closed_reads = true
+
+[subsystems.vision]
+pixel_noise_std = 0.15
+min_tag_px = 24

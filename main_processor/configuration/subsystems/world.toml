@@ -1,0 +1,25 @@
+[subsystem]
+name = "world"
+node = "//main_processor/world:node"
+critical = false
+period_us = 20000
+camera_subsystem = "vision"
+cameras = [
+  "front_left",
+  "front_right",
+  "rear_left",
+  "rear_right",
+]
+ego_pose_topic = "/ego_pose3d/state"
+detection_topics = ["/vision/event/detections"]
+# 2025 REEFSCAPE Coral cylinder radius (4.5 in OD -> 0.05715 m).
+piece_radius_m = 0.05715
+piece_center_z_m = 0.05715
+robot_radius_m = 0.45
+robot_center_z_m = 0.25
+objective_radius_m = 0.832
+objective_height_m = 1.83
+allow_size_range_prior = true
+confirm_hits = 2
+pose_timeout_us = 150000
+vision_timeout_us = 2000000

@@ -1,0 +1,119 @@
+"""Verifies the generated articulated robot.glb for Studio's 3D viewport (REQ-DEV-42, REQ-DEV-56)."""
+
+import json
+from pathlib import Path
+import struct
+import unittest
+
+from frc.simulation import robot_glb
+
+_ROBOT_XML = Path("main_processor/configuration/mujoco/robot.xml")
+_ROBOT_GLB = Path("main_processor/configuration/mujoco/robot.glb")
+_GLB_MAGIC = b"glTF"
+_GLB_VERSION = 2
+_GLB_HEADER_BYTES = 12
+_GLB_CHUNK_HEADER_BYTES = 8
+_GLB_ALIGN = 4
+_EXPECTED_JOINT_COUNT = 16
+
+
+def _parse_glb(raw: bytes) -> tuple[dict, bytes]:
+    if len(raw) < _GLB_HEADER_BYTES + 2 * _GLB_CHUNK_HEADER_BYTES:
+        raise AssertionError(f"GLB too short: {len(raw)}")
+    magic, version, total_len = struct.unpack_from("<4sII", raw, 0)
+    if magic != _GLB_MAGIC or version != _GLB_VERSION or total_len != len(raw):
+        raise AssertionError("invalid GLB header")
+    json_len, json_type = struct.unpack_from("<I4s", raw, _GLB_HEADER_BYTES)
+    if json_type != b"JSON" or json_len % _GLB_ALIGN != 0:
+        raise AssertionError("invalid GLB JSON chunk")
+    json_start = _GLB_HEADER_BYTES + _GLB_CHUNK_HEADER_BYTES
+    json_end = json_start + json_len
+    model = json.loads(raw[json_start:json_end].decode("utf-8"))
+    bin_len, bin_type = struct.unpack_from("<I4s", raw, json_end)
+    if bin_type != b"BIN\0" or bin_len % _GLB_ALIGN != 0:
+        raise AssertionError("invalid GLB BIN chunk")
+    bin_start = json_end + _GLB_CHUNK_HEADER_BYTES
+    return model, raw[bin_start : bin_start + bin_len]
+
+
+class RobotGlbTest(unittest.TestCase):
+    # REQ-DEV-42
+    # REQ-DEV-56
+    # REQ-R3
+    def test_robot_glb_is_deterministic_and_has_articulated_joints(self) -> None:
+        raw = _ROBOT_GLB.read_bytes()
+        scene = robot_glb.parse_robot_mjcf_scene(_ROBOT_XML.read_text(encoding="utf-8"))
+        regenerated = robot_glb.build_robot_glb(
+            scene.meshes, scene.geoms, joints=scene.joints
+        )
+        self.assertEqual(raw, regenerated)
+
+        model, binary = _parse_glb(raw)
+        self.assertGreater(len(binary), 1024)
+        self.assertEqual(model["asset"]["version"], "2.0")
+
+        joints = {}
+        for node in model["nodes"]:
+            extras = node.get("extras")
+            if isinstance(extras, dict) and "talos_joint" in extras:
+                tj = extras["talos_joint"]
+                joints[tj["name"]] = tj
+
+        self.assertEqual(len(joints), _EXPECTED_JOINT_COUNT)
+        self.assertEqual(
+            joints["elevator_carriage_slide"]["channel"],
+            "elevator/state/height_m",
+        )
+        self.assertEqual(joints["elevator_carriage_slide"]["mode"], "position_m")
+        self.assertEqual(joints["elevator_carriage_slide"]["scale"], 1.0)
+        self.assertEqual(joints["elevator_carriage_slide"]["range"], [0.0, 1.55])
+
+        self.assertEqual(
+            joints["elevator_stage1_slide"]["channel"],
+            "elevator/state/height_m",
+        )
+        self.assertEqual(joints["elevator_stage1_slide"]["mode"], "position_m")
+        self.assertEqual(joints["elevator_stage1_slide"]["scale"], 0.5)
+        self.assertEqual(joints["elevator_stage1_slide"]["range"], [0.0, 0.775])
+
+        self.assertEqual(joints["wrist_hinge"]["channel"], "wrist/state/angle_rad")
+        self.assertEqual(joints["wrist_hinge"]["mode"], "position_rad")
+        self.assertEqual(joints["wrist_hinge"]["axis"], [0.0, 1.0, 0.0])
+        self.assertEqual(joints["wrist_hinge"]["range"], [-0.35, 2.35])
+
+        self.assertEqual(
+            joints["coral_roller_hinge"]["channel"],
+            "end_effector/state/coral_velocity_rps",
+        )
+        self.assertEqual(joints["coral_roller_hinge"]["mode"], "velocity_rps")
+        self.assertEqual(
+            joints["algae_roller_hinge"]["channel"],
+            "end_effector/state/algae_velocity_rps",
+        )
+        self.assertEqual(joints["algae_roller_hinge"]["mode"], "velocity_rps")
+        self.assertEqual(
+            joints["intake_pivot_hinge"]["channel"],
+            "coral_intake/state/angle_rad",
+        )
+        self.assertEqual(joints["intake_pivot_hinge"]["range"], [0.0, 1.45])
+        self.assertEqual(
+            joints["intake_roller_hinge"]["channel"],
+            "coral_intake/state/roller_velocity_rps",
+        )
+        self.assertEqual(
+            joints["funnel_roller_hinge"]["channel"],
+            "coral_intake/state/funnel_velocity_rps",
+        )
+        for idx, mod in enumerate(("back_left", "back_right", "front_left", "front_right")):
+            self.assertEqual(
+                joints[f"{mod}_steer_joint"]["channel"],
+                f"drivetrain/state/module{idx}/angle_rad",
+            )
+            self.assertEqual(
+                joints[f"{mod}_drive_joint"]["channel"],
+                f"drivetrain/state/module{idx}/distance_m",
+            )
+
+
+if __name__ == "__main__":
+    unittest.main()

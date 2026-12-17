@@ -1,0 +1,60 @@
+[subsystem]
+name = "coral_intake"
+period_us = 10000
+min_angle_rad = 0.0
+max_angle_rad = 1.45
+angle_tolerance_rad = 0.04
+pivot_slot = 0
+roller_slot = 0
+funnel_slot = 0
+use_motion_magic = true
+funnel_beam_inverted = false
+
+[targets]
+teleop = ["super", "teleop"]
+autonomous = ["super", "auto"]
+
+[motors.intake_pivot_motor]
+type = "TalonFX"
+bus = "rio"
+can_id = 19
+inverted = false
+brake = true
+supply_limit_a = 30.0
+stator_limit_a = 60.0
+max_voltage = 12.0
+sensor_to_mechanism_ratio = 20.0
+max_velocity_rps = 8.0
+cruise_velocity_rps = 5.0
+acceleration_rps2 = 20.0
+position_frame = "rezero"
+slot0 = { p = 15.0, i = 0.0, d = 0.2, s = 0.1, v = 0.4, a = 0.01, g = 0.0 }
+
+[motors.intake_roller_motor]
+type = "TalonFX"
+bus = "rio"
+can_id = 20
+inverted = false
+brake = false
+supply_limit_a = 25.0
+stator_limit_a = 60.0
+max_voltage = 12.0
+sensor_to_mechanism_ratio = 2.0
+max_velocity_rps = 40.0
+slot0 = { p = 0.5, i = 0.0, d = 0.0, s = 0.1, v = 0.2, a = 0.0, g = 0.0 }
+
+[motors.funnel_roller_motor]
+type = "TalonFX"
+bus = "rio"
+can_id = 21
+inverted = false
+brake = true
+supply_limit_a = 25.0
+stator_limit_a = 60.0
+max_voltage = 12.0
+sensor_to_mechanism_ratio = 2.0
+max_velocity_rps = 30.0
+slot0 = { p = 0.5, i = 0.0, d = 0.0, s = 0.1, v = 0.2, a = 0.0, g = 0.0 }
+
+[digital_inputs.funnel_beam]
+dio = 4

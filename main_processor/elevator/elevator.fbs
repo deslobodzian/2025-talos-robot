@@ -1,0 +1,17 @@
+namespace elevator;
+
+// Desired linear carriage height on /elevator/target/<source>.
+struct ElevatorTarget {
+  target_height_m:double;
+}
+
+// Measured elevator carriage state published every tick on /elevator/state.
+struct ElevatorState {
+  timestamp_ns:ulong;
+  height_m:double;
+  target_height_m:double;
+  velocity_mps:double;
+  at_goal:bool;
+  enabled:bool;
+  motor_connected:bool;
+}

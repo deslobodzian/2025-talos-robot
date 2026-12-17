@@ -1,0 +1,304 @@
+# 2025 REEFSCAPE Team 2910-style robot MuJoCo model parameters, generated into
+# mujoco/robot.xml by `main_processor/configuration/mujoco/generate_robot_2025.py`
+# and checked by `//main_processor/configuration/mujoco:robot_model_sync_test`
+# (REQ-R2, REQ-R3, REQ-DEV-41).
+
+[robot]
+name = "comp"
+root = "free"
+mass_kg = 56.0
+
+[game_piece]
+coral_radius_m = 0.05715
+coral_half_length_m = 0.151
+algae_radius_m = 0.206375
+
+# 0.74 m x 0.74 m frame with 0.075 m bumpers -> 0.89 m x 0.89 m total footprint.
+[frame]
+length_m = 0.74
+width_m = 0.74
+belly_clearance_m = 0.035
+rail_height_m = 0.0508
+rail_width_m = 0.0254
+
+[bumpers]
+bottom_m = 0.0635
+height_m = 0.127
+thickness_m = 0.075
+
+# Leader and coupled/dual motors. Rotor inertias match CTRE Kraken specs:
+# X60 = 4.8e-5 kg*m^2, X44 = 2.5e-5 kg*m^2.
+[motors.front_left_drive]
+gear = 6.75
+rotor_inertia_kg_m2 = 4.8e-5
+
+[motors.front_left_steer]
+gear = 21.428571
+rotor_inertia_kg_m2 = 2.5e-5
+
+[motors.front_right_drive]
+gear = 6.75
+rotor_inertia_kg_m2 = 4.8e-5
+
+[motors.front_right_steer]
+gear = 21.428571
+rotor_inertia_kg_m2 = 2.5e-5
+
+[motors.back_left_drive]
+gear = 6.75
+rotor_inertia_kg_m2 = 4.8e-5
+
+[motors.back_left_steer]
+gear = 21.428571
+rotor_inertia_kg_m2 = 2.5e-5
+
+[motors.back_right_drive]
+gear = 6.75
+rotor_inertia_kg_m2 = 4.8e-5
+
+[motors.back_right_steer]
+gear = 21.428571
+rotor_inertia_kg_m2 = 2.5e-5
+
+[motors.elevator_leader]
+gear = 9.0
+rotor_inertia_kg_m2 = 4.8e-5
+
+[motors.elevator_follower]
+gear = 9.0
+rotor_inertia_kg_m2 = 4.8e-5
+
+[motors.wrist_motor]
+gear = 25.0
+rotor_inertia_kg_m2 = 4.8e-5
+
+[motors.coral_roller]
+gear = 2.0
+rotor_inertia_kg_m2 = 2.5e-5
+
+[motors.algae_roller]
+gear = 2.0
+rotor_inertia_kg_m2 = 2.5e-5
+
+[motors.intake_pivot_motor]
+gear = 30.0
+rotor_inertia_kg_m2 = 2.5e-5
+
+[motors.intake_roller_motor]
+gear = 2.0
+rotor_inertia_kg_m2 = 2.5e-5
+
+[motors.funnel_roller_motor]
+gear = 3.0
+rotor_inertia_kg_m2 = 2.5e-5
+
+[swerve]
+wheel_radius_m = 0.0508
+wheel_mass_kg = 0.25
+module_mass_kg = 1.5
+friction = 1.2
+couple_ratio = 2.0
+
+# Order matches drivetrain geometry: back_left(0), back_right(1), front_left(2), front_right(3).
+[[swerve.modules]]
+name = "back_left"
+x_m = -0.295
+y_m = 0.295
+drive_motor = "back_left_drive"
+steer_motor = "back_left_steer"
+
+[[swerve.modules]]
+name = "back_right"
+x_m = -0.295
+y_m = -0.295
+drive_motor = "back_right_drive"
+steer_motor = "back_right_steer"
+
+[[swerve.modules]]
+name = "front_left"
+x_m = 0.295
+y_m = 0.295
+drive_motor = "front_left_drive"
+steer_motor = "front_left_steer"
+
+[[swerve.modules]]
+name = "front_right"
+x_m = 0.295
+y_m = -0.295
+drive_motor = "front_right_drive"
+steer_motor = "front_right_steer"
+
+# 2-stage continuous elevator: carriage slides [0.00, 1.55] m along +Z,
+# synchronized visual stage-1 carriage moves at 0.5x carriage travel.
+[elevator]
+leader_motor = "elevator_leader"
+followers = [
+  { name = "elevator_follower", oppose = false },
+]
+mast_x_m = 0.16
+carriage_x_m = 0.24
+wrist_base_z_m = 0.50
+stroke_m = 1.55
+spool_radius_m = 0.015915494309189534
+stage1_mass_kg = 2.2
+carriage_mass_kg = 3.0
+
+# Articulated arm/wrist pivot on elevator carriage (axis +Y, [-0.35, 2.35] rad).
+# At theta = 0, coral end-effector points -X (rear/funnel) and algae end-effector
+# points +110 deg (+110 - theta_deg in robot X-Z plane).
+[wrist]
+motor = "wrist_motor"
+min_angle_rad = -0.35
+max_angle_rad = 2.35
+coral_arm_length_m = 0.32
+algae_arm_length_m = 0.40
+algae_offset_deg = 110.0
+mass_kg = 2.4
+
+[end_effector]
+coral_motor = "coral_roller"
+algae_motor = "algae_roller"
+coral_roller_radius_m = 0.022
+algae_roller_radius_m = 0.025
+roller_width_m = 0.26
+roller_mass_kg = 0.30
+
+# Over-bumper ground Coral intake + rear-to-center funnel feeding funnel_handoff.
+[coral_intake]
+pivot_motor = "intake_pivot_motor"
+roller_motor = "intake_roller_motor"
+funnel_motor = "funnel_roller_motor"
+pivot_x_m = -0.22
+pivot_z_m = 0.21
+arm_length_m = 0.33
+stowed_angle_deg = 120.0
+min_angle_rad = 0.0
+max_angle_rad = 1.45
+roller_radius_m = 0.025
+roller_width_m = 0.40
+funnel_roller_radius_m = 0.022
+funnel_roller_width_m = 0.32
+arm_mass_kg = 1.4
+roller_mass_kg = 0.35
+funnel_slot_pos_m = [-0.18, 0.0, 0.33]
+funnel_handoff_pos_m = [-0.09, 0.0, 0.39]
+
+# Camera extrinsics in robot NWU (+X forward, +Y left, +Z up; intrinsic Z-Y'-X'').
+# Negative pitch_rad tilts optical +X upward (+Z).
+[[cameras]]
+name = "front_left"
+pos_m = [0.31, 0.22, 0.26]
+pitch_rad = -0.2617993877991494  # -15 deg
+yaw_rad = 0.5235987755982988     # +30 deg
+
+[[cameras]]
+name = "front_right"
+pos_m = [0.31, -0.22, 0.26]
+pitch_rad = -0.2617993877991494  # -15 deg
+yaw_rad = -0.5235987755982988    # -30 deg
+
+[[cameras]]
+name = "rear_left"
+pos_m = [-0.28, 0.29, 0.26]
+pitch_rad = -0.2617993877991494  # -15 deg
+yaw_rad = 2.356194490192345      # +135 deg
+
+[[cameras]]
+name = "rear_right"
+pos_m = [-0.28, -0.29, 0.26]
+pitch_rad = -0.2617993877991494  # -15 deg
+yaw_rad = -2.356194490192345     # -135 deg
+
+[[beam_breaks]]
+name = "coral_beam"
+body = "wrist"
+position_m = [-0.32, -0.155, 0.0]
+direction = [0.0, 1.0, 0.0]
+cutoff_m = 0.31
+
+[[beam_breaks]]
+name = "algae_beam"
+body = "wrist"
+position_m = [-0.116287, -0.23, 0.319496]
+direction = [0.0, 1.0, 0.0]
+cutoff_m = 0.30
+
+[[beam_breaks]]
+name = "funnel_beam"
+body = "chassis"
+position_m = [-0.18, -0.17, 0.33]
+direction = [0.0, 1.0, 0.0]
+cutoff_m = 0.34
+
+# One preloaded Coral aligned 1:1 with funnel_slot_0 for ManipulatorRules t=0 claim.
+[preload]
+positions_m = [
+  [-0.18, 0.0, 0.33],
+]
+
+# Reference kinematic poses (elevator_m, wrist_rad, intake_rad) verified for
+# zero floor/self collision and end-effector hold/capture clearance.
+[kinematics.poses.STOW]
+elevator_m = 0.42
+wrist_rad = 1.57
+intake_rad = 0.0
+
+[kinematics.poses.HANDOFF]
+elevator_m = 0.00
+wrist_rad = -0.30
+intake_rad = 0.0
+
+[kinematics.poses.CORAL_GROUND_INTAKE]
+elevator_m = 0.42
+wrist_rad = 1.57
+intake_rad = 1.45
+
+[kinematics.poses.CORAL_STATION]
+elevator_m = 0.05
+wrist_rad = -0.35
+intake_rad = 0.0
+
+[kinematics.poses.CORAL_L1]
+elevator_m = 0.00
+wrist_rad = 2.25
+intake_rad = 0.0
+
+[kinematics.poses.CORAL_L2]
+elevator_m = 0.22
+wrist_rad = 2.15
+intake_rad = 0.0
+
+[kinematics.poses.CORAL_L3]
+elevator_m = 0.62
+wrist_rad = 2.15
+intake_rad = 0.0
+
+[kinematics.poses.CORAL_L4]
+elevator_m = 1.25
+wrist_rad = 2.10
+intake_rad = 0.0
+
+[kinematics.poses.ALGAE_GROUND]
+elevator_m = 0.00
+wrist_rad = 2.35
+intake_rad = 0.0
+
+[kinematics.poses.ALGAE_REEF_L2]
+elevator_m = 0.435
+wrist_rad = 1.92
+intake_rad = 0.0
+
+[kinematics.poses.ALGAE_REEF_L3]
+elevator_m = 0.835
+wrist_rad = 1.92
+intake_rad = 0.0
+
+[kinematics.poses.ALGAE_PROCESSOR]
+elevator_m = 0.00
+wrist_rad = 1.92
+intake_rad = 0.0
+
+[kinematics.poses.ALGAE_BARGE]
+elevator_m = 1.55
+wrist_rad = 1.65
+intake_rad = 0.0

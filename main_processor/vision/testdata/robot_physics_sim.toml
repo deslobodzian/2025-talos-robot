@@ -1,0 +1,8 @@
+include = "robot.toml"
+
+[robot]
+simulation_only = true
+
+[subsystems.vision]
+pixel_noise_std = 0.15
+min_tag_px = 24

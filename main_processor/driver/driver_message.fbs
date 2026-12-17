@@ -1,0 +1,24 @@
+namespace driver;
+
+// Matches talos::ArmingInputKind (talOS/devices/target_detail.h) and
+// teleop::BlockingInputKind (talOS/teleop/messages/teleop_status.fbs).
+enum ArmingBlockerKind : ubyte {
+  NONE = 0,
+  AXIS = 1,
+  BUTTON = 2,
+  POV = 3,
+  OTHER = 4,
+}
+
+struct DriverState {
+  armed:bool;
+  field_oriented:bool;
+  waiting_for_neutral:bool;
+  arming_blocker_kind:ArmingBlockerKind;
+  arming_blocker_port_index:byte;
+  arming_blocker_index:short;
+}
+
+struct DriverStatus {
+  alert_warning_heading_lockout:bool;
+}

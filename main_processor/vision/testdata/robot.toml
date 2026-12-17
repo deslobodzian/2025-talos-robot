@@ -1,0 +1,12 @@
+[robot]
+name = "vision_test"
+period_us = 10000
+command_timeout_us = 100000
+
+[field]
+length_m = 17.548
+width_m = 8.052
+
+[[subsystems]]
+name = "vision"
+path = "vision.toml"

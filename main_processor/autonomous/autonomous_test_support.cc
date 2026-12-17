@@ -1,0 +1,175 @@
+#include "autonomous/autonomous_test_support.h"
+
+namespace autonomous {
+namespace {
+
+using namespace std::chrono_literals;
+namespace ds = talos::driver_station;
+
+} // namespace
+
+std::string Runfile(const char *env) {
+  return talos::testing::RunfileFromEnv(env);
+}
+
+void PublishPose(talos::testing::Sim &sim, double x, double y, double yaw,
+                 bool valid, bool localized, double vx_mps,
+                 std::optional<talos::Time> sample) {
+  sim.publish(
+      "/pose_estimator/state",
+      geometry::PoseEstimate{
+          static_cast<std::uint64_t>(sample.value_or(sim.now()).nanos()),
+          geometry::Pose2d{x, y, yaw}, geometry::Twist2d{vx_mps, 0.0, 0.0},
+          valid, localized, 0, 0});
+}
+
+void PublishSuperstructure(talos::testing::Sim &sim,
+                           superstructure::SuperstructureGoal goal,
+                           bool at_goal, bool has_coral, bool has_algae,
+                           bool has_funnel_coral, bool enabled) {
+  sim.publish(superstructure::topics::kState,
+              superstructure::SuperstructureState{
+                  static_cast<std::uint64_t>(sim.now().nanos()),
+                  goal,
+                  at_goal ? goal : superstructure::SuperstructureGoal::STOW,
+                  at_goal,
+                  has_coral,
+                  has_algae,
+                  has_funnel_coral,
+                  true,
+                  enabled,
+              });
+}
+
+void AutonomousTest::SetUp() { Mode(0); }
+
+void AutonomousTest::Mode(unsigned flags, bool red) {
+  auto packet = talos::testing::DsPacket(flags);
+  packet.fms.alliance = red ? ds::Alliance::kRed : ds::Alliance::kBlue;
+  packet.fms.match_number = match_number_;
+  hw.set_driver_station(packet);
+  sim.step(20ms);
+}
+
+void AutonomousTest::Pov(int angle, unsigned flags) {
+  auto packet = talos::testing::DsPacket(flags);
+  packet.fms.alliance = ds::Alliance::kBlue;
+  packet.joysticks[0].connected = true;
+  packet.joysticks[0].pov_count = 1;
+  packet.joysticks[0].povs[0] = static_cast<std::int16_t>(angle);
+  hw.set_driver_station(packet);
+  sim.step(20ms);
+}
+
+std::uint8_t AutonomousTest::Routine() {
+  return sim.latest<AutonomousState>(topics::kState)->routine_index();
+}
+
+void AutonomousTest::Select(unsigned index) {
+  constexpr unsigned kRoutineCount = 5;
+  Pov(-1);
+  const unsigned steps = (index + kRoutineCount - Routine()) % kRoutineCount;
+  for (unsigned i = 0; i < steps; ++i) {
+    Pov(90);
+    Pov(-1);
+  }
+  ASSERT_EQ(Routine(), index);
+}
+
+void AutonomousTest::Pose(double x, double y, double yaw, bool valid,
+                          bool localized, double vx_mps,
+                          std::optional<talos::Time> sample) {
+  PublishPose(sim, x, y, yaw, valid, localized, vx_mps, sample);
+}
+
+void AutonomousTest::StartPose(bool red, double yaw_offset) {
+  if (red) {
+    Pose(kFieldLengthM - kStartXM, kFieldWidthM - kStartYM, yaw_offset);
+  } else {
+    Pose(kStartXM, kStartYM, kStartYawRad + yaw_offset);
+  }
+}
+
+void AutonomousTest::Super(superstructure::SuperstructureGoal goal,
+                           bool at_goal, bool has_coral, bool has_algae,
+                           bool has_funnel_coral, bool enabled) {
+  PublishSuperstructure(sim, goal, at_goal, has_coral, has_algae,
+                        has_funnel_coral, enabled);
+}
+
+AutonomousStatus AutonomousTest::Status() {
+  auto result = sim.latest<AutonomousStatus>(topics::kStatus);
+  EXPECT_TRUE(result.has_value());
+  return result.value_or(AutonomousStatus{});
+}
+
+autonomous::Phase AutonomousTest::Phase() {
+  return sim.latest<AutonomousState>(topics::kState)->phase();
+}
+
+void AutonomousTest::ExpectReleased() {
+  EXPECT_FALSE(Lane<drivetrain::ChassisTarget>("drivetrain").active);
+  EXPECT_FALSE(
+      Lane<superstructure::SuperstructureTarget>("superstructure").active);
+}
+
+drivetrain::ChassisTarget AutonomousTest::Drive() {
+  return Lane<drivetrain::ChassisTarget>("drivetrain").message;
+}
+
+superstructure::SuperstructureTarget AutonomousTest::SuperCmd() {
+  return Lane<superstructure::SuperstructureTarget>("superstructure").message;
+}
+
+Life::Life(const std::filesystem::path &output, const char *session)
+    : sim_(Make(output / session)), hw_(sim_) {}
+
+talos::testing::Sim Life::Make(const std::filesystem::path &session) {
+  std::filesystem::create_directories(session);
+  talos::testing::Sim sim{Runfile("TALOS_TEST_CONFIG")};
+  sim.set_session_dir(session);
+  sim.add<Autonomous>("autonomous");
+  return sim;
+}
+
+void Life::Mode(unsigned flags, std::uint16_t match_number, bool red) {
+  auto packet = talos::testing::DsPacket(flags);
+  packet.fms.alliance = red ? ds::Alliance::kRed : ds::Alliance::kBlue;
+  packet.fms.match_number = match_number;
+  hw_.set_driver_station(packet);
+  sim_.step(20ms);
+}
+
+void Life::Step(talos::Duration dt) { sim_.step(dt); }
+
+void Life::Pose(double x, double y, double yaw) {
+  PublishPose(sim_, x, y, yaw);
+}
+
+void Life::Super(superstructure::SuperstructureGoal goal, bool at_goal,
+                 bool has_coral) {
+  PublishSuperstructure(sim_, goal, at_goal, has_coral, false, false, true);
+}
+
+autonomous::Phase Life::Phase() const {
+  return sim_.latest<AutonomousState>(topics::kState)->phase();
+}
+
+bool Life::AnyLaneActive() const {
+  const auto d = sim_.latest<talos::TargetEnvelope<drivetrain::ChassisTarget>>(
+      "/drivetrain/target/auto");
+  const auto s =
+      sim_.latest<talos::TargetEnvelope<superstructure::SuperstructureTarget>>(
+          "/superstructure/target/auto");
+  return (d.has_value() && d->active) || (s.has_value() && s->active);
+}
+
+talos::TargetEnvelope<superstructure::SuperstructureTarget>
+Life::SuperLane() const {
+  return sim_
+      .latest<talos::TargetEnvelope<superstructure::SuperstructureTarget>>(
+          "/superstructure/target/auto")
+      .value_or(talos::TargetEnvelope<superstructure::SuperstructureTarget>{});
+}
+
+} // namespace autonomous

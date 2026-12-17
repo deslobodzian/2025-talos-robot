@@ -1,0 +1,16 @@
+namespace wrist;
+
+// Desired wrist/arm angle in radians on /wrist/target/<source>.
+struct WristTarget {
+  target_angle_rad:double;
+}
+
+// Measured wrist/arm angle and readiness published every tick on /wrist/state.
+struct WristState {
+  timestamp_ns:ulong;
+  angle_rad:double;
+  target_angle_rad:double;
+  at_goal:bool;
+  enabled:bool;
+  motor_connected:bool;
+}

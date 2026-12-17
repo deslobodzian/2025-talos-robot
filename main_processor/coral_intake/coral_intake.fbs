@@ -1,0 +1,25 @@
+namespace coral_intake;
+
+// Desired pivot angle (rad) and intake/funnel roller velocities (rot/s) on
+// /coral_intake/target/<source>.
+struct CoralIntakeTarget {
+  target_angle_rad:double;
+  roller_velocity_rps:double;
+  funnel_velocity_rps:double;
+}
+
+// Measured pivot angle, roller velocities, and funnel beam-break state
+// published on /coral_intake/state. has_funnel_coral holds the last valid
+// reading (false before any) while funnel_beam_valid is false (REQ-CONTRACT-47).
+struct CoralIntakeState {
+  timestamp_ns:ulong;
+  angle_rad:double;
+  target_angle_rad:double;
+  roller_velocity_rps:double;
+  funnel_velocity_rps:double;
+  has_funnel_coral:bool;
+  funnel_beam_valid:bool;
+  at_goal:bool;
+  enabled:bool;
+  motor_connected:bool;
+}

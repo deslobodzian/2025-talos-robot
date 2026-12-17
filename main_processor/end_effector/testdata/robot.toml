@@ -1,0 +1,14 @@
+[robot]
+name = "end_effector_test"
+period_us = 10000
+command_timeout_us = 100000
+status_hz = 200.0
+commissioned = false
+
+[[subsystems]]
+name = "end_effector"
+path = "end_effector.toml"
+
+[[subsystems]]
+name = "neighbor"
+path = "neighbor.toml"

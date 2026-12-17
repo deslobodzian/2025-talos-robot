@@ -1,0 +1,185 @@
+# 2025 REEFSCAPE autonomous subsystem.
+# Routines: none, taxi, preload_l4 (default), reef_coral_cycle, coral_and_algae_cycle.
+# All routines share Blue start pose (7.15, 4.026, pi) facing Blue Reef Tag 21
+# (mirrored 180 deg around field center on Red Alliance), matching
+# [simulation.start_pose] and pose_estimator initial_{x_m,y_m,yaw_rad}.
+[subsystem]
+name = "autonomous"
+node = "//main_processor/autonomous:node"
+period_us = 20000
+routines = ["none", "taxi", "preload_l4", "reef_coral_cycle", "coral_and_algae_cycle"]
+default_routine = "preload_l4"
+selection_port_index = 0
+selection_pov_index = 0
+selection_next_deg = 90
+selection_previous_deg = 270
+position_tolerance_m = 0.045
+yaw_tolerance_rad = 0.035
+max_linear_mps = 4.0
+max_angular_radps = 5.5
+max_linear_accel_mps2 = 7.5
+max_angular_accel_radps2 = 10.0
+replan_step_m = 0.15
+replan_step_rad = 0.10
+xy_feedback_per_m_mps = 4.5
+yaw_feedback_per_rad_radps = 5.0
+autonomous_period_us = 15000000
+start_pose_tolerance_m = 0.50
+start_heading_tolerance_rad = 0.35
+eject_duration_us = 450000
+spinup_timeout_s = 3.5
+collect_timeout_s = 3.5
+drive_timeout_s = 10.0
+
+# Waypoints (Blue-origin NWU; auto-mirrored 180 deg for Red Alliance).
+[subsystem.pose.taxi_target]
+x_m = 5.80
+y_m = 4.026
+yaw_rad = 3.141593
+
+# Blue Reef Tag 21 face (f=3, +X side): L4 branches at x=5.274, y=4.0259 +/- 0.1651.
+# Lift to CORAL_L4 at x >= 6.25 m before closing into x = 5.79 m so
+# wrist_algae_arm_left clears Reef Face 3 Algae (x=5.184, z=1.365 m).
+[subsystem.pose.reef_l4_a_approach]
+x_m = 6.25
+y_m = 3.861
+yaw_rad = 3.141593
+
+[subsystem.pose.reef_l4_a]
+x_m = 5.79
+y_m = 3.861
+yaw_rad = 3.141593
+
+[subsystem.pose.reef_l4_b_approach]
+x_m = 6.25
+y_m = 4.191
+yaw_rad = 3.141593
+
+[subsystem.pose.reef_l4_b]
+x_m = 5.79
+y_m = 4.191
+yaw_rad = 3.141593
+
+[subsystem.pose.reef_backoff]
+x_m = 6.20
+y_m = 3.861
+yaw_rad = 3.141593
+
+[subsystem.pose.reef_backoff_b]
+x_m = 6.20
+y_m = 4.191
+yaw_rad = 3.141593
+
+# Clear south bypass around Blue Reef (center 4.489, 4.026; apothem 0.832 m).
+[subsystem.pose.reef_south_bypass]
+x_m = 5.45
+y_m = 2.25
+yaw_rad = 0.942478
+
+# Blue Coral Station 12 (wall at 0.851, 0.655; normal +54 deg = 0.942478 rad).
+# Rear (-X) faces chute so coral_capture / funnel catches falling reserve Coral.
+[subsystem.pose.coral_station_12]
+x_m = 1.15
+y_m = 1.06
+yaw_rad = 0.942478
+
+# Blue Reef Tag 21 face (f=3) Algae L3 cradle at (5.214, 4.026, 1.365 m).
+[subsystem.pose.reef_algae_f3_approach]
+x_m = 6.25
+y_m = 4.026
+yaw_rad = 3.141593
+
+[subsystem.pose.reef_algae_f3]
+x_m = 5.79
+y_m = 4.026
+yaw_rad = 3.141593
+
+[subsystem.pose.reef_algae_backoff]
+x_m = 6.35
+y_m = 4.026
+yaw_rad = 3.141593
+
+# Blue Processor Tag 16 at (5.988, 0.0) on scoring-table wall (-Y).
+[subsystem.pose.processor_approach]
+x_m = 5.988
+y_m = 1.15
+yaw_rad = -1.570796
+
+[subsystem.pose.processor_score]
+x_m = 5.988
+y_m = 0.55
+yaw_rad = -1.570796
+
+[subsystem.pose.processor_backoff]
+x_m = 5.988
+y_m = 1.10
+yaw_rad = -1.570796
+
+# Routines.
+[subsystem.routine.none]
+start_x_m = 7.15
+start_y_m = 4.026
+start_yaw_rad = 3.141593
+steps = []
+
+[subsystem.routine.taxi]
+start_x_m = 7.15
+start_y_m = 4.026
+start_yaw_rad = 3.141593
+steps = [
+  "drive_to taxi_target",
+]
+
+[subsystem.routine.preload_l4]
+start_x_m = 7.15
+start_y_m = 4.026
+start_yaw_rad = 3.141593
+steps = [
+  "deadline drive_to reef_l4_a_approach & do prepare_coral_l4",
+  "do settle_coral_l4",
+  "deadline drive_to reef_l4_a & do prepare_coral_l4",
+  "do score_coral_l4",
+  "deadline drive_to reef_backoff & do prepare_coral_l4",
+  "do stow",
+]
+
+[subsystem.routine.reef_coral_cycle]
+start_x_m = 7.15
+start_y_m = 4.026
+start_yaw_rad = 3.141593
+steps = [
+  "deadline drive_to reef_l4_a_approach & do prepare_coral_l4",
+  "do settle_coral_l4",
+  "deadline drive_to reef_l4_a & do prepare_coral_l4",
+  "do score_coral_l4",
+  "deadline drive_to reef_backoff & do prepare_coral_l4",
+  "deadline drive_to reef_south_bypass & do hold_stow",
+  "deadline drive_to coral_station_12 & do prepare_coral_station",
+  "do intake_coral_station",
+  "deadline drive_to reef_south_bypass & do hold_stow",
+  "deadline drive_to reef_l4_b_approach & do prepare_coral_l4",
+  "do settle_coral_l4",
+  "deadline drive_to reef_l4_b & do prepare_coral_l4",
+  "do score_coral_l4",
+  "deadline drive_to reef_backoff_b & do prepare_coral_l4",
+  "do stow",
+]
+
+[subsystem.routine.coral_and_algae_cycle]
+start_x_m = 7.15
+start_y_m = 4.026
+start_yaw_rad = 3.141593
+steps = [
+  "deadline drive_to reef_l4_a_approach & do prepare_coral_l4",
+  "do settle_coral_l4",
+  "deadline drive_to reef_l4_a & do prepare_coral_l4",
+  "do score_coral_l4",
+  "deadline drive_to reef_algae_f3_approach & do prepare_coral_l4",
+  "deadline drive_to reef_algae_f3 & do prepare_algae_l3",
+  "do strip_algae_l3",
+  "deadline drive_to reef_algae_backoff & do hold_algae_l3",
+  "deadline drive_to processor_approach & do prepare_algae_processor",
+  "deadline drive_to processor_score & do prepare_algae_processor",
+  "do score_algae_processor",
+  "deadline drive_to processor_backoff & do hold_stow",
+]

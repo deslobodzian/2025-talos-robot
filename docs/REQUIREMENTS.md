@@ -36,11 +36,11 @@ talOS framework rows (defined in [talos/docs/REQUIREMENTS.md](../talos/docs/REQU
 
 | ID | Requirement | P | Source | Observable | Cheapest tier |
 |---|---|---|---|---|---|
-| REQ-SAFE-33 | An autonomous routine fires each action at most once per match across DS outages, re-enables and restarts, resets only on a new match, holds on an unreadable record, and `/api/auto/select` fails closed with HTTP 409 while enabled (`R25-4`). | P1 | R25 | `/autonomous/state` phase; `/api/auto/select`; lanes | component |
-| REQ-SAFE-34 | Autonomous refuses to start a routine that configures a starting pose when no usable localized pose is within its start position and heading tolerances (holding `IDLE`, releasing all lanes, and raising `alert_warning_start_pose_mismatch` on `/autonomous/status`), and stops drive and collection on the tick the pose is invalid, unlocalized or stale (`R25-4`). | P1 | R25 | `/autonomous/state`, `/autonomous/status`, auto lanes released | component |
-| REQ-SAFE-50 | The `superstructure` coordinator prevents elevator/wrist/frame collisions by clamping wrist within safe transit bounds before lowering elevator across the interference zone, holds `HANDOFF` pose before spinning funnel/coral handoff rollers, stows wrist above clearance before retracting `coral_intake`, and releases all subsystem target lanes when any required state is invalid, stale, disconnected, or disabled (`R25-3`). | P1 | R25 | `/superstructure/state`, `/elevator/target`, `/wrist/target`, `/coral_intake/target` | component |
-| REQ-CONTRACT-27 | A camera observation is stamped at exposure minus a valid `latency_offset_us`, published invalid on underflow or a future stamp, status is published every node tick, and describing never opens a camera (`R25-5`). | P1 | DF; R25 | `/<camera>/state`, `/<camera>/status` | component |
-| REQ-CONTRACT-47 | A node that reads a digital input or beam-break sensor never trusts its value when invalid, reports its validity (`beam_valid`) on its state topic, and holds the last valid reading (`false` before any) while invalid (`R25-3`). | P1 | R25 | `/end_effector/state`, `/coral_intake/state` | component |
+| REQ-SAFE-33 | An autonomous routine fires each action at most once per match across DS outages, re-enables and restarts, resets only on a new match, holds on an unreadable record, and `/api/auto/select` fails closed with HTTP 409 while enabled. | P1 | R25 | `/autonomous/state` phase; `/api/auto/select`; lanes | component |
+| REQ-SAFE-34 | Autonomous refuses to start a routine that configures a starting pose when no usable localized pose is within its start position and heading tolerances (holding `IDLE`, releasing all lanes, and raising `alert_warning_start_pose_mismatch` on `/autonomous/status`), and stops drive and collection on the tick the pose is invalid, unlocalized or stale. | P1 | R25 | `/autonomous/state`, `/autonomous/status`, auto lanes released | component |
+| REQ-SAFE-50 | The `superstructure` coordinator prevents elevator/wrist/frame collisions by clamping wrist within safe transit bounds before lowering elevator across the interference zone, holds `HANDOFF` pose before spinning funnel/coral handoff rollers, stows wrist above clearance before retracting `coral_intake`, and releases all subsystem target lanes when any required state is invalid, stale, disconnected, or disabled. | P1 | R25 | `/superstructure/state`, `/elevator/target`, `/wrist/target`, `/coral_intake/target` | component |
+| REQ-CONTRACT-27 | A camera observation is stamped at exposure minus a valid `latency_offset_us`, published invalid on underflow or a future stamp, status is published every node tick, and describing never opens a camera. | P1 | DF; R25 | `/<camera>/state`, `/<camera>/status` | component |
+| REQ-CONTRACT-47 | A node that reads a digital input or beam-break sensor never trusts its value when invalid, reports its validity (`beam_valid`) on its state topic, and holds the last valid reading (`false` before any) while invalid. | P1 | R25 | `/end_effector/state`, `/coral_intake/state` | component |
 | REQ-DEV-11 | Under `--sim`, camera nodes render (`rasterize = true`) or project (`false`) observations from `/sim/state` truth and publish invalid observations without it. | P2 | R25; HR | `/<camera>/state` validity | component |
 | REQ-DEV-27 | Driven against the drivetrain node by a pose following measured chassis motion, autonomous's drive action tracks its straight path within 0.10 m and settles within `position_tolerance_m` and `yaw_tolerance_rad` of its goal. | P1 | R25 | true pose against path and goal; `/autonomous/state` phase | component |
 | REQ-DEV-28 | When an estimate differs from the previous one by more than its velocity explains plus `replan_step_m` or `replan_step_rad`, the drive action replans from it on that tick without releasing its lane. | P1 | R25 | `/drivetrain/target/auto` envelope and target | component |
@@ -52,12 +52,29 @@ talOS framework rows (defined in [talos/docs/REQUIREMENTS.md](../talos/docs/REQU
 
 Each package here and the requirements its tagged tests serve: this
 catalogue's rows, and the framework rows of talOS's catalogue that its node
-tests are tagged with (rows stay in talOS's catalogue). Packages are added
-here as each milestone creates them under `main_processor/`.
+tests are tagged with (rows stay in talOS's catalogue).
 
 | Package | Rows of this catalogue | Rows of talOS's catalogue |
 |---|---|---|
-| (pending M2–M5 `main_processor/` packages) | — | — |
+| `main_processor` (`bundle_test`) | none | REQ-OPS-34, REQ-OPS-47, REQ-OPS-48, REQ-OPS-50, REQ-DEV-30 |
+| `main_processor/autonomous` | REQ-SAFE-33, REQ-SAFE-34, REQ-DEV-27, REQ-DEV-28 | REQ-CONTRACT-01, REQ-CONTRACT-18, REQ-RT-06 |
+| `main_processor/configuration` | REQ-SAFE-34, REQ-DEV-27 | REQ-OPS-39, REQ-SAFE-49, REQ-DEV-51 |
+| `main_processor/configuration/mujoco` | none | REQ-DEV-41, REQ-DEV-42, REQ-DEV-56 |
+| `main_processor/coral_intake` | REQ-CONTRACT-47 | REQ-SAFE-02, REQ-SAFE-04, REQ-SAFE-07, REQ-SAFE-09, REQ-CONTRACT-18, REQ-CONTRACT-25, REQ-RT-06 |
+| `main_processor/driver` | none | REQ-SAFE-02, REQ-SAFE-13, REQ-SAFE-14, REQ-SAFE-31, REQ-CONTRACT-18, REQ-OPS-55, REQ-RT-06 |
+| `main_processor/drivetrain` | none | REQ-SAFE-02, REQ-SAFE-04, REQ-SAFE-07, REQ-SAFE-09, REQ-SAFE-22, REQ-CONTRACT-18, REQ-CONTRACT-25, REQ-RT-06 |
+| `main_processor/ego_pose3d` | none | REQ-CONTRACT-18, REQ-CONTRACT-25, REQ-RT-06 |
+| `main_processor/elevator` | none | REQ-SAFE-02, REQ-SAFE-04, REQ-SAFE-07, REQ-SAFE-09, REQ-CONTRACT-18, REQ-CONTRACT-25, REQ-RT-06 |
+| `main_processor/end_effector` | REQ-CONTRACT-47 | REQ-SAFE-02, REQ-SAFE-04, REQ-SAFE-07, REQ-SAFE-09, REQ-CONTRACT-18, REQ-CONTRACT-25, REQ-RT-06 |
+| `main_processor/pose_estimator` | none | REQ-CONTRACT-18, REQ-CONTRACT-26, REQ-RT-06 |
+| `main_processor/simulation` | REQ-SAFE-33, REQ-DEV-38, REQ-DEV-57 | REQ-SAFE-31, REQ-SAFE-49, REQ-DEV-05, REQ-DEV-37 |
+| `main_processor/simulation/reefscape_2025` | REQ-DEV-38, REQ-DEV-57, REQ-DEV-58 | REQ-RT-06 |
+| `main_processor/superstructure` | REQ-SAFE-50 | REQ-SAFE-02, REQ-SAFE-07, REQ-SAFE-09, REQ-CONTRACT-18, REQ-RT-06 |
+| `main_processor/testing` | none | none (shared test support library) |
+| `main_processor/vision` | REQ-CONTRACT-27, REQ-DEV-11 | none (instantiates `@talos_vision//:vision_node.bzl` `talos_vision_server`) |
+| `main_processor/vision/data` | none | none (2025 REEFSCAPE AprilTag field layout JSON) |
+| `main_processor/world` | none | REQ-CONTRACT-18, REQ-CONTRACT-25, REQ-RT-06 |
+| `main_processor/wrist` | none | REQ-SAFE-02, REQ-SAFE-04, REQ-SAFE-07, REQ-SAFE-09, REQ-CONTRACT-18, REQ-CONTRACT-25, REQ-RT-06 |
 
 ## Checking the tags
 

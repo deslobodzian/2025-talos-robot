@@ -1,0 +1,22 @@
+namespace end_effector;
+
+// Desired Coral and Algae roller velocities (rot/s) on /end_effector/target/<source>.
+struct EndEffectorTarget {
+  coral_velocity_rps:double;
+  algae_velocity_rps:double;
+}
+
+// Measured roller velocities and beam-break states published on /end_effector/state.
+// has_coral and has_algae hold the last valid reading (false before any) while
+// *_beam_valid is false (REQ-CONTRACT-47).
+struct EndEffectorState {
+  timestamp_ns:ulong;
+  coral_velocity_rps:double;
+  algae_velocity_rps:double;
+  has_coral:bool;
+  has_algae:bool;
+  coral_beam_valid:bool;
+  algae_beam_valid:bool;
+  enabled:bool;
+  motor_connected:bool;
+}

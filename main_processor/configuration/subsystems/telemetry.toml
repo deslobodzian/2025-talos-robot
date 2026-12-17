@@ -1,0 +1,9 @@
+[subsystem]
+name = "telemetry"
+node = "@talos//talOS/telemetry:node"
+critical = false
+period_us = 10000
+
+[[subsystem.labels]]
+channel = "autonomous/state/routine_index"
+from = "autonomous.routines"

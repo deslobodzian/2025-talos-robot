@@ -1,0 +1,43 @@
+namespace superstructure;
+
+enum SuperstructureGoal : ubyte {
+  STOW = 0,
+  CORAL_GROUND_INTAKE = 1,
+  CORAL_STATION = 2,
+  CORAL_L1 = 3,
+  CORAL_L2 = 4,
+  CORAL_L3 = 5,
+  CORAL_L4 = 6,
+  ALGAE_GROUND = 7,
+  ALGAE_REEF_L2 = 8,
+  ALGAE_REEF_L3 = 9,
+  ALGAE_PROCESSOR = 10,
+  ALGAE_BARGE = 11
+}
+
+enum ManipulatorCmd : ubyte {
+  IDLE = 0,
+  INTAKE = 1,
+  EJECT = 2
+}
+
+// Desired superstructure pose and Coral/Algae manipulator actions on
+// /superstructure/target/<source>.
+struct SuperstructureTarget {
+  goal:SuperstructureGoal;
+  coral_cmd:ManipulatorCmd;
+  algae_cmd:ManipulatorCmd;
+}
+
+// Coordinated superstructure state published every tick on /superstructure/state.
+struct SuperstructureState {
+  timestamp_ns:ulong;
+  goal:SuperstructureGoal;
+  achieved_goal:SuperstructureGoal;
+  at_goal:bool;
+  has_coral:bool;
+  has_algae:bool;
+  has_funnel_coral:bool;
+  transit_safe:bool;
+  enabled:bool;
+}

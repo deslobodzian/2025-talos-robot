@@ -1,5 +1,7 @@
 load("@rules_python//python:defs.bzl", "py_test")
 load("@talos//studio/bridge:webroot.bzl", "studio_webroot")
+load("@talos//talOS/build:contract.bzl", "talos_sim", "talos_sim_test")
+load("//main_processor/configuration:robot_physics_sim_manifest.bzl", "CONFIG_FILES", "NODES")
 
 # Studio's pages, bazel-bin/studio_webroot, robot.toml's [studio] webroot:
 # only NOT_BUILT.txt until the talOS checkout builds them (MODULE.bazel's
@@ -7,9 +9,35 @@ load("@talos//studio/bridge:webroot.bzl", "studio_webroot")
 studio_webroot(
     name = "studio_webroot",
     srcs = ["@studio_web//:files"],
-    # The Studio bundle (main_processor:robot_bundle_studio) and live
-    # simulation targets consume this webroot once main_processor/ is added.
     visibility = ["//visibility:public"],
+)
+
+# `bazel run //:sim -- [launcher arguments]` runs the robot on the 2025 REEFSCAPE
+# MuJoCo field (`//main_processor/simulation/reefscape_2025:sim_gateway`), e.g.
+# `./robot sim` serves Studio on http://100.105.58.37:5800 and /drive.
+talos_sim(
+    name = "sim",
+    config = "//main_processor/configuration:robot_physics_sim.toml",
+    data = CONFIG_FILES + [
+        ":studio_webroot",
+        "//main_processor/configuration:robot_glb",
+        "//main_processor/simulation/reefscape_2025:reefscape_2025_glb",
+        "//main_processor/simulation/reefscape_2025:sim_gateway",
+        "@talos//studio/bridge:studio_bridge",
+    ],
+    nodes = NODES,
+)
+
+# e2e: runs :sim for a few seconds on free loopback ports and fails unless
+# every member of the session ran once and exited 0 and the bridge received
+# State from the simulator.
+talos_sim_test(
+    name = "sim_smoke_test",
+    sim = ":sim",
+    tags = [
+        "no_asan",
+        "no_tsan",
+    ],
 )
 
 # .bazelrc imports talos.bazelrc from the talOS checkout MODULE.bazel's

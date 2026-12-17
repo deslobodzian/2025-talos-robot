@@ -1,0 +1,124 @@
+# 2025 REEFSCAPE driver dashboard layout ([studio] dashboard in robot.toml),
+# served by studio_bridge at /drive.
+[dashboard]
+title = "Drive"
+columns = 12
+rows = 8
+update_hz = 20
+budget_bytes_per_s = 28000
+drive_clients = 2
+
+[[widgets]]
+kind = "match"
+at = [0, 0, 4, 2]
+
+[[widgets]]
+kind = "power"
+at = [4, 0, 2, 2]
+warn_below_v = 12.0
+
+[[widgets]]
+kind = "routine"
+at = [6, 0, 3, 2]
+channel = "autonomous/state/routine_index"
+phase = "autonomous/state/phase"
+
+[[widgets]]
+kind = "alerts"
+at = [9, 0, 3, 3]
+
+[[widgets]]
+kind = "field"
+at = [0, 2, 5, 4]
+pose = "pose_estimator/state/pose"
+valid = "pose_estimator/state/valid"
+localized = "pose_estimator/state/localized"
+trail_s = 5
+
+[[widgets]]
+kind = "number"
+at = [5, 2, 2, 1]
+title = "Elevator m"
+channel = "elevator/state/height_m"
+precision = 2
+
+[[widgets]]
+kind = "number"
+at = [7, 2, 2, 1]
+title = "Wrist rad"
+channel = "wrist/state/angle_rad"
+precision = 2
+
+[[widgets]]
+kind = "text"
+at = [5, 3, 2, 1]
+title = "Goal"
+channel = "superstructure/state/goal"
+
+[[widgets]]
+kind = "boolean"
+at = [7, 3, 2, 1]
+title = "At goal"
+channel = "superstructure/state/at_goal"
+
+[[widgets]]
+kind = "boolean"
+at = [5, 4, 2, 1]
+title = "Has Coral"
+channel = "superstructure/state/has_coral"
+
+[[widgets]]
+kind = "boolean"
+at = [7, 4, 2, 1]
+title = "Has Algae"
+channel = "superstructure/state/has_algae"
+
+[[widgets]]
+kind = "boolean"
+at = [5, 5, 2, 1]
+title = "Funnel Coral"
+channel = "superstructure/state/has_funnel_coral"
+
+[[widgets]]
+kind = "number"
+at = [7, 5, 2, 1]
+title = "Coral RPS"
+channel = "end_effector/state/coral_velocity_rps"
+precision = 1
+
+[[widgets]]
+kind = "subsystems"
+at = [9, 3, 3, 3]
+
+[[widgets]]
+kind = "checks"
+at = [0, 6, 5, 2]
+title = "Pre-match"
+items = [
+  { label = "Battery", channel = "hw/status/battery_v", at_least = 12.5 },
+  { label = "Hardware configured", channel = "hw/status/configured", equals = true },
+  { label = "Commissioned", channel = "hw/status/commissioned", equals = true },
+  { label = "Swerve modules", channel = "drivetrain/state/modules_valid", equals = true },
+  { label = "Gyro", channel = "drivetrain/state/yaw_valid", equals = true },
+  { label = "Localized", channel = "pose_estimator/state/localized", equals = true },
+]
+
+[[widgets]]
+kind = "graph"
+at = [5, 6, 4, 2]
+title = "Elevator"
+channels = ["elevator/state/height_m", "elevator/state/target_height_m"]
+window_s = 10
+
+[[widgets]]
+kind = "number"
+at = [9, 6, 3, 1]
+title = "Algae RPS"
+channel = "end_effector/state/algae_velocity_rps"
+precision = 1
+
+[[widgets]]
+kind = "boolean"
+at = [9, 7, 3, 1]
+title = "Transit safe"
+channel = "superstructure/state/transit_safe"

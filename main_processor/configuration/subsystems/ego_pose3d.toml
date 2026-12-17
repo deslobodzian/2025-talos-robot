@@ -1,0 +1,9 @@
+[subsystem]
+name = "ego_pose3d"
+node = "//main_processor/ego_pose3d:node"
+critical = false
+period_us = 10000
+pose_timeout_us = 100000
+attitude_timeout_us = 100000
+altitude_timeout_us = 200000
+max_attitude_rate_radps = 25.0

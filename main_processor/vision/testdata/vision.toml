@@ -1,0 +1,126 @@
+# Unified multi-camera Theia VisionServer subsystem node (`vision`).
+#
+# Owns all 4 robot cameras, AprilTag detection, calibration, recording, and the
+# standalone Theia Web UI (:5806) while publishing native talOS IPC topics:
+#   /vision/state/<cam>       (geometry.PoseObservation, one per camera)
+#   /vision/status            (vision.VisionStatus)
+#   /vision/event/detections  (world.ObjectDetectionFrame)
+#
+# Live camera bindings, calibrations, and UI tuning persist in the runtime
+# config file (and an ephemeral temp copy under --sim) so git-tracked TOMLs and
+# talOS config_sha256 never mutate.
+[subsystem]
+name = "vision"
+node = "//main_processor/vision:vision"
+# Observation-only: the robot may run without this node.
+critical = false
+period_us = 10000
+http_port = 5806
+field_layout_path = "main_processor/vision/data/2025-reefscape-welded.json"
+web_dir = "vision/web/dist"
+rasterize = true
+use_imu_prior = false
+imu_yaw_topic = ""
+camera_names = [
+  "front_left",
+  "front_right",
+  "rear_left",
+  "rear_right",
+]
+
+# Shared solver, extrinsic uncertainty, and simulation defaults.
+tag_size_m = 0.1651
+pixel_std_px = 0.33
+floor_z_std_m = 0.05
+floor_tilt_std_rad = 0.05
+huber_delta_px = 2.0
+min_xy_std_m = 0.02
+min_yaw_std_rad = 0.035
+fps = 60
+mount_angle_std_rad = 0.0175   # ≈ 1 deg
+mount_translation_std_m = 0.01
+latency_offset_us = 0
+sim_timestamp_lag_us = 0
+max_range_m = 8.0
+min_tag_px = 12
+facing_min = 0.2
+pixel_noise_std = 0.5
+sensor_noise_std_gray = 2.0
+
+[detector]
+decimate = 2.0
+threads = 1
+sigma = 0.0
+refine_edges = true
+hamming_threshold = 1
+min_decision_margin = 30.0
+
+# Mount extrinsics use robot NWU (+X forward, +Y left, +Z up; intrinsic
+# Z-Y'-X''). Around +Y left, negative pitch_rad tilts the camera UP (+Z).
+[cameras.front_left]
+id = 0
+device = ""
+x_m = 0.305
+y_m = 0.18
+z_m = 0.340
+roll_rad = 0.0
+pitch_rad = -0.2617993877991494  # -15 deg (pitched up in NWU)
+yaw_rad = 0.5235987755982988    # +30 deg
+fx = 910.5
+fy = 910.5
+cx = 640.0
+cy = 360.0
+width = 1280
+height = 720
+rng_seed = 1000
+
+[cameras.front_right]
+id = 1
+device = ""
+x_m = 0.305
+y_m = -0.18
+z_m = 0.340
+roll_rad = 0.0
+pitch_rad = -0.2617993877991494  # -15 deg (pitched up in NWU)
+yaw_rad = -0.5235987755982988   # -30 deg
+fx = 910.5
+fy = 910.5
+cx = 640.0
+cy = 360.0
+width = 1280
+height = 720
+rng_seed = 1001
+
+[cameras.rear_left]
+id = 2
+device = ""
+x_m = -0.165
+y_m = 0.343
+z_m = 0.527
+roll_rad = 0.0
+pitch_rad = -0.2617993877991494  # -15 deg (pitched up in NWU)
+yaw_rad = 2.356194490192345     # +135 deg
+fx = 910.5
+fy = 910.5
+cx = 640.0
+cy = 360.0
+width = 1280
+height = 720
+rng_seed = 1002
+
+[cameras.rear_right]
+id = 3
+device = ""
+x_m = -0.165
+y_m = -0.343
+z_m = 0.527
+roll_rad = 0.0
+pitch_rad = -0.2617993877991494  # -15 deg (pitched up in NWU)
+yaw_rad = -2.356194490192345    # -135 deg
+fx = 910.5
+fy = 910.5
+cx = 640.0
+cy = 360.0
+width = 1280
+height = 720
+rng_seed = 1003

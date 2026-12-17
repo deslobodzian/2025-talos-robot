@@ -1,0 +1,22 @@
+# Framework teleop node: reads [[teleop.bindings]] declared across subsystem
+# files and publishes each mechanism's teleop target lane.
+#
+# Joystick 0 control map (Studio Sim DS Buttons 1..8 + non-conflicting POV):
+#   Sticks ............ drive + rotate ................... subsystems/driver.toml
+#   Button 1 (toggle) . CORAL_L4 preset .................. subsystems/superstructure.toml
+#   Button 2 (hold) ... CORAL_GROUND_INTAKE + intake ..... subsystems/superstructure.toml
+#   Button 3 (hold) ... EJECT Coral / Algae .............. subsystems/superstructure.toml
+#   Button 4 (press) .. re-zero field-forward ............ subsystems/driver.toml
+#   Button 5 (toggle) . CORAL_L2 preset .................. subsystems/superstructure.toml
+#   Button 6 (toggle) . CORAL_L3 preset .................. subsystems/superstructure.toml
+#   Button 7 (hold) ... ALGAE_REEF_L2 + intake ........... subsystems/superstructure.toml
+#   Button 8 (toggle) . ALGAE_PROCESSOR preset ........... subsystems/superstructure.toml
+#   POV 0    (toggle) . ALGAE_BARGE preset ............... subsystems/superstructure.toml
+#   POV 45   (hold) ... ALGAE_REEF_L3 + intake ........... subsystems/superstructure.toml
+#   POV 180  (hold) ... CORAL_STATION + intake ........... subsystems/superstructure.toml
+#   POV 315  (toggle) . CORAL_L1 preset .................. subsystems/superstructure.toml
+#   POV 90 / 270 ...... cycle auto routine (disabled) .... subsystems/autonomous.toml
+[subsystem]
+name = "teleop"
+node = "@talos//talOS/teleop:node"
+period_us = 20000

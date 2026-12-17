@@ -1,0 +1,16 @@
+[subsystem]
+name = "driver"
+node = "//main_processor/driver:node"
+period_us = 10000
+max_linear_mps = 4.35
+max_angular_radps = 8.5
+deadband_frac = 0.08
+translation_exponent = 1.6
+rotation_exponent = 1.6
+field_oriented = true
+# Joystick 0 button 4 re-zeros driver-forward; no [[teleop.bindings]] may share it.
+rezero_button_id = 4
+heading_hold_radps = 3.5
+forward_axis_index = 1
+strafe_axis_index = 0
+turn_axis_index = 2

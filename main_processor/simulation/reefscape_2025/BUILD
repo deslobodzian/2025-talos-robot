@@ -1,0 +1,202 @@
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+load("@rules_cc//cc:cc_test.bzl", "cc_test")
+load("@rules_python//python:defs.bzl", "py_binary", "py_library", "py_test")
+load("@talos//talOS/build:mujoco.bzl", "talos_field_glb_parity_test", "talos_mujoco_gateway")
+
+# The 2025 FRC field (REEFSCAPE) as a MuJoCo model, deterministic glTF binary
+# for Studio, 2025 game rules, and MuJoCo simulation gateway binary.
+# REQ-R2, REQ-DEV-38, REQ-DEV-57, REQ-DEV-58, REQ-RT-06.
+#
+# Keep `rules` package-private (and no `package(default_visibility = ...)`):
+# talos/tools/check_layers.py verifies this package as a standalone MuJoCo
+# gateway plugin package only when no C++ library is exported outside it.
+
+py_library(
+    name = "generate_field_lib",
+    srcs = ["generate_field.py"],
+    imports = ["."],
+    deps = [
+        "@talos//frc/simulation:field_glb",
+        "@talos//frc/simulation:field_mjcf",
+    ],
+)
+
+py_binary(
+    name = "generate_field",
+    srcs = ["generate_field.py"],
+    legacy_create_init = False,
+    deps = [
+        "@talos//frc/simulation:field_glb",
+        "@talos//frc/simulation:field_mjcf",
+    ],
+)
+
+genrule(
+    name = "reefscape_2025_xml",
+    srcs = ["//main_processor/vision/data:2025-reefscape-welded.json"],
+    outs = ["reefscape_2025.xml"],
+    cmd = "$(execpath :generate_field) " +
+          "--tags $(location //main_processor/vision/data:2025-reefscape-welded.json) " +
+          "--out $@",
+    tools = [":generate_field"],
+    visibility = ["//visibility:public"],
+)
+
+genrule(
+    name = "reefscape_2025_glb",
+    srcs = ["//main_processor/vision/data:2025-reefscape-welded.json"],
+    outs = ["reefscape_2025.glb"],
+    cmd = "$(execpath :generate_field) " +
+          "--tags $(location //main_processor/vision/data:2025-reefscape-welded.json) " +
+          "--glb $@",
+    tools = [":generate_field"],
+    visibility = ["//visibility:public"],
+)
+
+filegroup(
+    name = "reefscape_2025",
+    srcs = [":reefscape_2025_xml"],
+    visibility = ["//visibility:public"],
+)
+
+# REQ-DEV-38, REQ-R2: field dimensions, symmetry, 22 AprilTags, model_audit,
+# and dynamic stability of staged Coral and Reef Algae.
+cc_test(
+    name = "field_test",
+    size = "small",
+    srcs = ["field_test.cc"],
+    data = [
+        ":reefscape_2025.xml",
+        "//main_processor/vision/data:2025-reefscape-welded.json",
+    ],
+    env = {
+        "FIELD_XML": "$(rlocationpath :reefscape_2025.xml)",
+        "TAGS_JSON": "$(rlocationpath //main_processor/vision/data:2025-reefscape-welded.json)",
+    },
+    deps = [
+        "@googletest//:gtest_main",
+        "@mujoco",
+        "@nlohmann_json//:json",
+        "@talos//talOS/process:runfile_test_support",
+        "@talos//talOS/simulation/mujoco:model_audit",
+    ],
+)
+
+# REQ-DEV-58: 100% static geom parity between reefscape_2025.glb and XML.
+talos_field_glb_parity_test(
+    name = "field_gltf_test",
+    glb = ":reefscape_2025.glb",
+    xml = ":reefscape_2025.xml",
+)
+
+# REQ-DEV-58: deterministic MJCF and GLB generation.
+py_test(
+    name = "generate_field_test",
+    size = "small",
+    srcs = ["generate_field_test.py"],
+    data = ["//main_processor/vision/data:2025-reefscape-welded.json"],
+    env = {
+        "TAGS_JSON": "$(rlocationpath //main_processor/vision/data:2025-reefscape-welded.json)",
+    },
+    legacy_create_init = False,
+    deps = [
+        ":generate_field_lib",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+# REQ-DEV-57, REQ-RT-06: 2025 REEFSCAPE game rules (package-private).
+cc_library(
+    name = "rules",
+    srcs = [
+        "rules.cc",
+        "rules_geometry.cc",
+        "rules_internal.h",
+    ],
+    hdrs = ["rules.h"],
+    deps = [
+        "@mujoco",
+        "@talos//talOS/simulation/mujoco:frc_match_rules",
+        "@talos//talOS/simulation/mujoco:game",
+        "@talos//talOS/simulation/mujoco:world_rules",
+    ],
+)
+
+# REQ-DEV-57, REQ-RT-06, REQ-R2: rules behaviour, timing, and zero allocation.
+cc_test(
+    name = "rules_test",
+    size = "small",
+    srcs = ["rules_test.cc"],
+    data = [":reefscape_2025.xml"],
+    env = {"FIELD_XML": "$(rlocationpath :reefscape_2025.xml)"},
+    deps = [
+        ":rules",
+        "@googletest//:gtest_main",
+        "@mujoco",
+        "@talos//talOS/hardware:sim_messages",
+        "@talos//talOS/node:allocation_probe",
+        "@talos//talOS/process:runfile_test_support",
+        "@talos//talOS/simulation/mujoco:game",
+        "@talos//talOS/simulation/mujoco:plant_testing",
+        "@talos//talOS/simulation/mujoco:world_rules",
+    ],
+)
+
+# REQ-R2, REQ-R3, REQ-DEV-38, REQ-DEV-57: end-to-end 2025 REEFSCAPE physical
+# gameplay with //main_processor/configuration/mujoco:robot.xml on
+# reefscape_2025.xml (preload handoff & Coral L4 scoring, ground Coral intake &
+# Coral Station reserve intake, Reef Algae stripping & Processor/Barge scoring).
+cc_test(
+    name = "full_game_test",
+    size = "medium",
+    srcs = ["full_game_test.cc"],
+    data = [
+        ":reefscape_2025.xml",
+        "//main_processor/configuration/mujoco:robot.xml",
+    ],
+    env = {
+        "FIELD_XML": "$(rlocationpath :reefscape_2025.xml)",
+        "ROBOT_XML": "$(rlocationpath //main_processor/configuration/mujoco:robot.xml)",
+    },
+    deps = [
+        ":rules",
+        "@googletest//:gtest_main",
+        "@mujoco",
+        "@talos//talOS/process:runfile_test_support",
+        "@talos//talOS/simulation/mujoco:game",
+        "@talos//talOS/simulation/mujoco:plant_testing",
+        "@talos//talOS/simulation/mujoco:world_rules",
+    ],
+)
+
+# REQ-R2: static and dynamic MuJoCo audit (S1, S2, S3, S6, S10) of
+# //main_processor/configuration/mujoco:robot.xml on reefscape_2025.xml.
+cc_test(
+    name = "robot_model_audit_test",
+    size = "small",
+    srcs = ["robot_model_audit_test.cc"],
+    data = [
+        ":reefscape_2025.xml",
+        "//main_processor/configuration/mujoco:robot.xml",
+    ],
+    env = {
+        "FIELD_XML": "$(rlocationpath :reefscape_2025.xml)",
+        "ROBOT_XML": "$(rlocationpath //main_processor/configuration/mujoco:robot.xml)",
+    },
+    deps = [
+        "@googletest//:gtest_main",
+        "@mujoco",
+        "@talos//talOS/process:runfile_test_support",
+        "@talos//talOS/simulation/mujoco:model_audit",
+        "@talos//talOS/simulation/mujoco:plant_testing",
+    ],
+)
+
+# 2025 REEFSCAPE MuJoCo simulation gateway carrying Reefscape2025Rules and
+# reefscape_2025.xml as its bundled default field model.
+talos_mujoco_gateway(
+    name = "sim_gateway",
+    field_model = ":reefscape_2025.xml",
+    rules = ":rules",
+    visibility = ["//visibility:public"],
+)

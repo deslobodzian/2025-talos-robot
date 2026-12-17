@@ -1,0 +1,30 @@
+# Local fixture for 2025-robot pose_estimator node tests.
+[robot]
+name = "pose_estimator_test"
+period_us = 20000
+command_timeout_us = 100000
+
+[field]
+length_m = 17.548
+width_m = 8.052
+
+[subsystems.pose_estimator]
+period_us = 5000
+backend = "factor_graph"
+cameras = ["front_camera", "back_camera"]
+
+[subsystems.drivetrain]
+period_us = 5000
+
+[subsystems.drivetrain.geometry]
+modules = [
+  { x_m = -0.30, y_m = 0.30 },
+  { x_m = -0.30, y_m = -0.30 },
+  { x_m = 0.30, y_m = 0.30 },
+  { x_m = 0.30, y_m = -0.30 },
+]
+
+[subsystems.drivetrain.motors.front_left_drive]
+type = "TalonFX"
+bus = "test"
+can_id = 1

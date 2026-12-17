@@ -1,0 +1,155 @@
+[subsystem]
+name = "superstructure"
+node = "//main_processor/superstructure:node"
+period_us = 10000
+target_source = "super"
+safe_transit_elevator_m = 0.42
+safe_wrist_min_rad = 0.20
+safe_wrist_max_rad = 1.85
+wrist_intake_clearance_rad = 0.50
+intake_retract_guard_angle_rad = 0.15
+intake_deployed_roller_threshold_rad = 0.80
+transit_elevator_tolerance_m = 0.04
+transit_wrist_tolerance_rad = 0.03
+pose_match_elevator_tolerance_m = 0.025
+pose_match_wrist_tolerance_rad = 0.04
+pose_match_intake_tolerance_rad = 0.04
+
+coral_intake_velocity_rps = 12.0
+coral_eject_velocity_rps = -16.0
+coral_hold_velocity_rps = 0.0
+algae_intake_velocity_rps = 14.0
+algae_eject_velocity_rps = -20.0
+algae_hold_velocity_rps = 0.0
+intake_roller_velocity_rps = 24.0
+funnel_roller_velocity_rps = 12.0
+handoff_funnel_velocity_rps = 12.0
+handoff_coral_velocity_rps = 12.0
+
+# Reference kinematic poses mirroring mujoco/robot_params.toml [kinematics.poses].
+[poses.stow]
+elevator_height_m = 0.42
+wrist_angle_rad = 1.57
+intake_angle_rad = 0.0
+
+[poses.handoff]
+elevator_height_m = 0.00
+wrist_angle_rad = -0.30
+intake_angle_rad = 0.0
+
+[poses.coral_ground_intake]
+elevator_height_m = 0.42
+wrist_angle_rad = 1.57
+intake_angle_rad = 1.45
+
+[poses.coral_station]
+elevator_height_m = 0.05
+wrist_angle_rad = -0.35
+intake_angle_rad = 0.0
+
+[poses.coral_l1]
+elevator_height_m = 0.00
+wrist_angle_rad = 2.25
+intake_angle_rad = 0.0
+
+[poses.coral_l2]
+elevator_height_m = 0.22
+wrist_angle_rad = 2.15
+intake_angle_rad = 0.0
+
+[poses.coral_l3]
+elevator_height_m = 0.62
+wrist_angle_rad = 2.15
+intake_angle_rad = 0.0
+
+[poses.coral_l4]
+elevator_height_m = 1.25
+wrist_angle_rad = 2.10
+intake_angle_rad = 0.0
+
+[poses.algae_ground]
+elevator_height_m = 0.00
+wrist_angle_rad = 2.35
+intake_angle_rad = 0.0
+
+[poses.algae_reef_l2]
+elevator_height_m = 0.435
+wrist_angle_rad = 1.92
+intake_angle_rad = 0.0
+
+[poses.algae_reef_l3]
+elevator_height_m = 0.835
+wrist_angle_rad = 1.92
+intake_angle_rad = 0.0
+
+[poses.algae_processor]
+elevator_height_m = 0.00
+wrist_angle_rad = 1.92
+intake_angle_rad = 0.0
+
+[poses.algae_barge]
+elevator_height_m = 1.55
+wrist_angle_rad = 1.65
+intake_angle_rad = 0.0
+
+# Teleop bindings (SPEC.md §5.2). Live bindings apply per-field in declaration
+# order, so while_held overrides appear before radio-grouped toggle presets and
+# Button 3 (EJECT) composes with any active goal.
+[teleop]
+defaults = { goal = "STOW", coral_cmd = "IDLE", algae_cmd = "IDLE" }
+
+# Button 3 (hold): score / eject active piece while preserving active goal.
+[[teleop.bindings]]
+button = 3
+while_held = { coral_cmd = "EJECT", algae_cmd = "EJECT" }
+
+# Button 2 (hold): deploy ground Coral intake + spin intake/funnel/coral inward.
+[[teleop.bindings]]
+button = 2
+while_held = { goal = "CORAL_GROUND_INTAKE", coral_cmd = "INTAKE" }
+
+# Button 7 (hold): Reef L2 Algae strip + spin algae roller inward.
+[[teleop.bindings]]
+button = 7
+while_held = { goal = "ALGAE_REEF_L2", algae_cmd = "INTAKE" }
+
+# POV 180 (hold): Coral Station intake + spin coral roller inward.
+[[teleop.bindings]]
+pov = 180
+while_held = { goal = "CORAL_STATION", coral_cmd = "INTAKE" }
+
+# POV 45 (hold): Reef L3 Algae strip + spin algae roller inward.
+[[teleop.bindings]]
+pov = 45
+while_held = { goal = "ALGAE_REEF_L3", algae_cmd = "INTAKE" }
+
+# Radio-grouped toggle presets (Button 1/5/6/8, POV 0/315).
+[[teleop.bindings]]
+button = 1
+on_toggle = { goal = "CORAL_L4" }
+radio_group = "superstructure_preset"
+
+[[teleop.bindings]]
+button = 5
+on_toggle = { goal = "CORAL_L2" }
+radio_group = "superstructure_preset"
+
+[[teleop.bindings]]
+button = 6
+on_toggle = { goal = "CORAL_L3" }
+radio_group = "superstructure_preset"
+
+[[teleop.bindings]]
+button = 8
+on_toggle = { goal = "ALGAE_PROCESSOR" }
+radio_group = "superstructure_preset"
+
+[[teleop.bindings]]
+pov = 0
+on_toggle = { goal = "ALGAE_BARGE" }
+radio_group = "superstructure_preset"
+
+[[teleop.bindings]]
+pov = 315
+on_toggle = { goal = "CORAL_L1" }
+radio_group = "superstructure_preset"
