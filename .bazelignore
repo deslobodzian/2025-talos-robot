@@ -1,0 +1,4 @@
+# talOS and vision git submodules: their packages are @talos//, @vision//, and
+# @gpu_apriltags//, not this repository's.
+talos
+vision

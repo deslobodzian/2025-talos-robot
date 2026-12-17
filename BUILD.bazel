@@ -1,0 +1,82 @@
+load("@rules_python//python:defs.bzl", "py_test")
+load("@talos//studio/bridge:webroot.bzl", "studio_webroot")
+
+# Studio's pages, bazel-bin/studio_webroot, robot.toml's [studio] webroot:
+# only NOT_BUILT.txt until the talOS checkout builds them (MODULE.bazel's
+# studio_web).
+studio_webroot(
+    name = "studio_webroot",
+    srcs = ["@studio_web//:files"],
+    # The Studio bundle (main_processor:robot_bundle_studio) and live
+    # simulation targets consume this webroot once main_processor/ is added.
+    visibility = ["//visibility:public"],
+)
+
+# .bazelrc imports talos.bazelrc from the talOS checkout MODULE.bazel's
+# override names (talos/), and .bazelversion and the default Python are
+# talOS's; the release workspace_status_command exists. talOS's fixture test
+# (talos/examples/robot_repo/talos_pin_test.py), copied. Reads that
+# checkout's files, which are not Bazel inputs here, so it is never cached
+# (`external`); well under a second.
+py_test(
+    name = "talos_pin_test",
+    size = "small",
+    srcs = ["talos_pin_test.py"],
+    data = [
+        ".bazelrc",
+        ".bazelversion",
+        "MODULE.bazel",
+        "@talos//:MODULE.bazel",
+    ],
+    tags = ["external"],
+    deps = ["@talos//tools:robot_pin_lib"],
+)
+
+# Robot-specific pin checks beyond talos_pin_test.py: root talos_pin_test.py
+# stays byte-equal to talos/examples/robot_repo/talos_pin_test.py at the pin,
+# every bazel_dep shared with talos/, vision/, or
+# vision/third_party/gpu-apriltags pins the same version, MODULE.bazel's vision
+# and gpu_apriltags local_path_overrides resolve to those submodules, and all
+# three submodule checkouts match their recorded gitlinks. Reads git state and
+# submodule MODULE.bazel files directly (`external`).
+py_test(
+    name = "robot_pin_test",
+    size = "small",
+    srcs = ["tools/robot_pin_test.py"],
+    data = [
+        "MODULE.bazel",
+        "talos_pin_test.py",
+        "@talos//:MODULE.bazel",
+    ],
+    env = {
+        "ROBOT_MODULE_BAZEL": "$(rlocationpath MODULE.bazel)",
+        "TALOS_MODULE_BAZEL": "$(rlocationpath @talos//:MODULE.bazel)",
+        "TALOS_PIN_TEST": "$(rlocationpath talos_pin_test.py)",
+    },
+    legacy_create_init = False,
+    main = "tools/robot_pin_test.py",
+    tags = ["external"],
+    deps = ["@talos//tools:robot_pin_lib"],
+)
+
+# talOS's requirement trace (talos/tools/trace.py) on this repository:
+# every test tag names a row of docs/REQUIREMENTS.md or of the pinned talOS's
+# catalogue, and each SAFE, CONTRACT or P0 row of docs/REQUIREMENTS.md has a
+# tagged test or cites its verification (an open TODO.md item, a BRINGUP.md
+# or BENCH.md heading); its package scope table names every package. Reads this
+# repository's tracked files and talOS's catalogue, which are not Bazel
+# inputs, so it is never cached (`external`); well under a second.
+py_test(
+    name = "trace_test",
+    size = "small",
+    srcs = ["@talos//tools:trace.py"],
+    args = [
+        "--check",
+        "--root-of",
+        "$(rootpath MODULE.bazel)",
+        "--talos-catalogue",
+    ],
+    data = ["MODULE.bazel"],
+    main = "@talos//tools:trace.py",
+    tags = ["external"],
+)

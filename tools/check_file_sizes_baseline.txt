@@ -1,0 +1,4 @@
+# Shrink-only file-size baseline (`<relpath> <max_lines>`, sorted).
+# Caps: C++ headers (.h/.hpp) <= 400, production sources <= 1000, tests <= 1500.
+# Entries may only shrink or be removed; run
+# `python3 tools/check_file_sizes.py --update-baseline` after shrinking a file.

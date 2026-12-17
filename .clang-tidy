@@ -1,0 +1,31 @@
+# Matches talos/.clang-tidy's Checks and WarningsAsErrors, scoped to
+# 2025-robot's first-party headers under main_processor/.
+Checks: >
+  -*,
+  clang-diagnostic-*,
+  -clang-diagnostic-unused-command-line-argument,
+  clang-analyzer-core.*,
+  clang-analyzer-cplusplus.*,
+  clang-analyzer-deadcode.*,
+  clang-analyzer-unix.*,
+  clang-analyzer-security.*,
+  bugprone-*,
+  -bugprone-exception-escape,
+  -bugprone-easily-swappable-parameters,
+  performance-*,
+  -performance-enum-size,
+  -performance-inefficient-string-concatenation,
+  portability-*,
+  google-explicit-constructor
+# An implicit converting constructor can silently change overload resolution;
+# the other google-* checks enforce style, which clang-format already covers.
+# String concatenation in diagnostics/tooling is not a hot-path defect.
+WarningsAsErrors: '*'
+# Our headers, both in the source tree and as a TU sees them through a Bazel
+# include_prefix/strip_include_prefix copy (bazel-out/<cfg>/bin/main_processor/
+# .../_virtual_includes/<target>/...). The trailing alternation matches any .h
+# whose name does not end in _generated.h, so flatc output stays excluded
+# (clang-tidy 18 has no ExcludeHeaderFilterRegex).
+HeaderFilterRegex: '^((\./)?main_processor/|bazel-out/[^/]+/bin/main_processor/([^/]+/)*_virtual_includes/([^/]+/)+([^/]{0,9}|[^/]*([^d/]|[^e/]d|[^t/]ed|[^a/]ted|[^r/]ated|[^e/]rated|[^n/]erated|[^e/]nerated|[^g/]enerated|[^_/]generated))\.h$)'
+SystemHeaders: false
+FormatStyle: file

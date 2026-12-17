@@ -1,0 +1,11 @@
+# talos/tools/lint_test_time.py allowlist for 2025-robot:
+# `<path> sleep|clock|random|io|lock|retry [<count>] <reason>`.
+# A line lets that file use the real clock (sleep, clock), randomness
+# (random), non-update() I/O or locks (io, lock), or a test retry (retry)
+# on <count> lines. Only an integration, e2e, soak or perf test, or code
+# outside a node's update() loop, belongs here.
+# More hits than the count fail the lint, and so do fewer (lower the count)
+# or none (delete the line), so the list only shrinks.
+# A test's reason starts with its lane (fast, heavy, integration, e2e, perf,
+# soak; node code's lines name none): the cheapest lane of the Bazel test
+# rules that run the file.

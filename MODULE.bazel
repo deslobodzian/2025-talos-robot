@@ -1,0 +1,90 @@
+module(
+    name = "robot_2025",
+    version = "0.1.0",
+)
+
+# talOS, as the git submodule at talos/, pinned at the commit it records.
+# Move the pin with git (README.md "Moving the talOS pin"), never by editing
+# files under talos/.
+bazel_dep(name = "talos", version = "0.1.0")
+local_path_override(
+    module_name = "talos",
+    path = "talos",
+)
+
+# Vision library (@vision), its talOS adapter (@talos_vision), and its pure
+# C++20/Metal AprilTag engine (@gpu_apriltags), pinned via the vision/ git
+# submodule (and its nested third_party/gpu-apriltags submodule).
+bazel_dep(name = "vision", version = "0.1.0")
+local_path_override(
+    module_name = "vision",
+    path = "vision",
+)
+
+bazel_dep(name = "talos_vision", version = "0.1.0")
+local_path_override(
+    module_name = "talos_vision",
+    path = "vision/adapters/talos",
+)
+
+bazel_dep(name = "gpu_apriltags", version = "0.1.0")
+local_path_override(
+    module_name = "gpu_apriltags",
+    path = "vision/third_party/gpu-apriltags",
+)
+
+# Pinned before rules_cc for the macOS Apple CC toolchain under Bazel 8.6 /
+# Xcode: Bzlmod registers toolchains in BFS order, so declaring rules_cc at
+# root depth 1 without apple_support before it puts the generic Unix CC
+# toolchain ahead of talOS's transitive apple_support and breaks objc_library
+# targets (avfoundation, metal) on macOS.
+bazel_dep(name = "apple_support", version = "2.0.0", repo_name = "build_bazel_apple_support")
+bazel_dep(name = "rules_cc", version = "0.2.22")
+bazel_dep(name = "rules_python", version = "2.0.1")
+bazel_dep(name = "googletest", version = "1.17.0.bcr.2")
+bazel_dep(name = "nlohmann_json", version = "3.12.0.bcr.1")
+bazel_dep(name = "mujoco", version = "3.17.0")
+
+# Root-only: MuJoCo 3.17.0's four sanitizer defects (matching
+# talos/MODULE.bazel); Bzlmod applies single_version_override only in the root
+# module, and CI runs --config=asan (ASan + UBSan) and --config=tsan on
+# //main_processor/simulation/reefscape_2025.
+single_version_override(
+    module_name = "mujoco",
+    patch_strip = 1,
+    patches = [
+        "//third_party:mujoco_mesh_transformed_init.patch",
+        "//third_party:mujoco_flex_interpolated_init.patch",
+        "//third_party:mujoco_vector_copy_empty.patch",
+        "//third_party:mujoco_stack_bytes_available_atomic.patch",
+    ],
+)
+
+# Hedron's Compile Commands Extractor for Bazel
+# https://github.com/hedronvision/bazel-compile-commands-extractor
+bazel_dep(name = "hedron_compile_commands", dev_dependency = True)
+git_override(
+    module_name = "hedron_compile_commands",
+    commit = "7fe1eab26d2b8eeb5e1c6a2f38bddb001e3f9696",
+    remote = "https://github.com/hedronvision/bazel-compile-commands-extractor.git",
+)
+
+# talOS's Python nodes and tools are built for 3.11; the root module picks the
+# default interpreter, so this repository names the same one (verified by
+# talos_pin_test.py).
+python = use_extension("@rules_python//python/extensions:python.bzl", "python")
+python.toolchain(
+    is_default = True,
+    python_version = "3.11",
+)
+
+# Studio's pages (/ and /drive), as the talOS checkout builds them with
+# `cd talos && bazel build //studio:web_dist`. Until then //:studio_webroot
+# holds only NOT_BUILT.txt and the bridge answers its pages with that command
+# (@talos//studio/bridge:webroot.bzl).
+studio_web = use_repo_rule("@talos//studio/bridge:webroot.bzl", "studio_web")
+
+studio_web(
+    name = "studio_web",
+    path = "talos/bazel-bin/studio/dist",
+)

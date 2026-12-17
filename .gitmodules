@@ -1,0 +1,6 @@
+[submodule "talos"]
+	path = talos
+	url = /home/deslo/Documents/talos
+[submodule "vision"]
+	path = vision
+	url = /home/deslo/Documents/theia

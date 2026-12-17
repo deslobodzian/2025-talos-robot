@@ -1,0 +1,6 @@
+# talOS's build flags, from the talos/ submodule MODULE.bazel's local_path_override names.
+import %workspace%/talos/talos.bazelrc
+
+# A deployable bundle: `bazel build --config=release //main_processor:robot_bundle`
+# records this repository's revision and dirty flag in bundle_manifest.toml.
+build:release --workspace_status_command=talos/tools/workspace_status.sh
