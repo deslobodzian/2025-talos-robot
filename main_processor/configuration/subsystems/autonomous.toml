@@ -17,7 +17,7 @@ position_tolerance_m = 0.045
 yaw_tolerance_rad = 0.035
 max_linear_mps = 4.0
 max_angular_radps = 5.5
-max_linear_accel_mps2 = 7.5
+max_linear_accel_mps2 = 4.8
 max_angular_accel_radps2 = 10.0
 replan_step_m = 0.15
 replan_step_rad = 0.10
@@ -38,10 +38,10 @@ y_m = 4.026
 yaw_rad = 3.141593
 
 # Blue Reef Tag 21 face (f=3, +X side): L4 branches at x=5.274, y=4.0259 +/- 0.1651.
-# Lift to CORAL_L4 at x >= 6.25 m before closing into x = 5.79 m so
+# Lift to CORAL_L4 at x >= 6.12 m before closing into x = 5.79 m so
 # wrist_algae_arm_left clears Reef Face 3 Algae (x=5.184, z=1.365 m).
 [subsystem.pose.reef_l4_a_approach]
-x_m = 6.25
+x_m = 6.12
 y_m = 3.861
 yaw_rad = 3.141593
 
@@ -51,7 +51,7 @@ y_m = 3.861
 yaw_rad = 3.141593
 
 [subsystem.pose.reef_l4_b_approach]
-x_m = 6.25
+x_m = 6.12
 y_m = 4.191
 yaw_rad = 3.141593
 
@@ -61,19 +61,19 @@ y_m = 4.191
 yaw_rad = 3.141593
 
 [subsystem.pose.reef_backoff]
-x_m = 6.20
+x_m = 6.08
 y_m = 3.861
 yaw_rad = 3.141593
 
 [subsystem.pose.reef_backoff_b]
-x_m = 6.20
+x_m = 6.08
 y_m = 4.191
 yaw_rad = 3.141593
 
 # Clear south bypass around Blue Reef (center 4.489, 4.026; apothem 0.832 m).
 [subsystem.pose.reef_south_bypass]
-x_m = 5.45
-y_m = 2.25
+x_m = 5.25
+y_m = 2.35
 yaw_rad = 0.942478
 
 # Blue Coral Station 12 (wall at 0.851, 0.655; normal +54 deg = 0.942478 rad).
@@ -157,7 +157,7 @@ steps = [
   "deadline drive_to coral_station_12 & do prepare_coral_station",
   "do intake_coral_station",
   "deadline drive_to reef_south_bypass & do hold_stow",
-  "deadline drive_to reef_l4_b_approach & do prepare_coral_l4",
+  "deadline drive_to reef_l4_b_approach & do hold_stow",
   "do settle_coral_l4",
   "deadline drive_to reef_l4_b & do prepare_coral_l4",
   "do score_coral_l4",
