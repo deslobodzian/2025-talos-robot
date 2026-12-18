@@ -1,4 +1,4 @@
-# 2025 REEFSCAPE autonomous subsystem.
+# 2025 REEFSCAPE Team 2910 Spectre autonomous subsystem.
 # Routines: none, taxi, preload_l4 (default), reef_coral_cycle, coral_and_algae_cycle.
 # All routines share Blue start pose (7.15, 4.026, pi) facing Blue Reef Tag 21
 # (mirrored 180 deg around field center on Red Alliance), matching
@@ -13,22 +13,22 @@ selection_port_index = 0
 selection_pov_index = 0
 selection_next_deg = 90
 selection_previous_deg = 270
-position_tolerance_m = 0.045
-yaw_tolerance_rad = 0.035
+position_tolerance_m = 0.020
+yaw_tolerance_rad = 0.025
 max_linear_mps = 4.0
 max_angular_radps = 5.5
-max_linear_accel_mps2 = 4.8
+max_linear_accel_mps2 = 3.4
 max_angular_accel_radps2 = 10.0
 replan_step_m = 0.15
 replan_step_rad = 0.10
-xy_feedback_per_m_mps = 4.5
-yaw_feedback_per_rad_radps = 5.0
+xy_feedback_per_m_mps = 5.0
+yaw_feedback_per_rad_radps = 7.0
 autonomous_period_us = 15000000
 start_pose_tolerance_m = 0.50
 start_heading_tolerance_rad = 0.35
 eject_duration_us = 450000
 spinup_timeout_s = 3.5
-collect_timeout_s = 3.5
+collect_timeout_s = 4.5
 drive_timeout_s = 10.0
 
 # Waypoints (Blue-origin NWU; auto-mirrored 180 deg for Red Alliance).
@@ -37,60 +37,64 @@ x_m = 5.80
 y_m = 4.026
 yaw_rad = 3.141593
 
-# Blue Reef Tag 21 face (f=3, +X side): L4 branches at x=5.274, y=4.0259 +/- 0.1651.
-# Lift to CORAL_L4 at x >= 6.12 m before closing into x = 5.79 m so
-# wrist_algae_arm_left clears Reef Face 3 Algae (x=5.184, z=1.365 m).
+# Blue Reef Tag 21 face (Face 3, +X side at x = 5.3208 m):
+# Official L4 vertical pipes at r = 0.7808 m (x = 5.270 m), y = 4.0259 +/- 0.1643 m.
+# Spectre 22 in (0.5588 m) standoff -> x_score = 5.880 m places coral_hold at
+# (5.271, y, 1.960) coaxially 13 cm above vertical L4 pipe tip (z = 1.829 m).
 [subsystem.pose.reef_l4_a_approach]
-x_m = 6.12
-y_m = 3.861
+x_m = 6.20
+y_m = 3.862
 yaw_rad = 3.141593
 
 [subsystem.pose.reef_l4_a]
-x_m = 5.79
-y_m = 3.861
+x_m = 5.880
+y_m = 3.862
 yaw_rad = 3.141593
 
 [subsystem.pose.reef_l4_b_approach]
-x_m = 6.12
-y_m = 4.191
+x_m = 6.20
+y_m = 4.190
 yaw_rad = 3.141593
 
 [subsystem.pose.reef_l4_b]
-x_m = 5.79
-y_m = 4.191
+x_m = 5.880
+y_m = 4.190
 yaw_rad = 3.141593
 
 [subsystem.pose.reef_backoff]
-x_m = 6.08
-y_m = 3.861
+x_m = 6.20
+y_m = 3.862
 yaw_rad = 3.141593
 
 [subsystem.pose.reef_backoff_b]
-x_m = 6.08
-y_m = 4.191
+x_m = 6.20
+y_m = 4.190
 yaw_rad = 3.141593
 
-# Clear south bypass around Blue Reef (center 4.489, 4.026; apothem 0.832 m).
+# Clear south bypass around Blue Reef southeast corner (5.321, 3.546) with
+# > 0.20 m diagonal bumper clearance during both outbound and return legs.
 [subsystem.pose.reef_south_bypass]
-x_m = 5.25
+x_m = 6.05
 y_m = 2.35
-yaw_rad = 0.942478
+yaw_rad = -2.199115
 
-# Blue Coral Station 12 (wall at 0.851, 0.655; normal +54 deg = 0.942478 rad).
-# Rear (-X) faces chute so coral_capture / funnel catches falling reserve Coral.
+# Blue Coral Station 12 (Tag 12 wall at 0.851, 0.655; inward normal +54 deg).
+# Spectre faces INTO the chute (yaw = -126 deg = -2.199115 rad) so forward
+# 3-roller claw aligns coaxially with the 35 deg Coral Station chute at z = 0.96 m.
 [subsystem.pose.coral_station_12]
-x_m = 1.15
-y_m = 1.06
-yaw_rad = 0.942478
+x_m = 1.180
+y_m = 1.108
+yaw_rad = -2.199115
 
-# Blue Reef Tag 21 face (f=3) Algae L3 cradle at (5.214, 4.026, 1.365 m).
+# Blue Reef Tag 21 face (Face 3): official FE-2025 Reef Algae sits at L2
+# (r = 0.6793 m -> x = 5.169 m, z = 0.9093 m) directly between the L2 pipes.
 [subsystem.pose.reef_algae_f3_approach]
 x_m = 6.25
 y_m = 4.026
 yaw_rad = 3.141593
 
 [subsystem.pose.reef_algae_f3]
-x_m = 5.79
+x_m = 5.880
 y_m = 4.026
 yaw_rad = 3.141593
 
@@ -99,7 +103,8 @@ x_m = 6.35
 y_m = 4.026
 yaw_rad = 3.141593
 
-# Blue Processor Tag 16 at (5.988, 0.0) on scoring-table wall (-Y).
+# Blue Processor Tag 16 at (5.9875, 0.0) on scoring-table wall (-Y),
+# opening z in [0.051, 0.686] m.
 [subsystem.pose.processor_approach]
 x_m = 5.988
 y_m = 1.15
@@ -107,12 +112,12 @@ yaw_rad = -1.570796
 
 [subsystem.pose.processor_score]
 x_m = 5.988
-y_m = 0.55
+y_m = 0.65
 yaw_rad = -1.570796
 
 [subsystem.pose.processor_backoff]
 x_m = 5.988
-y_m = 1.10
+y_m = 1.15
 yaw_rad = -1.570796
 
 # Routines.
@@ -157,7 +162,7 @@ steps = [
   "deadline drive_to coral_station_12 & do prepare_coral_station",
   "do intake_coral_station",
   "deadline drive_to reef_south_bypass & do hold_stow",
-  "deadline drive_to reef_l4_b_approach & do hold_stow",
+  "deadline drive_to reef_l4_b_approach & do prepare_coral_l4",
   "do settle_coral_l4",
   "deadline drive_to reef_l4_b & do prepare_coral_l4",
   "do score_coral_l4",
@@ -175,9 +180,9 @@ steps = [
   "deadline drive_to reef_l4_a & do prepare_coral_l4",
   "do score_coral_l4",
   "deadline drive_to reef_algae_f3_approach & do prepare_coral_l4",
-  "deadline drive_to reef_algae_f3 & do prepare_algae_l3",
-  "do strip_algae_l3",
-  "deadline drive_to reef_algae_backoff & do hold_algae_l3",
+  "deadline drive_to reef_algae_f3 & do prepare_algae_l2",
+  "do strip_algae_l2",
+  "deadline drive_to reef_algae_backoff & do hold_algae_l2",
   "deadline drive_to processor_approach & do prepare_algae_processor",
   "deadline drive_to processor_score & do prepare_algae_processor",
   "do score_algae_processor",

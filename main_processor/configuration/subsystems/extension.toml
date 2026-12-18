@@ -1,0 +1,47 @@
+[subsystem]
+name = "extension"
+node = "//main_processor/extension:node"
+period_us = 10000
+min_length_m = 0.0
+max_length_m = 1.18
+meters_per_rotation = 0.16
+length_tolerance_m = 0.025
+gravity_ff_v = 0.22
+slot = 0
+use_motion_magic = true
+
+[targets]
+teleop = ["super", "teleop"]
+autonomous = ["super", "auto"]
+
+# Team 2910 Spectre 2-stage cascade telescoping extension: gear = 2.507.
+[motors.extension_leader]
+type = "TalonFX"
+bus = "rio"
+can_id = 11
+motor_type = "kraken_x60"
+foc = true
+inverted = false
+brake = true
+supply_limit_a = 40.0
+stator_limit_a = 80.0
+max_voltage = 12.0
+sensor_to_mechanism_ratio = 2.507
+max_velocity_rps = 35.0
+cruise_velocity_rps = 20.0
+acceleration_rps2 = 80.0
+position_frame = "rezero"
+slot0 = { p = 18.0, i = 0.0, d = 0.4, s = 0.05, v = 0.31, a = 0.01, g = 0.0 }
+
+[motors.extension_follower]
+type = "TalonFX"
+bus = "rio"
+can_id = 12
+follow = "extension_leader"
+oppose_master = false
+motor_type = "kraken_x60"
+brake = true
+sensor_to_mechanism_ratio = 2.507
+max_velocity_rps = 35.0
+supply_limit_a = 40.0
+stator_limit_a = 80.0

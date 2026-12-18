@@ -1,0 +1,17 @@
+namespace shoulder;
+
+// Desired arm shoulder pivot angle in radians on /shoulder/target/<source>.
+struct ShoulderTarget {
+  target_angle_rad:double;
+}
+
+// Measured arm shoulder pivot state published every tick on /shoulder/state.
+struct ShoulderState {
+  timestamp_ns:ulong;
+  angle_rad:double;
+  target_angle_rad:double;
+  velocity_radps:double;
+  at_goal:bool;
+  enabled:bool;
+  motor_connected:bool;
+}

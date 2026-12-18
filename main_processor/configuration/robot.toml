@@ -71,8 +71,12 @@ name = "world"
 path = "subsystems/world.toml"
 
 [[subsystems]]
-name = "elevator"
-path = "subsystems/elevator.toml"
+name = "shoulder"
+path = "subsystems/shoulder.toml"
+
+[[subsystems]]
+name = "extension"
+path = "subsystems/extension.toml"
 
 [[subsystems]]
 name = "wrist"
@@ -81,10 +85,6 @@ path = "subsystems/wrist.toml"
 [[subsystems]]
 name = "end_effector"
 path = "subsystems/end_effector.toml"
-
-[[subsystems]]
-name = "coral_intake"
-path = "subsystems/coral_intake.toml"
 
 [[subsystems]]
 name = "superstructure"

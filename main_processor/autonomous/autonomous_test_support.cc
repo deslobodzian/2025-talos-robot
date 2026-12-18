@@ -6,13 +6,13 @@ namespace {
 using namespace std::chrono_literals;
 namespace ds = talos::driver_station;
 
-} // namespace
+}  // namespace
 
-std::string Runfile(const char *env) {
+std::string Runfile(const char* env) {
   return talos::testing::RunfileFromEnv(env);
 }
 
-void PublishPose(talos::testing::Sim &sim, double x, double y, double yaw,
+void PublishPose(talos::testing::Sim& sim, double x, double y, double yaw,
                  bool valid, bool localized, double vx_mps,
                  std::optional<talos::Time> sample) {
   sim.publish(
@@ -23,10 +23,10 @@ void PublishPose(talos::testing::Sim &sim, double x, double y, double yaw,
           valid, localized, 0, 0});
 }
 
-void PublishSuperstructure(talos::testing::Sim &sim,
+void PublishSuperstructure(talos::testing::Sim& sim,
                            superstructure::SuperstructureGoal goal,
                            bool at_goal, bool has_coral, bool has_algae,
-                           bool has_funnel_coral, bool enabled) {
+                           bool enabled) {
   sim.publish(superstructure::topics::kState,
               superstructure::SuperstructureState{
                   static_cast<std::uint64_t>(sim.now().nanos()),
@@ -35,7 +35,6 @@ void PublishSuperstructure(talos::testing::Sim &sim,
                   at_goal,
                   has_coral,
                   has_algae,
-                  has_funnel_coral,
                   true,
                   enabled,
               });
@@ -92,9 +91,8 @@ void AutonomousTest::StartPose(bool red, double yaw_offset) {
 
 void AutonomousTest::Super(superstructure::SuperstructureGoal goal,
                            bool at_goal, bool has_coral, bool has_algae,
-                           bool has_funnel_coral, bool enabled) {
-  PublishSuperstructure(sim, goal, at_goal, has_coral, has_algae,
-                        has_funnel_coral, enabled);
+                           bool enabled) {
+  PublishSuperstructure(sim, goal, at_goal, has_coral, has_algae, enabled);
 }
 
 AutonomousStatus AutonomousTest::Status() {
@@ -121,10 +119,10 @@ superstructure::SuperstructureTarget AutonomousTest::SuperCmd() {
   return Lane<superstructure::SuperstructureTarget>("superstructure").message;
 }
 
-Life::Life(const std::filesystem::path &output, const char *session)
+Life::Life(const std::filesystem::path& output, const char* session)
     : sim_(Make(output / session)), hw_(sim_) {}
 
-talos::testing::Sim Life::Make(const std::filesystem::path &session) {
+talos::testing::Sim Life::Make(const std::filesystem::path& session) {
   std::filesystem::create_directories(session);
   talos::testing::Sim sim{Runfile("TALOS_TEST_CONFIG")};
   sim.set_session_dir(session);
@@ -148,7 +146,7 @@ void Life::Pose(double x, double y, double yaw) {
 
 void Life::Super(superstructure::SuperstructureGoal goal, bool at_goal,
                  bool has_coral) {
-  PublishSuperstructure(sim_, goal, at_goal, has_coral, false, false, true);
+  PublishSuperstructure(sim_, goal, at_goal, has_coral, false, true);
 }
 
 autonomous::Phase Life::Phase() const {
@@ -164,12 +162,12 @@ bool Life::AnyLaneActive() const {
   return (d.has_value() && d->active) || (s.has_value() && s->active);
 }
 
-talos::TargetEnvelope<superstructure::SuperstructureTarget>
-Life::SuperLane() const {
+talos::TargetEnvelope<superstructure::SuperstructureTarget> Life::SuperLane()
+    const {
   return sim_
       .latest<talos::TargetEnvelope<superstructure::SuperstructureTarget>>(
           "/superstructure/target/auto")
       .value_or(talos::TargetEnvelope<superstructure::SuperstructureTarget>{});
 }
 
-} // namespace autonomous
+}  // namespace autonomous

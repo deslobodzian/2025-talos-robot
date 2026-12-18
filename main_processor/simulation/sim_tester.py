@@ -48,9 +48,9 @@ from sim_tester_grading import (
     grade_studio_health,
 )
 from sim_tester_metrics import (
+    CORAL_PIECE_SHAPES,
     GLB_MAGIC_BYTES,
     PIECE_MOVE_THRESHOLD_MM,
-    PIECE_SHAPE_CYLINDER,
     PIECE_SHAPE_SPHERE,
     compute_hw_state_cadence,
     extract_chassis_metrics,
@@ -293,7 +293,7 @@ def run_piece_interaction_check(
             )
             ws.drain(timeout_s=0.05)
             moved_coral = ws.pieces.moved_count(
-                PIECE_MOVE_THRESHOLD_MM, shape=PIECE_SHAPE_CYLINDER
+                PIECE_MOVE_THRESHOLD_MM, shape=CORAL_PIECE_SHAPES
             )
             moved_algae = ws.pieces.moved_count(
                 PIECE_MOVE_THRESHOLD_MM, shape=PIECE_SHAPE_SPHERE

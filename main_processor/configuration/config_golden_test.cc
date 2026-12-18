@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <map>
+#include <numbers>
 #include <optional>
 #include <set>
 #include <string>
@@ -21,20 +22,21 @@
 namespace talos::config {
 namespace {
 
-constexpr const char *kDeployments[] = {
+constexpr const char* kDeployments[] = {
     "main_processor/configuration/robot.toml",
     "main_processor/configuration/robot_field.toml",
     "main_processor/configuration/robot_physics_sim.toml",
 };
 
-constexpr std::size_t kExpectedMotorCount = 16;
+constexpr std::size_t kExpectedMotorCount = 15;
 constexpr std::uint64_t kExpectedCommandTimeoutUs = 100000u;
 constexpr double kTagSizeM = 0.1651;
 constexpr double kHoldSpeedSafetyMargin = 1.5;
+constexpr double kSpoolSyncToleranceM = 1e-6;
 
 // REQ-R3, REQ-SAFE-49
 TEST(ConfigTest, EveryDeploymentRemainsUncommissionedWithBoundedCommands) {
-  for (const char *path : kDeployments) {
+  for (const char* path : kDeployments) {
     SCOPED_TRACE(path);
     const auto config = ParseRobotConfig(path);
     EXPECT_FALSE(config.hardware.commissioned);
@@ -42,19 +44,18 @@ TEST(ConfigTest, EveryDeploymentRemainsUncommissionedWithBoundedCommands) {
     EXPECT_EQ(config.hardware.command_timeout_us, kExpectedCommandTimeoutUs);
     EXPECT_EQ(config.hardware.motors.size(), kExpectedMotorCount);
     std::set<std::string_view> checked_actuators;
-    for (const auto &[name, devices] : config.subsystems) {
-      if (!devices.owns_actuators())
-        continue;
+    for (const auto& [name, devices] : config.subsystems) {
+      if (!devices.owns_actuators()) continue;
       checked_actuators.insert(name);
       EXPECT_TRUE(config.TargetsFor(name).test.empty()) << name;
     }
     for (std::string_view required :
-         {"drivetrain", "elevator", "wrist", "end_effector", "coral_intake"}) {
+         {"drivetrain", "shoulder", "extension", "wrist", "end_effector"}) {
       EXPECT_TRUE(checked_actuators.contains(required)) << required;
     }
     for (std::string_view coordinated :
-         {"elevator", "wrist", "end_effector", "coral_intake"}) {
-      const auto &targets = config.TargetsFor(coordinated);
+         {"shoulder", "extension", "wrist", "end_effector"}) {
+      const auto& targets = config.TargetsFor(coordinated);
       ASSERT_GE(targets.teleop.size(), 1u) << coordinated;
       EXPECT_EQ(targets.teleop.front(), "super") << coordinated;
       ASSERT_GE(targets.autonomous.size(), 1u) << coordinated;
@@ -76,14 +77,13 @@ TEST(ConfigTest, DisabledWritesPolicyMatchesDeploymentContract) {
 
 // REQ-OPS-39
 TEST(ConfigTest, ConfiguredDashboardLayoutIsValid) {
-  for (const char *path : kDeployments) {
+  for (const char* path : kDeployments) {
     SCOPED_TRACE(path);
     const auto config = ParseRobotConfig(path);
-    if (config.studio.dashboard.empty())
-      continue;
+    if (config.studio.dashboard.empty()) continue;
     try {
       talos::telemetry::ParseDashboardLayout(config.studio.dashboard);
-    } catch (const talos::telemetry::DashboardLayoutError &error) {
+    } catch (const talos::telemetry::DashboardLayoutError& error) {
       ADD_FAILURE() << error.what();
     }
   }
@@ -92,7 +92,7 @@ TEST(ConfigTest, ConfiguredDashboardLayoutIsValid) {
 // REQ-R4
 TEST(ConfigTest, DriverRezeroButtonHasNoTeleopBinding) {
   constexpr int kDriverJoystick = 0;
-  for (const char *path : kDeployments) {
+  for (const char* path : kDeployments) {
     SCOPED_TRACE(path);
     const auto config = ParseRobotConfig(path);
     const auto node =
@@ -104,8 +104,8 @@ TEST(ConfigTest, DriverRezeroButtonHasNoTeleopBinding) {
       }
     }
     ASSERT_TRUE(rezero.has_value());
-    for (const auto &[subsystem, bindings] : config.teleop) {
-      for (const auto &binding : bindings) {
+    for (const auto& [subsystem, bindings] : config.teleop) {
+      for (const auto& binding : bindings) {
         EXPECT_FALSE(binding.port == kDriverJoystick &&
                      binding.button == rezero)
             << subsystem << " binds the driver's re-zero button " << *rezero;
@@ -121,15 +121,15 @@ TEST(ConfigTest, FieldDimensionsMatchTheTagLayout) {
   ASSERT_TRUE(::vision::LoadFieldLayoutFromJson(::vision::kFieldLayoutJson,
                                                 kTagSizeM, &layout, &error))
       << error;
-  for (const char *path : kDeployments) {
+  for (const char* path : kDeployments) {
     SCOPED_TRACE(path);
     const auto config = ParseRobotConfig(path);
     ASSERT_TRUE(config.field.has_value());
     EXPECT_DOUBLE_EQ(config.field->length_m, layout.length_m);
     EXPECT_DOUBLE_EQ(config.field->width_m, layout.width_m);
-    for (const char *subsystem : {"autonomous", "pose_estimator"}) {
+    for (const char* subsystem : {"autonomous", "pose_estimator"}) {
       SCOPED_TRACE(subsystem);
-      const toml::table *table = config.GetSubsystemTable(subsystem);
+      const toml::table* table = config.GetSubsystemTable(subsystem);
       ASSERT_NE(table, nullptr);
       EXPECT_FALSE(table->contains("field_length_m"));
       EXPECT_FALSE(table->contains("field_width_m"));
@@ -161,7 +161,7 @@ TEST(ConfigTest, MujocoRobotParamsAndPosesMatchRuntimeConfig) {
   ASSERT_TRUE(wheel_radius_m.has_value());
   ASSERT_TRUE(couple_ratio.has_value());
 
-  const toml::table *drivetrain_geometry =
+  const toml::table* drivetrain_geometry =
       config.GetSubsystemTable("drivetrain", "geometry");
   ASSERT_NE(drivetrain_geometry, nullptr);
   const auto config_wheel_radius_m =
@@ -174,33 +174,31 @@ TEST(ConfigTest, MujocoRobotParamsAndPosesMatchRuntimeConfig) {
 
   const auto motor_gear =
       [&](std::string_view motor_name) -> std::optional<double> {
-    const toml::table *motors = params["motors"].as_table();
-    if (motors == nullptr)
-      return std::nullopt;
-    const toml::table *motor = (*motors)[motor_name].as_table();
-    if (motor == nullptr)
-      return std::nullopt;
+    const toml::table* motors = params["motors"].as_table();
+    if (motors == nullptr) return std::nullopt;
+    const toml::table* motor = (*motors)[motor_name].as_table();
+    if (motor == nullptr) return std::nullopt;
     return (*motor)["gear"].value<double>();
   };
 
-  const auto runtime_gear = [](const talos::hardware::MotorConfig &motor) {
+  const auto runtime_gear = [](const talos::hardware::MotorConfig& motor) {
     return motor.rotor_to_sensor_ratio * motor.sensor_to_mechanism_ratio;
   };
 
   const auto geometry = drivetrain::BuildSwerveGeometry(config, "drivetrain");
-  std::map<std::string_view, const drivetrain::SwerveModule *> runtime_modules;
-  for (const auto &module : geometry.modules) {
+  std::map<std::string_view, const drivetrain::SwerveModule*> runtime_modules;
+  for (const auto& module : geometry.modules) {
     runtime_modules.emplace(module.name, &module);
   }
 
-  const toml::array *mujoco_modules =
+  const toml::array* mujoco_modules =
       params.at_path("swerve.modules").as_array();
   ASSERT_NE(mujoco_modules, nullptr);
   ASSERT_EQ(mujoco_modules->size(), geometry.modules.size());
 
   std::set<std::string> seen_modules;
   for (std::size_t i = 0; i < mujoco_modules->size(); ++i) {
-    const toml::table *entry = mujoco_modules->get(i)->as_table();
+    const toml::table* entry = mujoco_modules->get(i)->as_table();
     ASSERT_NE(entry, nullptr);
     const auto name = (*entry)["name"].value<std::string>();
     const auto x_m = (*entry)["x_m"].value<double>();
@@ -215,16 +213,16 @@ TEST(ConfigTest, MujocoRobotParamsAndPosesMatchRuntimeConfig) {
 
     const auto it = runtime_modules.find(*name);
     ASSERT_NE(it, runtime_modules.end());
-    const drivetrain::SwerveModule &runtime = *it->second;
+    const drivetrain::SwerveModule& runtime = *it->second;
     EXPECT_DOUBLE_EQ(*x_m, runtime.x_m);
     EXPECT_DOUBLE_EQ(*y_m, runtime.y_m);
     EXPECT_DOUBLE_EQ(*wheel_radius_m, runtime.wheel_radius_m);
     EXPECT_EQ(*drive_motor, runtime.drive);
     EXPECT_EQ(*steer_motor, runtime.steer);
 
-    const auto &drive_cfg =
+    const auto& drive_cfg =
         drivetrain::SubsystemMotor(config, "drivetrain", runtime.drive);
-    const auto &steer_cfg =
+    const auto& steer_cfg =
         drivetrain::SubsystemMotor(config, "drivetrain", runtime.steer);
     const auto mj_drive_gear = motor_gear(*drive_motor);
     const auto mj_steer_gear = motor_gear(*steer_motor);
@@ -233,27 +231,33 @@ TEST(ConfigTest, MujocoRobotParamsAndPosesMatchRuntimeConfig) {
     EXPECT_DOUBLE_EQ(*mj_steer_gear, runtime_gear(steer_cfg));
   }
 
-  const std::pair<const char *, const char *> mechanism_motors[] = {
-      {"elevator", "elevator_leader"},
-      {"elevator", "elevator_follower"},
-      {"wrist", "wrist_motor"},
-      {"end_effector", "coral_roller"},
+  const std::pair<const char*, const char*> mechanism_motors[] = {
+      {"shoulder", "shoulder_leader"},   {"shoulder", "shoulder_follower"},
+      {"extension", "extension_leader"}, {"extension", "extension_follower"},
+      {"wrist", "wrist_motor"},          {"end_effector", "coral_roller"},
       {"end_effector", "algae_roller"},
-      {"coral_intake", "intake_pivot_motor"},
-      {"coral_intake", "intake_roller_motor"},
-      {"coral_intake", "funnel_roller_motor"},
   };
-  for (const auto &[subsystem, motor_name] : mechanism_motors) {
+  for (const auto& [subsystem, motor_name] : mechanism_motors) {
     SCOPED_TRACE(motor_name);
     const auto mj_gear = motor_gear(motor_name);
     ASSERT_TRUE(mj_gear.has_value());
-    const auto &cfg = drivetrain::SubsystemMotor(config, subsystem, motor_name);
+    const auto& cfg = drivetrain::SubsystemMotor(config, subsystem, motor_name);
     EXPECT_DOUBLE_EQ(*mj_gear, runtime_gear(cfg));
   }
 
-  const std::pair<const char *, const char *> pose_pairs[] = {
+  // Extension spool_radius_m must match runtime meters_per_rotation = 2*pi*r.
+  const auto spool_r =
+      params.at_path("extension.spool_radius_m").value<double>();
+  const toml::table* ext_table = config.GetSubsystemTable("extension");
+  ASSERT_TRUE(spool_r.has_value());
+  ASSERT_NE(ext_table, nullptr);
+  const auto m_per_rot = (*ext_table)["meters_per_rotation"].value<double>();
+  ASSERT_TRUE(m_per_rot.has_value());
+  EXPECT_NEAR(2.0 * std::numbers::pi * (*spool_r), *m_per_rot,
+              kSpoolSyncToleranceM);
+
+  const std::pair<const char*, const char*> pose_pairs[] = {
       {"STOW", "stow"},
-      {"HANDOFF", "handoff"},
       {"CORAL_GROUND_INTAKE", "coral_ground_intake"},
       {"CORAL_STATION", "coral_station"},
       {"CORAL_L1", "coral_l1"},
@@ -266,32 +270,32 @@ TEST(ConfigTest, MujocoRobotParamsAndPosesMatchRuntimeConfig) {
       {"ALGAE_PROCESSOR", "algae_processor"},
       {"ALGAE_BARGE", "algae_barge"},
   };
-  const toml::table *mj_poses = params.at_path("kinematics.poses").as_table();
-  const toml::table *super_poses =
+  const toml::table* mj_poses = params.at_path("kinematics.poses").as_table();
+  const toml::table* super_poses =
       config.GetSubsystemTable("superstructure", "poses");
   ASSERT_NE(mj_poses, nullptr);
   ASSERT_NE(super_poses, nullptr);
-  for (const auto &[upper_name, lower_name] : pose_pairs) {
+  for (const auto& [upper_name, lower_name] : pose_pairs) {
     SCOPED_TRACE(lower_name);
-    const toml::table *mj_pose = (*mj_poses)[upper_name].as_table();
-    const toml::table *super_pose = (*super_poses)[lower_name].as_table();
+    const toml::table* mj_pose = (*mj_poses)[upper_name].as_table();
+    const toml::table* super_pose = (*super_poses)[lower_name].as_table();
     ASSERT_NE(mj_pose, nullptr);
     ASSERT_NE(super_pose, nullptr);
-    EXPECT_DOUBLE_EQ(*(*mj_pose)["elevator_m"].value<double>(),
-                     *(*super_pose)["elevator_height_m"].value<double>());
+    EXPECT_DOUBLE_EQ(*(*mj_pose)["shoulder_rad"].value<double>(),
+                     *(*super_pose)["shoulder_angle_rad"].value<double>());
+    EXPECT_DOUBLE_EQ(*(*mj_pose)["extension_m"].value<double>(),
+                     *(*super_pose)["extension_length_m"].value<double>());
     EXPECT_DOUBLE_EQ(*(*mj_pose)["wrist_rad"].value<double>(),
                      *(*super_pose)["wrist_angle_rad"].value<double>());
-    EXPECT_DOUBLE_EQ(*(*mj_pose)["intake_rad"].value<double>(),
-                     *(*super_pose)["intake_angle_rad"].value<double>());
   }
 }
 
 // REQ-DEV-27
 TEST(ConfigTest, AutonomousFeedbackExceedsDrivetrainHoldSpeed) {
-  for (const char *path : kDeployments) {
+  for (const char* path : kDeployments) {
     SCOPED_TRACE(path);
     const auto config = ParseRobotConfig(path);
-    const toml::table *autonomous = config.GetSubsystemTable("autonomous");
+    const toml::table* autonomous = config.GetSubsystemTable("autonomous");
     ASSERT_NE(autonomous, nullptr);
     const double kp_xy = (*autonomous)["xy_feedback_per_m_mps"].value_or(0.0);
     const double kp_yaw =
@@ -301,7 +305,7 @@ TEST(ConfigTest, AutonomousFeedbackExceedsDrivetrainHoldSpeed) {
     const double yaw_tolerance_rad =
         (*autonomous)["yaw_tolerance_rad"].value_or(0.0);
     const auto geometry = drivetrain::BuildSwerveGeometry(config, "drivetrain");
-    for (const auto &module : geometry.modules) {
+    for (const auto& module : geometry.modules) {
       const double hold_mps = drivetrain::SwerveKinematics::HoldSpeed(module);
       EXPECT_GT(kp_xy * position_tolerance_m,
                 kHoldSpeedSafetyMargin * hold_mps);
@@ -313,18 +317,18 @@ TEST(ConfigTest, AutonomousFeedbackExceedsDrivetrainHoldSpeed) {
 
 // REQ-DEV-27
 TEST(ConfigTest, AutonomousAccelerationStaysWithinTheDrivetrainSlewLimits) {
-  for (const char *path : kDeployments) {
+  for (const char* path : kDeployments) {
     SCOPED_TRACE(path);
     const auto config = ParseRobotConfig(path);
-    const toml::table *autonomous = config.GetSubsystemTable("autonomous");
-    const toml::table *drivetrain = config.GetSubsystemTable("drivetrain");
+    const toml::table* autonomous = config.GetSubsystemTable("autonomous");
+    const toml::table* drivetrain = config.GetSubsystemTable("drivetrain");
     ASSERT_NE(autonomous, nullptr);
     ASSERT_NE(drivetrain, nullptr);
-    const std::pair<const char *, double> limits[] = {
+    const std::pair<const char*, double> limits[] = {
         {"max_linear_accel_mps2", 4.0},
         {"max_angular_accel_radps2", 6.0},
     };
-    for (const auto &[key, fallback] : limits) {
+    for (const auto& [key, fallback] : limits) {
       SCOPED_TRACE(key);
       const double planned = (*autonomous)[key].value_or(fallback);
       const double slew = (*drivetrain)[key].value_or(0.0);
@@ -337,11 +341,11 @@ TEST(ConfigTest, AutonomousAccelerationStaysWithinTheDrivetrainSlewLimits) {
 
 // REQ-SAFE-34
 TEST(ConfigTest, PoseEstimatorTimingFitsAutonomousSampleFreshBound) {
-  for (const char *path : kDeployments) {
+  for (const char* path : kDeployments) {
     SCOPED_TRACE(path);
     const auto config = ParseRobotConfig(path);
-    const toml::table *autonomous = config.GetSubsystemTable("autonomous");
-    const toml::table *estimator = config.GetSubsystemTable("pose_estimator");
+    const toml::table* autonomous = config.GetSubsystemTable("autonomous");
+    const toml::table* estimator = config.GetSubsystemTable("pose_estimator");
     ASSERT_NE(autonomous, nullptr);
     ASSERT_NE(estimator, nullptr);
     const auto robot_period_us =
@@ -361,11 +365,11 @@ TEST(ConfigTest, PoseEstimatorTimingFitsAutonomousSampleFreshBound) {
 
 // REQ-SAFE-34
 TEST(ConfigTest, AutonomousAndPoseEstimatorAndSimStartPosesMatch) {
-  for (const char *path : kDeployments) {
+  for (const char* path : kDeployments) {
     SCOPED_TRACE(path);
     const auto config = ParseRobotConfig(path);
-    const toml::table *estimator = config.GetSubsystemTable("pose_estimator");
-    const toml::table *autonomous = config.GetSubsystemTable("autonomous");
+    const toml::table* estimator = config.GetSubsystemTable("pose_estimator");
+    const toml::table* autonomous = config.GetSubsystemTable("autonomous");
     ASSERT_NE(estimator, nullptr);
     ASSERT_NE(autonomous, nullptr);
 
@@ -382,13 +386,13 @@ TEST(ConfigTest, AutonomousAndPoseEstimatorAndSimStartPosesMatch) {
       EXPECT_DOUBLE_EQ(config.simulation.start_pose->yaw_rad, *init_yaw);
     }
 
-    const toml::table *routines = (*autonomous)["routine"].as_table();
+    const toml::table* routines = (*autonomous)["routine"].as_table();
     ASSERT_NE(routines, nullptr);
-    for (const char *routine_name :
+    for (const char* routine_name :
          {"none", "taxi", "preload_l4", "reef_coral_cycle",
           "coral_and_algae_cycle"}) {
       SCOPED_TRACE(routine_name);
-      const toml::table *routine = (*routines)[routine_name].as_table();
+      const toml::table* routine = (*routines)[routine_name].as_table();
       ASSERT_NE(routine, nullptr);
       const auto start_x = (*routine)["start_x_m"].value<double>();
       const auto start_y = (*routine)["start_y_m"].value<double>();
@@ -403,5 +407,5 @@ TEST(ConfigTest, AutonomousAndPoseEstimatorAndSimStartPosesMatch) {
   }
 }
 
-} // namespace
-} // namespace talos::config
+}  // namespace
+}  // namespace talos::config

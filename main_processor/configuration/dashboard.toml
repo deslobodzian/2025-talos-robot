@@ -1,5 +1,5 @@
-# 2025 REEFSCAPE driver dashboard layout ([studio] dashboard in robot.toml),
-# served by studio_bridge at /drive.
+# 2025 REEFSCAPE Team 2910 Spectre driver dashboard layout ([studio] dashboard
+# in robot.toml), served by studio_bridge at /drive.
 [dashboard]
 title = "Drive"
 columns = 12
@@ -38,28 +38,29 @@ trail_s = 5
 [[widgets]]
 kind = "number"
 at = [5, 2, 2, 1]
-title = "Elevator m"
-channel = "elevator/state/height_m"
+title = "Shoulder rad"
+channel = "shoulder/state/angle_rad"
 precision = 2
 
 [[widgets]]
 kind = "number"
 at = [7, 2, 2, 1]
+title = "Extension m"
+channel = "extension/state/length_m"
+precision = 2
+
+[[widgets]]
+kind = "number"
+at = [5, 3, 2, 1]
 title = "Wrist rad"
 channel = "wrist/state/angle_rad"
 precision = 2
 
 [[widgets]]
 kind = "text"
-at = [5, 3, 2, 1]
+at = [7, 3, 2, 1]
 title = "Goal"
 channel = "superstructure/state/goal"
-
-[[widgets]]
-kind = "boolean"
-at = [7, 3, 2, 1]
-title = "At goal"
-channel = "superstructure/state/at_goal"
 
 [[widgets]]
 kind = "boolean"
@@ -76,8 +77,8 @@ channel = "superstructure/state/has_algae"
 [[widgets]]
 kind = "boolean"
 at = [5, 5, 2, 1]
-title = "Funnel Coral"
-channel = "superstructure/state/has_funnel_coral"
+title = "At goal"
+channel = "superstructure/state/at_goal"
 
 [[widgets]]
 kind = "number"
@@ -106,8 +107,8 @@ items = [
 [[widgets]]
 kind = "graph"
 at = [5, 6, 4, 2]
-title = "Elevator"
-channels = ["elevator/state/height_m", "elevator/state/target_height_m"]
+title = "Extension"
+channels = ["extension/state/length_m", "extension/state/target_length_m"]
 window_s = 10
 
 [[widgets]]

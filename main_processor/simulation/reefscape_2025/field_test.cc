@@ -1,9 +1,10 @@
 // REQ-DEV-38, REQ-R2: Validates the generated 2025 REEFSCAPE MuJoCo field
 // model (reefscape_2025.xml): AuditCompiledModel, MuJoCo 3.17.0 physics
 // hygiene, 180-deg Blue/Red symmetry, 22 AprilTags vs
-// 2025-reefscape-welded.json, Reef L1-L4 branches & Algae cradles, Processors,
-// Coral Stations, Barge/Net, and dynamic stability of staged Coral and Algae
-// over 5 s.
+// 2025-reefscape-welded.json, official FE-2025 open purple-pipe Reef (zero
+// fake saddles/cradles), alliance-split Barge Nets & 6 Cages, Processor, Coral
+// Stations, hollow 12-stave Coral sleeving over L2/L3/L4 pipes and L1 trough,
+// and dynamic stability of Mark Algae on hollow Coral and Reef Algae on pipes.
 
 #include <gtest/gtest.h>
 #include <mujoco/mujoco.h>
@@ -27,8 +28,8 @@
 
 namespace {
 
-constexpr double kFieldLengthM = 17.548;
-constexpr double kFieldWidthM = 8.052;
+constexpr double kFieldLengthM = 17.548225;
+constexpr double kFieldWidthM = 8.0518;
 constexpr double kCentreXM = kFieldLengthM / 2.0;
 constexpr double kCentreYM = kFieldWidthM / 2.0;
 constexpr double kTimestepS = 0.0025;
@@ -38,14 +39,25 @@ constexpr double kTagSymmetryTolM = 0.002;
 constexpr int kTagCount = 22;
 constexpr int kCoralCount = 31;
 constexpr int kAlgaeCount = 18;
-constexpr double kCoralRadiusM = 0.05715;
-constexpr double kCoralHalfLenM = 0.151;
+constexpr int kCoralStaveCount = 12;
+constexpr int kCoralGeomCount = 1 + kCoralStaveCount;
+constexpr double kCoralOuterRadiusM = 0.05715;
+constexpr double kCoralHalfLenM = 0.1508125;
 constexpr double kCoralMassKg = 0.65;
-constexpr double kAlgaeRadiusM = 0.206375;
+constexpr double kAlgaeRadiusM = 0.2032;
 constexpr double kAlgaeMassKg = 0.60;
+constexpr double kExpectedMarkAlgaeZM = 0.49838;
+constexpr double kExpectedReefAlgaeL2ZM = 0.9094;
+constexpr double kExpectedReefAlgaeL3ZM = 1.3133;
+constexpr double kExpectedReefCoreMaxZM = 0.518;
+constexpr double kExpectedPipeRadiusM = 0.0211;
+constexpr double kExpectedPipeSiteRadiusM = 0.095;
+constexpr double kExpectedPipeSiteHalfLenM = 0.160;
+constexpr double kExpectedProcessorSillM = 0.0508;
+constexpr double kExpectedProcessorTopM = 0.6858;
 constexpr double kSettleDurationS = 5.0;
-constexpr double kMaxAlgaeCradleDriftM = 0.025;
-constexpr double kMaxMarkDriftM = 0.02;
+constexpr double kMaxReefAlgaeDriftM = 0.015;
+constexpr double kMaxMarkDriftM = 0.015;
 constexpr double kMaxSettledSpeedMps = 0.03;
 
 struct ModelDeleter {
@@ -113,11 +125,39 @@ TEST_F(ReefscapeFieldTest, CompiledModelPassesStaticAuditAndHygiene) {
 }
 
 // REQ-DEV-38, REQ-R2
-TEST_F(ReefscapeFieldTest, ReefBranchesCradlesStationsProcessorsAndBargeExist) {
+TEST_F(ReefscapeFieldTest, OfficialFe2025ReefBargeProcessorAndStations) {
   const mjModel* m = model();
   const int centre = Id(m, mjOBJ_SITE, "field_centre");
   EXPECT_NEAR(m->site_pos[3 * centre + 0], kCentreXM, kPoseTolM);
   EXPECT_NEAR(m->site_pos[3 * centre + 1], kCentreYM, kPoseTolM);
+
+  // Reef inner hex platform stops at z = 0.518 m in world frame (open pipework
+  // above). Transform compiled mesh vertices through blue_reef_core's world
+  // pose because MuJoCo centers/rotates mesh vertices into principal axes.
+  DataPtr d(mj_makeData(m));
+  ASSERT_TRUE(d);
+  mj_forward(m, d.get());
+  const int core_geom = Id(m, mjOBJ_GEOM, "blue_reef_core");
+  const int core_mesh = m->geom_dataid[core_geom];
+  ASSERT_GE(core_mesh, 0);
+  const int vert_adr = m->mesh_vertadr[core_mesh];
+  const int vert_num = m->mesh_vertnum[core_mesh];
+  const mjtNum* gpos = d->geom_xpos + 3 * core_geom;
+  const mjtNum* gmat = d->geom_xmat + 9 * core_geom;
+  double core_max_z = -1e9;
+  for (int v = 0; v < vert_num; ++v) {
+    const float* lv = m->mesh_vert + 3 * (vert_adr + v);
+    const double wz =
+        gpos[2] + gmat[6] * lv[0] + gmat[7] * lv[1] + gmat[8] * lv[2];
+    core_max_z = std::max(core_max_z, wz);
+  }
+  EXPECT_NEAR(core_max_z, kExpectedReefCoreMaxZM, kPoseTolM);
+
+  // Confirm ZERO fake branch catch saddles or gray Algae cradle trays exist.
+  EXPECT_EQ(mj_name2id(m, mjOBJ_GEOM, "blue_reef_l2_floor_f0_a"), -1);
+  EXPECT_EQ(mj_name2id(m, mjOBJ_GEOM, "blue_reef_l4_floor_f0_a"), -1);
+  EXPECT_EQ(mj_name2id(m, mjOBJ_GEOM, "blue_reef_algae_cradle_rear_f0"), -1);
+  EXPECT_EQ(mj_name2id(m, mjOBJ_GEOM, "blue_reef_algae_guide_l_f0"), -1);
 
   for (const std::string side : {"blue", "red"}) {
     Id(m, mjOBJ_SITE, side + "_reef");
@@ -126,13 +166,29 @@ TEST_F(ReefscapeFieldTest, ReefBranchesCradlesStationsProcessorsAndBargeExist) {
     Id(m, mjOBJ_SITE, side + "_coral_station_0");
     Id(m, mjOBJ_SITE, side + "_coral_station_1");
     for (int f = 0; f < 6; ++f) {
-      Id(m, mjOBJ_SITE, side + "_reef_l1_f" + std::to_string(f));
-      Id(m, mjOBJ_SITE, side + "_algae_reef_" + std::to_string(f));
-      for (int lvl = 2; lvl <= 4; ++lvl) {
-        for (const char* col : {"a", "b"}) {
-          Id(m, mjOBJ_SITE,
-             side + "_reef_l" + std::to_string(lvl) + "_f" + std::to_string(f) +
-                 "_" + col);
+      const int l1_site =
+          Id(m, mjOBJ_SITE, side + "_reef_l1_f" + std::to_string(f));
+      EXPECT_EQ(m->site_type[l1_site], mjGEOM_BOX);
+      const int algae_site =
+          Id(m, mjOBJ_SITE, side + "_algae_reef_" + std::to_string(f));
+      // Official FE-2025 alternation: Face 0,2,4 = L3; Face 1,3,5 = L2.
+      const double expected_algae_z =
+          (f % 2 == 0) ? kExpectedReefAlgaeL3ZM : kExpectedReefAlgaeL2ZM;
+      EXPECT_NEAR(m->site_pos[3 * algae_site + 2], expected_algae_z, kPoseTolM);
+
+      for (const char* col : {"a", "b"}) {
+        const std::string suffix = "_f" + std::to_string(f) + "_" + col;
+        const int trunk = Id(m, mjOBJ_GEOM, side + "_reef_trunk" + suffix);
+        EXPECT_EQ(m->geom_type[trunk], mjGEOM_CYLINDER);
+        EXPECT_NEAR(m->geom_size[3 * trunk + 0], kExpectedPipeRadiusM, 1e-5);
+        for (int lvl = 2; lvl <= 4; ++lvl) {
+          const int site = Id(m, mjOBJ_SITE,
+                              side + "_reef_l" + std::to_string(lvl) + suffix);
+          EXPECT_EQ(m->site_type[site], mjGEOM_CYLINDER);
+          EXPECT_NEAR(m->site_size[3 * site + 0], kExpectedPipeSiteRadiusM,
+                      1e-5);
+          EXPECT_NEAR(m->site_size[3 * site + 1], kExpectedPipeSiteHalfLenM,
+                      1e-5);
         }
       }
     }
@@ -144,7 +200,33 @@ TEST_F(ReefscapeFieldTest, ReefBranchesCradlesStationsProcessorsAndBargeExist) {
     }
   }
 
-  // Verify 180-deg Blue/Red symmetry of Reef centres and scoring sites.
+  // Barge Nets are alliance-split along Y (Blue: y > centre, Red: y < centre).
+  const int b_barge = Id(m, mjOBJ_SITE, "blue_barge_score");
+  const int r_barge = Id(m, mjOBJ_SITE, "red_barge_score");
+  const double b_y_min =
+      m->site_pos[3 * b_barge + 1] - m->site_size[3 * b_barge + 1];
+  const double b_y_max =
+      m->site_pos[3 * b_barge + 1] + m->site_size[3 * b_barge + 1];
+  const double r_y_min =
+      m->site_pos[3 * r_barge + 1] - m->site_size[3 * r_barge + 1];
+  const double r_y_max =
+      m->site_pos[3 * r_barge + 1] + m->site_size[3 * r_barge + 1];
+  EXPECT_GT(b_y_min, kCentreYM + 0.15);
+  EXPECT_LT(b_y_max, kFieldWidthM - 0.15);
+  EXPECT_GT(r_y_min, 0.15);
+  EXPECT_LT(r_y_max, kCentreYM - 0.15);
+
+  // Official Processor 2 in sill (0.0508 m) and 25 in opening up to 0.6858 m.
+  const int proc_sill = Id(m, mjOBJ_GEOM, "blue_processor_sill");
+  const double sill_top =
+      m->geom_pos[3 * proc_sill + 2] + m->geom_size[3 * proc_sill + 2];
+  EXPECT_NEAR(sill_top, kExpectedProcessorSillM, kPoseTolM);
+  const int proc_hdr = Id(m, mjOBJ_GEOM, "blue_processor_header");
+  const double hdr_bot =
+      m->geom_pos[3 * proc_hdr + 2] - m->geom_size[3 * proc_hdr + 2];
+  EXPECT_NEAR(hdr_bot, kExpectedProcessorTopM, kPoseTolM);
+
+  // 180-deg Blue/Red symmetry of Reef centres, Processors, and Barge sites.
   const int b_reef = Id(m, mjOBJ_SITE, "blue_reef");
   const int r_reef = Id(m, mjOBJ_SITE, "red_reef");
   EXPECT_NEAR(m->site_pos[3 * b_reef + 0] + m->site_pos[3 * r_reef + 0],
@@ -157,6 +239,10 @@ TEST_F(ReefscapeFieldTest, ReefBranchesCradlesStationsProcessorsAndBargeExist) {
   EXPECT_NEAR(m->site_pos[3 * b_proc + 0] + m->site_pos[3 * r_proc + 0],
               kFieldLengthM, kPoseTolM);
   EXPECT_NEAR(m->site_pos[3 * b_proc + 1] + m->site_pos[3 * r_proc + 1],
+              kFieldWidthM, kPoseTolM);
+  EXPECT_NEAR(m->site_pos[3 * b_barge + 0] + m->site_pos[3 * r_barge + 0],
+              kFieldLengthM, kPoseTolM);
+  EXPECT_NEAR(m->site_pos[3 * b_barge + 1] + m->site_pos[3 * r_barge + 1],
               kFieldWidthM, kPoseTolM);
 }
 
@@ -196,7 +282,6 @@ TEST_F(ReefscapeFieldTest, AprilTagsMatchJsonAndSymmetry) {
   }
   EXPECT_EQ(ids.size(), static_cast<std::size_t>(kTagCount));
 
-  // Verify Blue/Red symmetry pairs in welded tag layout.
   const std::array<std::pair<int, int>, 11> pairs = {{
       {1, 13},
       {2, 12},
@@ -219,23 +304,37 @@ TEST_F(ReefscapeFieldTest, AprilTagsMatchJsonAndSymmetry) {
   }
 }
 
-// REQ-DEV-38, REQ-R2
-TEST_F(ReefscapeFieldTest, CoralAndAlgaePropertiesAndStagedStability) {
+// REQ-DEV-38, REQ-R2: True hollow 12-stave Coral, Mark Algae resting directly
+// atop upright hollow Mark Coral, and all 12 Reef Algae resting directly on
+// the purple pipes (zero cradle trays) with < 15 mm drift over 5.0 s.
+TEST_F(ReefscapeFieldTest, HollowCoralAndAlgaeStagedStability) {
   const mjModel* m = model();
   for (int i = 0; i < kCoralCount; ++i) {
-    std::array<char, 16> name{};
-    std::snprintf(name.data(), name.size(), "coral_%02d_geom", i);
-    const int g = Id(m, mjOBJ_GEOM, name.data());
-    EXPECT_EQ(m->geom_type[g], mjGEOM_CYLINDER);
-    EXPECT_NEAR(m->geom_size[3 * g + 0], kCoralRadiusM, 1e-6);
-    EXPECT_NEAR(m->geom_size[3 * g + 1], kCoralHalfLenM, 1e-6);
-    EXPECT_NEAR(m->body_mass[m->geom_bodyid[g]], kCoralMassKg, 1e-6);
-    EXPECT_EQ(m->geom_condim[g], 6);
-    EXPECT_EQ(m->geom_contype[g], 2);
-    EXPECT_EQ(m->geom_conaffinity[g], 15);
+    std::array<char, 32> body_name{};
+    std::snprintf(body_name.data(), body_name.size(), "coral_%02d", i);
+    const int b = Id(m, mjOBJ_BODY, body_name.data());
+    EXPECT_EQ(m->body_geomnum[b], kCoralGeomCount);
+    EXPECT_NEAR(m->body_mass[b], kCoralMassKg, 1e-6);
+
+    const int vis = m->body_geomadr[b];
+    EXPECT_EQ(m->geom_type[vis], mjGEOM_CYLINDER);
+    EXPECT_NEAR(m->geom_size[3 * vis + 0], kCoralOuterRadiusM, 1e-6);
+    EXPECT_NEAR(m->geom_size[3 * vis + 1], kCoralHalfLenM, 1e-6);
+    EXPECT_EQ(m->geom_contype[vis], 0);
+    EXPECT_EQ(m->geom_conaffinity[vis], 0);
+    EXPECT_EQ(m->geom_group[vis], 2);
+
+    for (int k = 0; k < kCoralStaveCount; ++k) {
+      const int w = vis + 1 + k;
+      EXPECT_EQ(m->geom_type[w], mjGEOM_BOX);
+      EXPECT_EQ(m->geom_contype[w], 2);
+      EXPECT_EQ(m->geom_conaffinity[w], 15);
+      EXPECT_EQ(m->geom_condim[w], 3);
+      EXPECT_EQ(m->geom_group[w], 3);
+    }
   }
   for (int i = 0; i < kAlgaeCount; ++i) {
-    std::array<char, 16> name{};
+    std::array<char, 24> name{};
     std::snprintf(name.data(), name.size(), "algae_%02d_geom", i);
     const int g = Id(m, mjOBJ_GEOM, name.data());
     EXPECT_EQ(m->geom_type[g], mjGEOM_SPHERE);
@@ -246,8 +345,6 @@ TEST_F(ReefscapeFieldTest, CoralAndAlgaePropertiesAndStagedStability) {
     EXPECT_EQ(m->geom_conaffinity[g], 15);
   }
 
-  // Step 5.0 s and confirm staged Reef Algae stay in their cradles and mark
-  // pieces stay at rest on the carpet with zero MuJoCo warnings.
   DataPtr d(mj_makeData(m));
   ASSERT_TRUE(d);
   mj_forward(m, d.get());
@@ -269,6 +366,11 @@ TEST_F(ReefscapeFieldTest, CoralAndAlgaePropertiesAndStagedStability) {
     const int qp = m->jnt_qposadr[m->body_jntadr[b]];
     init_mark_coral[static_cast<std::size_t>(i)] = {
         d->qpos[qp], d->qpos[qp + 1], d->qpos[qp + 2]};
+    // Verify Mark Algae rests directly above Mark Coral at the same (x, y).
+    const auto& ma = init_algae[static_cast<std::size_t>(12 + i)];
+    EXPECT_NEAR(ma[0], init_mark_coral[static_cast<std::size_t>(i)][0], 1e-4);
+    EXPECT_NEAR(ma[1], init_mark_coral[static_cast<std::size_t>(i)][1], 1e-4);
+    EXPECT_NEAR(ma[2], kExpectedMarkAlgaeZM, kPoseTolM);
   }
 
   const int steps =
@@ -280,6 +382,8 @@ TEST_F(ReefscapeFieldTest, CoralAndAlgaePropertiesAndStagedStability) {
     EXPECT_EQ(d->warning[w].number, 0) << "MuJoCo warning #" << w;
   }
 
+  double max_reef_algae_drift_m = 0.0;
+  double max_mark_algae_drift_m = 0.0;
   for (int i = 0; i < kAlgaeCount; ++i) {
     std::array<char, 16> name{};
     std::snprintf(name.data(), name.size(), "algae_%02d", i);
@@ -291,11 +395,20 @@ TEST_F(ReefscapeFieldTest, CoralAndAlgaePropertiesAndStagedStability) {
         d->qpos[qp] - p0[0], d->qpos[qp + 1] - p0[1], d->qpos[qp + 2] - p0[2]);
     const double speed =
         std::hypot(d->qvel[dof], d->qvel[dof + 1], d->qvel[dof + 2]);
-    const double tol = (i < 12) ? kMaxAlgaeCradleDriftM : kMaxMarkDriftM;
-    EXPECT_LT(drift, tol) << name.data() << " drifted off cradle/mark";
+    if (i < 12) {
+      max_reef_algae_drift_m = std::max(max_reef_algae_drift_m, drift);
+      EXPECT_LT(drift, kMaxReefAlgaeDriftM)
+          << name.data() << " drifted off purple pipes (" << drift << " m)";
+    } else {
+      max_mark_algae_drift_m = std::max(max_mark_algae_drift_m, drift);
+      EXPECT_LT(drift, kMaxMarkDriftM)
+          << name.data() << " drifted off hollow Mark Coral (" << drift
+          << " m)";
+    }
     EXPECT_LT(speed, kMaxSettledSpeedMps) << name.data() << " did not settle";
   }
 
+  double max_mark_coral_drift_m = 0.0;
   for (int i = 0; i < 6; ++i) {
     std::array<char, 16> name{};
     std::snprintf(name.data(), name.size(), "coral_%02d", i);
@@ -307,50 +420,52 @@ TEST_F(ReefscapeFieldTest, CoralAndAlgaePropertiesAndStagedStability) {
         d->qpos[qp] - p0[0], d->qpos[qp + 1] - p0[1], d->qpos[qp + 2] - p0[2]);
     const double speed =
         std::hypot(d->qvel[dof], d->qvel[dof + 1], d->qvel[dof + 2]);
-    EXPECT_LT(drift, kMaxMarkDriftM) << name.data() << " toppled or drifted";
+    max_mark_coral_drift_m = std::max(max_mark_coral_drift_m, drift);
+    EXPECT_LT(drift, kMaxMarkDriftM)
+        << name.data() << " toppled under Mark Algae (" << drift << " m)";
     EXPECT_LT(speed, kMaxSettledSpeedMps) << name.data() << " did not settle";
   }
+  RecordProperty("max_reef_algae_drift_mm",
+                 std::to_string(max_reef_algae_drift_m * 1000.0));
+  RecordProperty("max_mark_algae_drift_mm",
+                 std::to_string(max_mark_algae_drift_m * 1000.0));
+  RecordProperty("max_mark_coral_drift_mm",
+                 std::to_string(max_mark_coral_drift_m * 1000.0));
 }
 
-// REQ-DEV-38, REQ-R2: Solid Coral cylinders dropped or ejected at realistic
-// robot release speeds (1.8-2.2 m/s) settle stably inside L2, L3, and L4
-// branch catch saddles without bouncing off or penetrating.
-TEST_F(ReefscapeFieldTest, CoralEjectedOntoL2L3L4BranchesSettlesInCradles) {
+// REQ-DEV-38, REQ-R2: Hollow Coral sleeves concentrically onto real round L2
+// (35 deg), L3 (35 deg), and L4 (vertical) purple pipes and hangs stably for
+// 3.0 s without falling off or clipping; horizontal Coral dropped into L1
+// trough settles cleanly inside the sloped trough.
+TEST_F(ReefscapeFieldTest, HollowCoralSleevesOntoL2L3L4PipesAndL1Trough) {
   const mjModel* m = model();
   const int coral_body = Id(m, mjOBJ_BODY, "coral_06");
   const int coral_qp = m->jnt_qposadr[m->body_jntadr[coral_body]];
   const int coral_dof = m->body_dofadr[coral_body];
 
-  constexpr double kDropOffsetXM = 0.02;
-  constexpr double kDropOffsetZM = 0.14;
-  constexpr double kEjectOffsetXM = 0.24;
-  constexpr double kEjectOffsetZM = 0.14;
-  constexpr double kEjectLowMps = 1.8;
-  constexpr double kEjectHighMps = 2.2;
-  constexpr double kEjectDownRatio = 0.30;
-  constexpr double kBranchSettleS = 2.0;
-  constexpr double kMaxBranchSpeedMps = 0.10;
-  // Horizontal cylinder aligned with Reef branch face X-axis (90 deg about Y).
-  struct Trial {
+  constexpr double kSleeveSettleS = 3.0;
+  constexpr double kMaxPipeSpeedMps = 0.05;
+  constexpr double kMinAxisCos = 0.85;  // stays within ~32 deg of pipe axis
+  const int steps =
+      static_cast<int>(std::lround(kSleeveSettleS / m->opt.timestep));
+
+  // Face 0 has L3 Algae -> L2 and L4 unobstructed; Face 3 has L2 Algae -> L3
+  // and L4 unobstructed. Test both direct concentric placement and realistic
+  // coaxial ejection from outside each pipe tip (matching Spectre scoring).
+  struct PipeTrial {
     const char* site;
-    double offset_outward_m;
-    double offset_z_m;
-    double speed_mps;
+    double axial_offset_m;
+    double axial_speed_mps;
   };
-  // Use Face 3 (L3 Algae staged, L2 unobstructed) for L2/L4 and Face 0 (L2
-  // Algae staged, L3 unobstructed) for L3.
-  const std::array<Trial, 6> trials = {{
-      {"blue_reef_l2_f3_a", kDropOffsetXM, kDropOffsetZM, 0.0},
-      {"blue_reef_l2_f3_a", kEjectOffsetXM, kEjectOffsetZM, kEjectLowMps},
-      {"blue_reef_l3_f0_a", kDropOffsetXM, kDropOffsetZM, 0.0},
-      {"blue_reef_l3_f0_a", kEjectOffsetXM, kEjectOffsetZM, kEjectLowMps},
-      {"blue_reef_l4_f3_a", kDropOffsetXM, kDropOffsetZM, 0.0},
-      {"blue_reef_l4_f3_a", kEjectOffsetXM, kEjectOffsetZM, kEjectHighMps},
+  const std::array<PipeTrial, 5> pipe_trials = {{
+      {"blue_reef_l2_f0_a", 0.04, -0.35},
+      {"blue_reef_l2_f0_b", 0.26, -1.20},
+      {"blue_reef_l3_f3_a", 0.26, -1.20},
+      {"blue_reef_l4_f0_a", 0.04, 0.0},
+      {"blue_reef_l4_f3_b", 0.24, -0.50},
   }};
 
-  const int steps =
-      static_cast<int>(std::lround(kBranchSettleS / m->opt.timestep));
-  for (const Trial& t : trials) {
+  for (const PipeTrial& t : pipe_trials) {
     DataPtr d(mj_makeData(m));
     ASSERT_TRUE(d);
     mj_forward(m, d.get());
@@ -359,24 +474,20 @@ TEST_F(ReefscapeFieldTest, CoralEjectedOntoL2L3L4BranchesSettlesInCradles) {
     const mjtNum* spos = d->site_xpos + 3 * site;
     const mjtNum* smat = d->site_xmat + 9 * site;
     const mjtNum* ssize = m->site_size + 3 * site;
-    // Outward radial direction in XY is site local +X (column 0 of smat).
-    const double nx = smat[0];
-    const double ny = smat[3];
+    ASSERT_EQ(m->site_type[site], mjGEOM_CYLINDER);
+    // Pipe axis is cylinder site local +Z (column 2 of site_xmat).
+    const double ax = smat[2];
+    const double ay = smat[5];
+    const double az = smat[8];
 
-    d->qpos[coral_qp + 0] = spos[0] + nx * t.offset_outward_m;
-    d->qpos[coral_qp + 1] = spos[1] + ny * t.offset_outward_m;
-    d->qpos[coral_qp + 2] = spos[2] + t.offset_z_m;
-    // Orient Coral cylinder axis (+Z_body) along site local +X (nx, ny, 0).
-    const std::array<mjtNum, 9> rmat = {
-        0.0, -ny, nx, 0.0, nx, ny, -1.0, 0.0, 0.0,
-    };
-    mju_mat2Quat(d->qpos + coral_qp + 3, rmat.data());
+    d->qpos[coral_qp + 0] = spos[0] + ax * t.axial_offset_m;
+    d->qpos[coral_qp + 1] = spos[1] + ay * t.axial_offset_m;
+    d->qpos[coral_qp + 2] = spos[2] + az * t.axial_offset_m;
+    mju_mat2Quat(d->qpos + coral_qp + 3, smat);
     std::fill_n(d->qvel + coral_dof, 6, 0.0);
-    if (t.speed_mps > 0.0) {
-      d->qvel[coral_dof + 0] = -nx * t.speed_mps;
-      d->qvel[coral_dof + 1] = -ny * t.speed_mps;
-      d->qvel[coral_dof + 2] = -t.speed_mps * kEjectDownRatio;
-    }
+    d->qvel[coral_dof + 0] = ax * t.axial_speed_mps;
+    d->qvel[coral_dof + 1] = ay * t.axial_speed_mps;
+    d->qvel[coral_dof + 2] = az * t.axial_speed_mps;
     mj_forward(m, d.get());
 
     for (int s = 0; s < steps; ++s) {
@@ -393,21 +504,61 @@ TEST_F(ReefscapeFieldTest, CoralEjectedOntoL2L3L4BranchesSettlesInCradles) {
     const double lx = smat[0] * dx + smat[3] * dy + smat[6] * dz;
     const double ly = smat[1] * dx + smat[4] * dy + smat[7] * dz;
     const double lz = smat[2] * dx + smat[5] * dy + smat[8] * dz;
+    const double r_perp = std::hypot(lx, ly);
     const double speed = std::hypot(d->qvel[coral_dof], d->qvel[coral_dof + 1],
                                     d->qvel[coral_dof + 2]);
-    EXPECT_LE(std::fabs(lx), ssize[0])
-        << t.site << " speed=" << t.speed_mps << " lx=" << lx;
-    EXPECT_LE(std::fabs(ly), ssize[1])
-        << t.site << " speed=" << t.speed_mps << " ly=" << ly;
-    EXPECT_LE(std::fabs(lz), ssize[2])
-        << t.site << " speed=" << t.speed_mps << " lz=" << lz;
-    EXPECT_LT(speed, kMaxBranchSpeedMps)
-        << t.site << " speed=" << t.speed_mps << " did not settle";
+
+    // Verify Coral axis stays sleeved around the pipe (aligned with site +Z).
+    const mjtNum* cmat = d->xmat + 9 * coral_body;
+    const double axis_cos =
+        std::fabs(cmat[2] * ax + cmat[5] * ay + cmat[8] * az);
+    EXPECT_LE(r_perp, ssize[0])
+        << t.site << " slipped off pipe, r_perp=" << r_perp;
+    EXPECT_LE(std::fabs(lz), ssize[1])
+        << t.site << " slid past pipe, lz=" << lz;
+    EXPECT_GT(axis_cos, kMinAxisCos)
+        << t.site << " tilted off pipe, cos=" << axis_cos;
+    EXPECT_LT(speed, kMaxPipeSpeedMps) << t.site << " did not settle";
   }
+
+  // Drop horizontal hollow Coral into L1 trough and verify it settles inside.
+  DataPtr d(mj_makeData(m));
+  ASSERT_TRUE(d);
+  mj_forward(m, d.get());
+  const int l1_site = Id(m, mjOBJ_SITE, "blue_reef_l1_f0");
+  const mjtNum* spos = d->site_xpos + 3 * l1_site;
+  const mjtNum* smat = d->site_xmat + 9 * l1_site;
+  const mjtNum* ssize = m->site_size + 3 * l1_site;
+  d->qpos[coral_qp + 0] = spos[0];
+  d->qpos[coral_qp + 1] = spos[1];
+  d->qpos[coral_qp + 2] = spos[2] + 0.04;
+  // Align Coral local +Z horizontally along trough tangent (site local +Y).
+  const std::array<mjtNum, 9> r_horiz = {
+      smat[0], -smat[2], smat[1],  smat[3], -smat[5],
+      smat[4], smat[6],  -smat[8], smat[7],
+  };
+  mju_mat2Quat(d->qpos + coral_qp + 3, r_horiz.data());
+  std::fill_n(d->qvel + coral_dof, 6, 0.0);
+  mj_forward(m, d.get());
+  for (int s = 0; s < steps; ++s) {
+    mj_step(m, d.get());
+  }
+  const double dx = d->qpos[coral_qp + 0] - spos[0];
+  const double dy = d->qpos[coral_qp + 1] - spos[1];
+  const double dz = d->qpos[coral_qp + 2] - spos[2];
+  const double lx = smat[0] * dx + smat[3] * dy + smat[6] * dz;
+  const double ly = smat[1] * dx + smat[4] * dy + smat[7] * dz;
+  const double lz = smat[2] * dx + smat[5] * dy + smat[8] * dz;
+  const double speed = std::hypot(d->qvel[coral_dof], d->qvel[coral_dof + 1],
+                                  d->qvel[coral_dof + 2]);
+  EXPECT_LE(std::fabs(lx), ssize[0]) << "L1 Coral escaped trough, lx=" << lx;
+  EXPECT_LE(std::fabs(ly), ssize[1]) << "L1 Coral escaped trough, ly=" << ly;
+  EXPECT_LE(std::fabs(lz), ssize[2]) << "L1 Coral escaped trough, lz=" << lz;
+  EXPECT_LT(speed, kMaxPipeSpeedMps) << "L1 Coral did not settle";
 }
 
-// REQ-DEV-38, REQ-R2: Reserve Coral released at blue_coral_station_0 slides
-// down the 55-deg chute into the field rather than backward behind the wall.
+// REQ-DEV-38, REQ-R2: Reserve hollow Coral released at blue_coral_station_0
+// slides/rolls cleanly down the official 35-deg chute into the field.
 TEST_F(ReefscapeFieldTest, CoralSlidesDownStationChuteIntoField) {
   const mjModel* m = model();
   DataPtr d(mj_makeData(m));
@@ -420,18 +571,22 @@ TEST_F(ReefscapeFieldTest, CoralSlidesDownStationChuteIntoField) {
   const int dof = m->body_dofadr[coral];
 
   const mjtNum* spos = d->site_xpos + 3 * site;
-  const mjtNum* squ = m->site_quat + 4 * site;
+  const mjtNum* smat = d->site_xmat + 9 * site;
+  std::array<mjtNum, 4> q_site{};
+  mju_mat2Quat(q_site.data(), smat);
+  // Rotate +90 deg about +Y so hollow Coral aligns horizontally across chute,
+  // matching Reefscape2025Rules::FeedStations.
+  const double half_pi_4 = 0.25 * std::numbers::pi;
+  const std::array<mjtNum, 4> q_y90 = {std::cos(half_pi_4), 0.0,
+                                       std::sin(half_pi_4), 0.0};
   d->qpos[qp + 0] = spos[0];
   d->qpos[qp + 1] = spos[1];
   d->qpos[qp + 2] = spos[2];
-  d->qpos[qp + 3] = squ[0];
-  d->qpos[qp + 4] = squ[1];
-  d->qpos[qp + 5] = squ[2];
-  d->qpos[qp + 6] = squ[3];
+  mju_mulQuat(d->qpos + qp + 3, q_site.data(), q_y90.data());
   std::fill_n(d->qvel + dof, 6, 0.0);
   mj_forward(m, d.get());
 
-  constexpr double kSlideDurationS = 0.80;
+  constexpr double kSlideDurationS = 0.90;
   constexpr double kMinFieldXM = 0.90;
   constexpr double kMinFieldYM = 0.70;
   const int steps =

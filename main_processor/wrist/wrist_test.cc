@@ -104,20 +104,20 @@ TEST_F(WristTest, DrivesAtALiveLane) {
 TEST_F(WristTest, ClampsTargetsToSoftwareLimits) {
   Teleop();
   hw.ideal_motors();
-  Hold(3.00, 60ms);
+  Hold(3.50, 60ms);
   EXPECT_DOUBLE_EQ(hw.motor_request("wrist", "wrist_motor").demand,
-                   2.35 / kRadPerRot);
-  EXPECT_DOUBLE_EQ(State().target_angle_rad(), 2.35);
+                   2.65 / kRadPerRot);
+  EXPECT_DOUBLE_EQ(State().target_angle_rad(), 2.65);
 
-  Hold(-1.00, 60ms);
+  Hold(-2.50, 60ms);
   EXPECT_DOUBLE_EQ(hw.motor_request("wrist", "wrist_motor").demand,
-                   -0.35 / kRadPerRot);
-  EXPECT_DOUBLE_EQ(State().target_angle_rad(), -0.35);
+                   -1.85 / kRadPerRot);
+  EXPECT_DOUBLE_EQ(State().target_angle_rad(), -1.85);
 }
 
 TEST_F(WristTest, CancoderAbsoluteWrappedZeroingHandlesWraparound) {
   // CANcoder reports -0.70 rot (wraps to +0.30 rot = 1.884955 rad inside
-  // [-0.35, 2.35] rad), while motor starts at raw 5.0 rot.
+  // [-1.85, 2.65] rad), while motor starts at raw 5.0 rot.
   hw.set_motor("wrist", "wrist_motor", 5.0, 0.0);
   hw.set_cancoder("wrist", "wrist_encoder", -0.70, 0.0);
   Teleop();

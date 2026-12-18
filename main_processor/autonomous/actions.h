@@ -18,21 +18,20 @@ static_assert(sizeof(superstructure::SuperstructureState) == 16,
 // Zero-allocation facade over /superstructure/state, staged target lane,
 // active eject timer, and per-routine timeouts.
 class RobotContext {
-public:
+ public:
   virtual ~RobotContext() = default;
 
   virtual bool superstructure_at_goal(
       superstructure::SuperstructureGoal goal) const noexcept = 0;
   virtual bool has_coral() const noexcept = 0;
   virtual bool has_algae() const noexcept = 0;
-  virtual bool has_funnel_coral() const noexcept = 0;
   virtual bool eject_completed() const noexcept = 0;
   virtual double collect_timeout_s() const noexcept = 0;
 
-  virtual void
-  command_superstructure(superstructure::SuperstructureGoal goal,
-                         superstructure::ManipulatorCmd coral_cmd,
-                         superstructure::ManipulatorCmd algae_cmd) noexcept = 0;
+  virtual void command_superstructure(
+      superstructure::SuperstructureGoal goal,
+      superstructure::ManipulatorCmd coral_cmd,
+      superstructure::ManipulatorCmd algae_cmd) noexcept = 0;
   virtual void release_superstructure() noexcept = 0;
 
   // Eject timer control (persisted across disable/restart by AutoCoordinator).
@@ -45,7 +44,7 @@ public:
 };
 
 // Registers all 2025 REEFSCAPE actions on `registry` at startup (REQ-RT-06).
-void RegisterRobotActions(frc::autonomous::ActionRegistry &registry,
-                          RobotContext &robot);
+void RegisterRobotActions(frc::autonomous::ActionRegistry& registry,
+                          RobotContext& robot);
 
-} // namespace autonomous
+}  // namespace autonomous

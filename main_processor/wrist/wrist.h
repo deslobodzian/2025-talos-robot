@@ -19,8 +19,8 @@
 namespace wrist {
 
 inline constexpr double kRadPerRot = 2.0 * std::numbers::pi;
-inline constexpr double kDefaultMinAngleRad = -0.35;
-inline constexpr double kDefaultMaxAngleRad = 2.35;
+inline constexpr double kDefaultMinAngleRad = -1.85;
+inline constexpr double kDefaultMaxAngleRad = 2.65;
 inline constexpr double kDefaultAngleToleranceRad = 0.04;
 inline constexpr double kDefaultGravityFfV = 0.0;
 inline constexpr double kDefaultGravityZeroRad = 0.0;

@@ -4,17 +4,17 @@ load("@talos//talOS/build:contract.bzl", "talos_cc_node", "talos_messages")
 
 talos_messages(
     name = "messages",
-    srcs = ["coral_intake.fbs"],
+    srcs = ["extension.fbs"],
     topics = {
-        "state": "/coral_intake/state",
+        "state": "/extension/state",
     },
     visibility = ["//visibility:public"],
 )
 
 cc_library(
-    name = "coral_intake",
-    hdrs = ["coral_intake.h"],
-    include_prefix = "coral_intake",
+    name = "extension",
+    hdrs = ["extension.h"],
+    include_prefix = "extension",
     strip_include_prefix = ".",
     visibility = ["//main_processor/superstructure:__pkg__"],
     deps = [
@@ -27,18 +27,18 @@ cc_library(
 
 talos_cc_node(
     name = "node",
-    srcs = ["coral_intake.cc"],
-    node_name = "coral_intake",
+    srcs = ["extension.cc"],
+    node_name = "extension",
     visibility = ["//visibility:public"],
-    deps = [":coral_intake"],
+    deps = [":extension"],
 )
 
 cc_test(
-    name = "coral_intake_test",
+    name = "extension_test",
     size = "small",
-    srcs = ["coral_intake_test.cc"],
+    srcs = ["extension_test.cc"],
     data = [
-        "testdata/coral_intake.toml",
+        "testdata/extension.toml",
         "testdata/neighbor.toml",
         "testdata/robot.toml",
         ":node",
@@ -48,7 +48,7 @@ cc_test(
         "TALOS_TEST_NODE": "$(rlocationpath :node)",
     },
     deps = [
-        ":coral_intake",
+        ":extension",
         "@googletest//:gtest_main",
         "@talos//talOS/devices:testing",
         "@talos//talOS/node:allocation_probe",

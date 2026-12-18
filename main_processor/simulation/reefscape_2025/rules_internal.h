@@ -27,8 +27,8 @@ inline constexpr int kReefFaces = 6;
 inline constexpr int kBranchesPerFace = 2;
 inline constexpr int kStationsPerAlliance = 2;
 
-inline constexpr double kDefaultFieldLengthM = 17.548;
-inline constexpr double kDefaultFieldWidthM = 8.052;
+inline constexpr double kDefaultFieldLengthM = 17.548225;
+inline constexpr double kDefaultFieldWidthM = 8.0518;
 inline constexpr double kOobMarginXyM = 0.50;
 inline constexpr double kOobMinZM = -0.25;
 inline constexpr double kOobMaxZM = 6.00;

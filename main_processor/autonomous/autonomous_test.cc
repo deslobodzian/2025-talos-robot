@@ -86,7 +86,7 @@ TEST_F(AutonomousTest, DriverStationLossReleasesItsLanes) {
 
 // REQ-SAFE-33
 TEST_F(AutonomousTest, NewGenerationDisarms) {
-  Select(2); // preload_l4
+  Select(2);  // preload_l4
   match_number_ = 10;
   Mode(0);
   StartPose();
@@ -106,8 +106,8 @@ TEST_F(AutonomousTest, NewGenerationDisarms) {
 // REQ-CONTRACT-18
 TEST(AutonomousParametersTest, BadParameterFailsConstruction) {
   const struct {
-    const char *key;
-    const char *setting;
+    const char* key;
+    const char* setting;
   } rows[] = {
       {"routines", "routines = []"},
       {"routines", "routines = [\"missing\"]"},
@@ -120,13 +120,14 @@ TEST(AutonomousParametersTest, BadParameterFailsConstruction) {
       {"collect_timeout_s", "collect_timeout_s = -1.0"},
       {"eject_duration_us", "eject_duration_us = 0"},
   };
-  for (const auto &row : rows) {
+  for (const auto& row : rows) {
     SCOPED_TRACE(row.key);
-    const std::string toml = "[robot]\nname = \"bad_auto\"\nperiod_us = 20000\n"
-                             "command_timeout_us = 100000\n"
-                             "[field]\nlength_m = 17.548\nwidth_m = 8.052\n"
-                             "[subsystems.autonomous]\nperiod_us = 20000\n" +
-                             std::string{row.setting} + "\n";
+    const std::string toml =
+        "[robot]\nname = \"bad_auto\"\nperiod_us = 20000\n"
+        "command_timeout_us = 100000\n"
+        "[field]\nlength_m = 17.548\nwidth_m = 8.052\n"
+        "[subsystems.autonomous]\nperiod_us = 20000\n" +
+        std::string{row.setting} + "\n";
     EXPECT_THROW(
         {
           talos::testing::Sim bad_sim = talos::testing::Sim::FromToml(toml);
@@ -184,7 +185,7 @@ TEST_F(AutonomousTest, DisabledOnlySelectionViaPovAndSelectTopic) {
 
 // REQ-SAFE-34
 TEST_F(AutonomousTest, RefusesArmOutsideStartPoseAndStopsOnInvalidOrStalePose) {
-  Select(1); // taxi
+  Select(1);  // taxi
   Pose(8.50, kStartYM, kStartYawRad);
   sim.step(20ms);
   EXPECT_TRUE(Status().alert_warning_start_pose_mismatch());
@@ -220,7 +221,7 @@ TEST_F(AutonomousTest, RefusesArmOutsideStartPoseAndStopsOnInvalidOrStalePose) {
 
 // REQ-DEV-27
 TEST_F(AutonomousTest, TaxiTracksPathAndSettlesInHold) {
-  Select(1); // taxi: (7.15, 4.026, pi) -> (5.80, 4.026, pi)
+  Select(1);  // taxi: (7.15, 4.026, pi) -> (5.80, 4.026, pi)
   double x = kStartXM;
   double y = kStartYM;
   double yaw = kStartYawRad;
@@ -248,17 +249,16 @@ TEST_F(AutonomousTest, TaxiTracksPathAndSettlesInHold) {
 
 // REQ-R4, REQ-SAFE-33
 TEST_F(AutonomousTest, SendsAtALiveInput) {
-  Select(2); // preload_l4
+  Select(2);  // preload_l4
   StartPose();
-  Super(SuperstructureGoal::STOW, true, /*has_coral=*/false, false,
-        /*has_funnel_coral=*/true);
+  Super(SuperstructureGoal::STOW, true, /*has_coral=*/true);
   Mode(ds::kEnabled | ds::kAutonomous);
   ASSERT_EQ(Phase(), autonomous::Phase::DRIVE);
   EXPECT_EQ(SuperCmd().goal(), SuperstructureGoal::CORAL_L4);
   EXPECT_EQ(SuperCmd().coral_cmd(), ManipulatorCmd::IDLE);
 
   for (int i = 0; i < 10 && Phase() == autonomous::Phase::DRIVE; ++i) {
-    Pose(6.12, 3.861, kStartYawRad);
+    Pose(6.20, 3.862, kStartYawRad);
     sim.step(20ms);
   }
   EXPECT_EQ(Phase(), autonomous::Phase::RUNNING);
@@ -270,7 +270,7 @@ TEST_F(AutonomousTest, SendsAtALiveInput) {
   ASSERT_EQ(Phase(), autonomous::Phase::DRIVE);
   Super(SuperstructureGoal::CORAL_L4, false, /*has_coral=*/true);
   for (int i = 0; i < 10 && Phase() == autonomous::Phase::DRIVE; ++i) {
-    Pose(5.79, 3.861, kStartYawRad);
+    Pose(5.880, 3.862, kStartYawRad);
     sim.step(20ms);
   }
   EXPECT_EQ(Phase(), autonomous::Phase::SPINUP);
@@ -283,7 +283,7 @@ TEST_F(AutonomousTest, SendsAtALiveInput) {
   EXPECT_EQ(SuperCmd().coral_cmd(), ManipulatorCmd::EJECT);
 
   for (int i = 0; i < 25 && Phase() == autonomous::Phase::FEED; ++i) {
-    Pose(5.79, 3.861, kStartYawRad);
+    Pose(5.880, 3.862, kStartYawRad);
     Super(SuperstructureGoal::CORAL_L4, true, /*has_coral=*/true);
     sim.step(20ms);
   }
@@ -291,7 +291,7 @@ TEST_F(AutonomousTest, SendsAtALiveInput) {
   EXPECT_EQ(SuperCmd().goal(), SuperstructureGoal::CORAL_L4);
 
   for (int i = 0; i < 10 && Phase() == autonomous::Phase::DRIVE; ++i) {
-    Pose(6.08, 3.861, kStartYawRad);
+    Pose(6.20, 3.862, kStartYawRad);
     sim.step(20ms);
   }
   EXPECT_EQ(Phase(), autonomous::Phase::RUNNING);
@@ -304,7 +304,7 @@ TEST_F(AutonomousTest, SendsAtALiveInput) {
 
 // REQ-SAFE-33
 TEST_F(AutonomousTest, NoneRoutineEntersHoldImmediatelyAndReleasesLanes) {
-  Select(0); // none
+  Select(0);  // none
   StartPose();
   Mode(ds::kEnabled | ds::kAutonomous);
   EXPECT_EQ(Phase(), autonomous::Phase::HOLD);
@@ -313,7 +313,7 @@ TEST_F(AutonomousTest, NoneRoutineEntersHoldImmediatelyAndReleasesLanes) {
 
 // REQ-R4
 TEST_F(AutonomousTest, ReefCoralCycleIntakesFromStationAndScoresSecondCoral) {
-  Select(3); // reef_coral_cycle
+  Select(3);  // reef_coral_cycle
   StartPose();
   Super(SuperstructureGoal::STOW, true, /*has_coral=*/true);
   Mode(ds::kEnabled | ds::kAutonomous);
@@ -326,7 +326,7 @@ TEST_F(AutonomousTest, ReefCoralCycleIntakesFromStationAndScoresSecondCoral) {
     }
   };
 
-  reach(6.12, 3.861, kStartYawRad);
+  reach(6.20, 3.862, kStartYawRad);
   ASSERT_EQ(Phase(), autonomous::Phase::RUNNING);
   EXPECT_EQ(SuperCmd().goal(), SuperstructureGoal::CORAL_L4);
   Super(SuperstructureGoal::CORAL_L4, true, true);
@@ -334,18 +334,18 @@ TEST_F(AutonomousTest, ReefCoralCycleIntakesFromStationAndScoresSecondCoral) {
   ASSERT_EQ(Phase(), autonomous::Phase::DRIVE);
 
   Super(SuperstructureGoal::CORAL_L4, false, true);
-  reach(5.79, 3.861, kStartYawRad);
+  reach(5.880, 3.862, kStartYawRad);
   ASSERT_EQ(Phase(), autonomous::Phase::SPINUP);
   for (int i = 0; i < 26 && Phase() != autonomous::Phase::DRIVE; ++i) {
     Super(SuperstructureGoal::CORAL_L4, true, true);
-    Pose(5.79, 3.861, kStartYawRad);
+    Pose(5.880, 3.862, kStartYawRad);
     sim.step(20ms);
   }
   ASSERT_EQ(Phase(), autonomous::Phase::DRIVE);
 
-  reach(6.08, 3.861, kStartYawRad);
-  reach(5.25, 2.35, 0.942478);
-  reach(1.15, 1.06, 0.942478);
+  reach(6.20, 3.862, kStartYawRad);
+  reach(6.05, 2.35, -2.199115);
+  reach(1.180, 1.108, -2.199115);
   ASSERT_EQ(Phase(), autonomous::Phase::RUNNING);
   EXPECT_EQ(SuperCmd().goal(), SuperstructureGoal::CORAL_STATION);
   EXPECT_EQ(SuperCmd().coral_cmd(), ManipulatorCmd::INTAKE);
@@ -354,8 +354,8 @@ TEST_F(AutonomousTest, ReefCoralCycleIntakesFromStationAndScoresSecondCoral) {
   sim.step(20ms);
   ASSERT_EQ(Phase(), autonomous::Phase::DRIVE);
 
-  reach(5.25, 2.35, 0.942478);
-  reach(6.12, 4.191, kStartYawRad);
+  reach(6.05, 2.35, -2.199115);
+  reach(6.20, 4.190, kStartYawRad);
   ASSERT_EQ(Phase(), autonomous::Phase::RUNNING);
   EXPECT_EQ(SuperCmd().goal(), SuperstructureGoal::CORAL_L4);
   Super(SuperstructureGoal::CORAL_L4, true, true);
@@ -363,15 +363,15 @@ TEST_F(AutonomousTest, ReefCoralCycleIntakesFromStationAndScoresSecondCoral) {
   ASSERT_EQ(Phase(), autonomous::Phase::DRIVE);
 
   Super(SuperstructureGoal::CORAL_L4, false, true);
-  reach(5.79, 4.191, kStartYawRad);
+  reach(5.880, 4.190, kStartYawRad);
   ASSERT_EQ(Phase(), autonomous::Phase::SPINUP);
   for (int i = 0; i < 26 && Phase() != autonomous::Phase::DRIVE; ++i) {
     Super(SuperstructureGoal::CORAL_L4, true, true);
-    Pose(5.79, 4.191, kStartYawRad);
+    Pose(5.880, 4.190, kStartYawRad);
     sim.step(20ms);
   }
   ASSERT_EQ(Phase(), autonomous::Phase::DRIVE);
-  reach(6.08, 4.191, kStartYawRad);
+  reach(6.20, 4.190, kStartYawRad);
   ASSERT_EQ(Phase(), autonomous::Phase::RUNNING);
   EXPECT_EQ(SuperCmd().goal(), SuperstructureGoal::STOW);
   Super(SuperstructureGoal::STOW, true);
@@ -382,7 +382,7 @@ TEST_F(AutonomousTest, ReefCoralCycleIntakesFromStationAndScoresSecondCoral) {
 
 // REQ-R4
 TEST_F(AutonomousTest, CoralAndAlgaeCycleCompletesOnRedAlliance) {
-  Select(4); // coral_and_algae_cycle
+  Select(4);  // coral_and_algae_cycle
   StartPose(/*red=*/true);
   Super(SuperstructureGoal::STOW, true, /*has_coral=*/true);
   Mode(ds::kEnabled | ds::kAutonomous, /*red=*/true);
@@ -399,7 +399,7 @@ TEST_F(AutonomousTest, CoralAndAlgaeCycleCompletesOnRedAlliance) {
     }
   };
 
-  reach(6.12, 3.861, kStartYawRad);
+  reach(6.20, 3.862, kStartYawRad);
   ASSERT_EQ(Phase(), autonomous::Phase::RUNNING);
   EXPECT_EQ(SuperCmd().goal(), SuperstructureGoal::CORAL_L4);
   Super(SuperstructureGoal::CORAL_L4, true, true);
@@ -407,35 +407,35 @@ TEST_F(AutonomousTest, CoralAndAlgaeCycleCompletesOnRedAlliance) {
   ASSERT_EQ(Phase(), autonomous::Phase::DRIVE);
 
   Super(SuperstructureGoal::CORAL_L4, false, true);
-  reach(5.79, 3.861, kStartYawRad);
+  reach(5.880, 3.862, kStartYawRad);
   ASSERT_EQ(Phase(), autonomous::Phase::SPINUP);
   for (int i = 0; i < 26 && Phase() != autonomous::Phase::DRIVE; ++i) {
     Super(SuperstructureGoal::CORAL_L4, true, true);
-    Pose(flip_x(5.79), flip_y(3.861), flip_yaw(kStartYawRad));
+    Pose(flip_x(5.880), flip_y(3.862), flip_yaw(kStartYawRad));
     sim.step(20ms);
   }
   ASSERT_EQ(Phase(), autonomous::Phase::DRIVE);
 
   reach(6.25, 4.026, kStartYawRad);
-  reach(5.79, 4.026, kStartYawRad);
+  reach(5.880, 4.026, kStartYawRad);
   ASSERT_EQ(Phase(), autonomous::Phase::RUNNING);
-  EXPECT_EQ(SuperCmd().goal(), SuperstructureGoal::ALGAE_REEF_L3);
+  EXPECT_EQ(SuperCmd().goal(), SuperstructureGoal::ALGAE_REEF_L2);
   EXPECT_EQ(SuperCmd().algae_cmd(), ManipulatorCmd::INTAKE);
-  Super(SuperstructureGoal::ALGAE_REEF_L3, true, false, /*has_algae=*/true);
+  Super(SuperstructureGoal::ALGAE_REEF_L2, true, false, /*has_algae=*/true);
   sim.step(20ms);
   ASSERT_EQ(Phase(), autonomous::Phase::DRIVE);
 
   reach(6.35, 4.026, kStartYawRad);
   reach(5.988, 1.15, -std::numbers::pi / 2.0);
-  reach(5.988, 0.55, -std::numbers::pi / 2.0);
+  reach(5.988, 0.65, -std::numbers::pi / 2.0);
   ASSERT_EQ(Phase(), autonomous::Phase::SPINUP);
   for (int i = 0; i < 26 && Phase() != autonomous::Phase::DRIVE; ++i) {
     Super(SuperstructureGoal::ALGAE_PROCESSOR, true, false, true);
-    Pose(flip_x(5.988), flip_y(0.55), flip_yaw(-std::numbers::pi / 2.0));
+    Pose(flip_x(5.988), flip_y(0.65), flip_yaw(-std::numbers::pi / 2.0));
     sim.step(20ms);
   }
   ASSERT_EQ(Phase(), autonomous::Phase::DRIVE);
-  reach(5.988, 1.10, -std::numbers::pi / 2.0);
+  reach(5.988, 1.15, -std::numbers::pi / 2.0);
   EXPECT_EQ(Phase(), autonomous::Phase::HOLD);
   ExpectReleased();
 }
@@ -451,7 +451,7 @@ TEST(AutonomousLifecycleTest, RestartInSameMatchResumesEjectWithoutRefiring) {
     first.Super(SuperstructureGoal::STOW, true, true);
     first.Mode(ds::kEnabled | ds::kAutonomous, 14);
     for (int i = 0; i < 5 && first.Phase() == autonomous::Phase::DRIVE; ++i) {
-      first.Pose(6.12, 3.861, kStartYawRad);
+      first.Pose(6.20, 3.862, kStartYawRad);
       first.Step(20ms);
     }
     ASSERT_EQ(first.Phase(), autonomous::Phase::RUNNING);
@@ -460,13 +460,13 @@ TEST(AutonomousLifecycleTest, RestartInSameMatchResumesEjectWithoutRefiring) {
     ASSERT_EQ(first.Phase(), autonomous::Phase::DRIVE);
     first.Super(SuperstructureGoal::CORAL_L4, false, true);
     for (int i = 0; i < 5 && first.Phase() == autonomous::Phase::DRIVE; ++i) {
-      first.Pose(5.79, 3.861, kStartYawRad);
+      first.Pose(5.880, 3.862, kStartYawRad);
       first.Step(20ms);
     }
     ASSERT_EQ(first.Phase(), autonomous::Phase::SPINUP);
     for (int i = 0; i < 10; ++i) {
       first.Super(SuperstructureGoal::CORAL_L4, true, true);
-      first.Pose(5.79, 3.861, kStartYawRad);
+      first.Pose(5.880, 3.862, kStartYawRad);
       first.Step(20ms);
     }
     ASSERT_EQ(first.Phase(), autonomous::Phase::FEED);
@@ -477,16 +477,16 @@ TEST(AutonomousLifecycleTest, RestartInSameMatchResumesEjectWithoutRefiring) {
   EXPECT_FALSE(second.AnyLaneActive());
   second.Mode(0, 14);
   EXPECT_EQ(second.Phase(), autonomous::Phase::FEED);
-  second.Pose(5.79, 3.861, kStartYawRad);
+  second.Pose(5.880, 3.862, kStartYawRad);
   second.Mode(ds::kEnabled | ds::kAutonomous, 14);
   for (int i = 0; i < 15 && second.Phase() != autonomous::Phase::DRIVE; ++i) {
     second.Super(SuperstructureGoal::CORAL_L4, true, true);
-    second.Pose(5.79, 3.861, kStartYawRad);
+    second.Pose(5.880, 3.862, kStartYawRad);
     second.Step(20ms);
   }
   EXPECT_EQ(second.Phase(), autonomous::Phase::DRIVE);
   EXPECT_EQ(second.SuperLane().message.goal(), SuperstructureGoal::CORAL_L4);
 }
 
-} // namespace
-} // namespace autonomous
+}  // namespace
+}  // namespace autonomous

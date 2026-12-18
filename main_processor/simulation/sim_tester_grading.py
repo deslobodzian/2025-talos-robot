@@ -14,10 +14,10 @@ import math
 from typing import Any
 
 from sim_tester_metrics import (
+    CORAL_PIECE_SHAPES,
     ChassisMetrics,
     GLB_MIN_HEADER_BYTES,
     HwStateCadenceMetrics,
-    PIECE_SHAPE_CYLINDER,
     PIECE_SHAPE_SPHERE,
     PieceClassInfo,
     ProcessHealthSummary,
@@ -191,7 +191,7 @@ def grade_studio_health(
         and ws_pieces_count >= MIN_PCS2_PIECES_COUNT
         and len(ws_piece_classes) >= MIN_PCS2_CLASSES_COUNT
         and PIECE_SHAPE_SPHERE in shapes
-        and PIECE_SHAPE_CYLINDER in shapes
+        and bool(shapes & CORAL_PIECE_SHAPES)
     )
 
     metrics = (

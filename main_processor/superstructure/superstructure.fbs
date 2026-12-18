@@ -37,7 +37,6 @@ struct SuperstructureState {
   at_goal:bool;
   has_coral:bool;
   has_algae:bool;
-  has_funnel_coral:bool;
   transit_safe:bool;
   enabled:bool;
 }

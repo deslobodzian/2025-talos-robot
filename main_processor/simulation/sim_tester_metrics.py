@@ -46,6 +46,8 @@ PCS_KEYFRAME_FLAG = 0x01
 PCS_IN_PLAY_FLAG = 0x01
 PIECE_SHAPE_SPHERE = 0
 PIECE_SHAPE_CYLINDER = 1
+PIECE_SHAPE_TUBE = 2
+CORAL_PIECE_SHAPES = frozenset({PIECE_SHAPE_CYLINDER, PIECE_SHAPE_TUBE})
 QUAT_QUANT_SCALE = 32767.0
 
 PIECE_MOVE_THRESHOLD_MM = 50
@@ -224,22 +226,27 @@ class PiecesTracker:
         return (
             self.v2_frames_seen > 0
             and PIECE_SHAPE_SPHERE in shapes
-            and PIECE_SHAPE_CYLINDER in shapes
+            and bool(shapes & CORAL_PIECE_SHAPES)
         )
 
     def moved_count(
         self,
         min_disp_mm: float = PIECE_MOVE_THRESHOLD_MM,
         *,
-        shape: int | None = None,
+        shape: int | frozenset[int] | None = None,
     ) -> int:
+        allowed_shapes = (
+            shape
+            if isinstance(shape, frozenset)
+            else (frozenset({shape}) if shape is not None else None)
+        )
         total = 0
         for idx, disp in self.max_disp_mm.items():
             if disp < min_disp_mm:
                 continue
-            if shape is not None:
+            if allowed_shapes is not None:
                 cid = self.class_ids.get(idx, 0)
-                if cid >= len(self.classes) or self.classes[cid].shape != shape:
+                if cid >= len(self.classes) or self.classes[cid].shape not in allowed_shapes:
                     continue
             total += 1
         return total

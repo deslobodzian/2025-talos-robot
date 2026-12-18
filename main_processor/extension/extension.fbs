@@ -1,0 +1,17 @@
+namespace extension;
+
+// Desired linear telescoping extension length on /extension/target/<source>.
+struct ExtensionTarget {
+  target_length_m:double;
+}
+
+// Measured telescoping extension state published every tick on /extension/state.
+struct ExtensionState {
+  timestamp_ns:ulong;
+  length_m:double;
+  target_length_m:double;
+  velocity_mps:double;
+  at_goal:bool;
+  enabled:bool;
+  motor_connected:bool;
+}

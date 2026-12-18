@@ -1,13 +1,13 @@
 [robot]
-name = "coral_intake_test"
+name = "extension_test"
 period_us = 10000
 command_timeout_us = 100000
 status_hz = 200.0
 commissioned = false
 
 [[subsystems]]
-name = "coral_intake"
-path = "coral_intake.toml"
+name = "extension"
+path = "extension.toml"
 
 [[subsystems]]
 name = "neighbor"

@@ -38,9 +38,9 @@ bool IsBuiltInRoutine(std::string_view name) noexcept {
 }
 
 std::vector<std::string> SynthesizeLegacySteps(std::string_view name,
-                                               talos::Node &node,
-                                               const fa::DriveController &drive,
-                                               fa::RoutineAssets &assets) {
+                                               talos::Node& node,
+                                               const fa::DriveController& drive,
+                                               fa::RoutineAssets& assets) {
   if (name == "taxi") {
     const double goal_x = fa::RoutineUsableCoordinate(
         node, name, "target_x_m", kDefaultTargetXM, drive.field_length_m());
@@ -57,7 +57,7 @@ std::vector<std::string> SynthesizeLegacySteps(std::string_view name,
   return {};
 }
 
-} // namespace
+}  // namespace
 
 fa::AutoCoordinatorOptions Autonomous::MakeOptions() {
   fa::AutoCoordinatorOptions options;
@@ -71,7 +71,7 @@ fa::AutoCoordinatorOptions Autonomous::MakeOptions() {
   options.is_built_in_routine = IsBuiltInRoutine;
   options.synthesize_legacy_steps = SynthesizeLegacySteps;
 
-  options.on_load_routine = [this](const fa::RoutineLoadContext &ctx) {
+  options.on_load_routine = [this](const fa::RoutineLoadContext& ctx) {
     if (ctx.routine_index == 0) {
       (void)fa::PositiveParam(ctx.node, "spinup_timeout_s",
                               kDefaultSpinupTimeoutS);
@@ -90,7 +90,7 @@ fa::AutoCoordinatorOptions Autonomous::MakeOptions() {
     });
   };
 
-  options.register_actions = [this](fa::ActionRegistry &registry) {
+  options.register_actions = [this](fa::ActionRegistry& registry) {
     RegisterRobotActions(registry, *this);
   };
   options.on_apply_routine = [this](std::size_t idx) noexcept {
@@ -134,8 +134,9 @@ fa::AutoCoordinatorOptions Autonomous::MakeOptions() {
   return options;
 }
 
-Autonomous::Autonomous(talos::Node &node)
-    : node_(node), auto_(node, MakeOptions()),
+Autonomous::Autonomous(talos::Node& node)
+    : node_(node),
+      auto_(node, MakeOptions()),
       pose_(node.subscribe<geometry::PoseEstimate>("/pose_estimator/state")),
       hw_status_(node.subscribe<bridge::BridgeStatus>(bridge::topics::kStatus,
                                                       {.optional = true})),
@@ -143,12 +144,13 @@ Autonomous::Autonomous(talos::Node &node)
           superstructure::topics::kState)),
       select_cmd_(node.subscribe<AutonomousSelect>(
           topics::kSelect,
-          [this](const AutonomousSelect &cmd) { OnAutoSelect(cmd); },
+          [this](const AutonomousSelect& cmd) { OnAutoSelect(cmd); },
           talos::Wake::kAtDrain, {.optional = true})),
       pose_seed_(node.publish<pose_estimator::PoseSeed>(
           pose_estimator::topics::kSeed)),
       drive_(node, "drivetrain", "auto"),
-      superstructure_(node, "superstructure", "auto"), ds_(node),
+      superstructure_(node, "superstructure", "auto"),
+      ds_(node),
       state_(node.publish<AutonomousState>(topics::kState)),
       status_(node.publish<AutonomousStatus>(topics::kStatus)) {}
 
@@ -156,7 +158,7 @@ void Autonomous::ClearStagedTargets() noexcept {
   staged_superstructure_.reset();
 }
 
-void Autonomous::OnAutoSelect(const AutonomousSelect &cmd) noexcept {
+void Autonomous::OnAutoSelect(const AutonomousSelect& cmd) noexcept {
   if (select_cmd_.fresh()) {
     pending_select_ = cmd;
   }
@@ -222,8 +224,7 @@ bool Autonomous::superstructure_at_goal(
     superstructure::SuperstructureGoal goal) const noexcept {
   return superstructure_state_.fresh() && superstructure_state_->enabled() &&
          superstructure_state_->at_goal() &&
-         superstructure_state_->achieved_goal() == goal &&
-         !superstructure_state_->has_funnel_coral();
+         superstructure_state_->achieved_goal() == goal;
 }
 
 bool Autonomous::has_coral() const noexcept {
@@ -234,11 +235,6 @@ bool Autonomous::has_algae() const noexcept {
   return superstructure_state_.fresh() && superstructure_state_->has_algae();
 }
 
-bool Autonomous::has_funnel_coral() const noexcept {
-  return superstructure_state_.fresh() &&
-         superstructure_state_->has_funnel_coral();
-}
-
 void Autonomous::command_superstructure(
     superstructure::SuperstructureGoal goal,
     superstructure::ManipulatorCmd coral_cmd,
@@ -247,4 +243,4 @@ void Autonomous::command_superstructure(
       superstructure::SuperstructureTarget{goal, coral_cmd, algae_cmd};
 }
 
-} // namespace autonomous
+}  // namespace autonomous

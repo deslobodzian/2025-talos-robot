@@ -6,8 +6,12 @@ status_hz = 200.0
 commissioned = false
 
 [[subsystems]]
-name = "elevator"
-path = "elevator.toml"
+name = "shoulder"
+path = "shoulder.toml"
+
+[[subsystems]]
+name = "extension"
+path = "extension.toml"
 
 [[subsystems]]
 name = "wrist"
@@ -16,10 +20,6 @@ path = "wrist.toml"
 [[subsystems]]
 name = "end_effector"
 path = "end_effector.toml"
-
-[[subsystems]]
-name = "coral_intake"
-path = "coral_intake.toml"
 
 [[subsystems]]
 name = "superstructure"

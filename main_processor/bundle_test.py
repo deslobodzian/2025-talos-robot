@@ -12,14 +12,14 @@ from talOS.build.bundle_smoke_test import make_bundle_smoke_test_case
 
 _EXPECTED_CPP_CORE_NODES = frozenset({
     "autonomous",
-    "coral_intake",
     "driver",
     "drivetrain",
     "ego_pose3d",
-    "elevator",
     "end_effector",
+    "extension",
     "hardware_node",
     "pose_estimator",
+    "shoulder",
     "superstructure",
     "telemetry",
     "teleop",

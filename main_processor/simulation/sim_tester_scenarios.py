@@ -58,29 +58,36 @@ SIM_DS_DISABLED_SCHEDULE = "disabled:60"
 SIM_DS_PERIOD_S = 0.020  # 50 Hz Virtual Driver Station heartbeat
 NS_PER_MS = 1_000_000.0
 
-# Check 4a (Virtual DS Teleop Coral L4 Score): Blue Reef Tag 21 Branch A pose.
-CORAL_START_POSE = "5.80,3.861,3.141593"
-CORAL_HANDOFF_WAIT_S = 1.80
+# Check 4a (Virtual DS Teleop Coral L4 Score): start 0.14 m outside Team 2910
+# Spectre's 22 in (0.5588 m) standoff so preloaded Coral at q=0 clears the
+# Reef base wall, lift to CORAL_L4, then advance cleanly to x = 5.880 m.
+CORAL_START_POSE = "6.020,3.862,3.141593"
+CORAL_HANDOFF_WAIT_S = 0.35
 CORAL_BUTTON_PULSE_S = 0.14
-CORAL_LIFT_WAIT_S = 1.80
-CORAL_EJECT_DURATION_S = 0.80
-CORAL_SETTLE_TAIL_S = 1.40
+CORAL_LIFT_WAIT_S = 1.90
+CORAL_APPROACH_AXIS_Y = -0.32
+CORAL_APPROACH_DURATION_S = 0.24
+CORAL_APPROACH_SETTLE_S = 0.30
+CORAL_EJECT_DURATION_S = 0.65
+CORAL_SETTLE_TAIL_S = 1.60
 TELEOP_BUTTON_CORAL_L4_MASK = 1
 TELEOP_BUTTON_EJECT_MASK = 4
 
-# Check 4b (Virtual DS Teleop Algae Reef L3 Strip + Processor Score).
+# Check 4b (Virtual DS Teleop Algae Reef L2 Strip + Processor Score).
+# Official FE-2025 Face 3 (Blue Tag 21) holds Reef Algae at L2 (z = 0.909 m).
 ALGAE_START_POSE = "6.35,4.026,3.141593"
 ALGAE_ARM_WAIT_S = 0.25
-ALGAE_PREPARE_L3_S = 1.25
+ALGAE_CLEAR_PRELOAD_S = 0.35
+ALGAE_PREPARE_L2_S = 1.35
 ALGAE_STRIP_APPROACH_S = 0.65
 ALGAE_STRIP_SETTLE_S = 0.35
 ALGAE_BACKOFF_S = 0.60
-ALGAE_TRANSLATE_SOUTH_S = 1.60
+ALGAE_TRANSLATE_SOUTH_S = 1.65
 ALGAE_TURN_SOUTH_S = 0.65
-ALGAE_APPROACH_PROCESSOR_S = 0.55
+ALGAE_APPROACH_PROCESSOR_S = 0.72
 ALGAE_EJECT_S = 0.80
 ALGAE_SETTLE_TAIL_S = 1.40
-TELEOP_POV_ALGAE_REEF_L3 = 45
+TELEOP_BUTTON_ALGAE_REEF_L2_MASK = 64
 TELEOP_BUTTON_ALGAE_PROCESSOR_MASK = 128
 
 # Check 5 (Autonomous Selector + All 5 Routines): shared Blue start pose.
@@ -449,6 +456,17 @@ def _run_teleop_coral_l4_probe(
                 client,
                 stats,
                 build_sim_ds_payload(
+                    mode="teleop",
+                    enabled=True,
+                    axes=(0.0, CORAL_APPROACH_AXIS_Y, 0.0, 0.0, 0.0, 0.0),
+                ),
+                CORAL_APPROACH_DURATION_S,
+            )
+            drive_sim_ds_phase(client, stats, neutral_teleop, CORAL_APPROACH_SETTLE_S)
+            drive_sim_ds_phase(
+                client,
+                stats,
+                build_sim_ds_payload(
                     mode="teleop", enabled=True, buttons=TELEOP_BUTTON_EJECT_MASK
                 ),
                 CORAL_EJECT_DURATION_S,
@@ -496,7 +514,7 @@ def _run_teleop_coral_l4_probe(
 def _run_teleop_algae_processor_probe(
     assets: SimAssets, perturbation_args: Sequence[str]
 ) -> tuple[bool, bool, int, ProcessHealthSummary]:
-    """Run C4b: Reef L3 Algae strip (POV 45) -> drive to Processor -> eject."""
+    """Run C4b: Reef L2 Algae strip (Button 7) -> drive to Processor -> eject."""
     with isolated_session(
         assets,
         start_pose=ALGAE_START_POSE,
@@ -507,13 +525,24 @@ def _run_teleop_algae_processor_probe(
             stats = SimDsStats()
             neutral_teleop = build_sim_ds_payload(mode="teleop", enabled=True)
             drive_sim_ds_phase(client, stats, neutral_teleop, ALGAE_ARM_WAIT_S)
+            # Clear preloaded Coral from the shared 3-roller jaw before stripping Algae.
             drive_sim_ds_phase(
                 client,
                 stats,
                 build_sim_ds_payload(
-                    mode="teleop", enabled=True, povs=(TELEOP_POV_ALGAE_REEF_L3,)
+                    mode="teleop", enabled=True, buttons=TELEOP_BUTTON_EJECT_MASK
                 ),
-                ALGAE_PREPARE_L3_S,
+                ALGAE_CLEAR_PRELOAD_S,
+            )
+            drive_sim_ds_phase(
+                client,
+                stats,
+                build_sim_ds_payload(
+                    mode="teleop",
+                    enabled=True,
+                    buttons=TELEOP_BUTTON_ALGAE_REEF_L2_MASK,
+                ),
+                ALGAE_PREPARE_L2_S,
             )
             drive_sim_ds_phase(
                 client,
@@ -522,7 +551,7 @@ def _run_teleop_algae_processor_probe(
                     mode="teleop",
                     enabled=True,
                     axes=(0.0, -0.45, 0.0, 0.0, 0.0, 0.0),
-                    povs=(TELEOP_POV_ALGAE_REEF_L3,),
+                    buttons=TELEOP_BUTTON_ALGAE_REEF_L2_MASK,
                 ),
                 ALGAE_STRIP_APPROACH_S,
             )
@@ -530,7 +559,9 @@ def _run_teleop_algae_processor_probe(
                 client,
                 stats,
                 build_sim_ds_payload(
-                    mode="teleop", enabled=True, povs=(TELEOP_POV_ALGAE_REEF_L3,)
+                    mode="teleop",
+                    enabled=True,
+                    buttons=TELEOP_BUTTON_ALGAE_REEF_L2_MASK,
                 ),
                 ALGAE_STRIP_SETTLE_S,
             )
@@ -541,7 +572,7 @@ def _run_teleop_algae_processor_probe(
                     mode="teleop",
                     enabled=True,
                     axes=(0.0, 0.55, 0.0, 0.0, 0.0, 0.0),
-                    povs=(TELEOP_POV_ALGAE_REEF_L3,),
+                    buttons=TELEOP_BUTTON_ALGAE_REEF_L2_MASK,
                 ),
                 ALGAE_BACKOFF_S,
             )
@@ -551,7 +582,7 @@ def _run_teleop_algae_processor_probe(
                 build_sim_ds_payload(
                     mode="teleop",
                     enabled=True,
-                    axes=(-0.60, -0.15, 0.0, 0.0, 0.0, 0.0),
+                    axes=(-0.60, -0.16, 0.0, 0.0, 0.0, 0.0),
                     buttons=TELEOP_BUTTON_ALGAE_PROCESSOR_MASK,
                 ),
                 CORAL_BUTTON_PULSE_S,
@@ -562,7 +593,7 @@ def _run_teleop_algae_processor_probe(
                 build_sim_ds_payload(
                     mode="teleop",
                     enabled=True,
-                    axes=(-0.60, -0.15, 0.0, 0.0, 0.0, 0.0),
+                    axes=(-0.60, -0.16, 0.0, 0.0, 0.0, 0.0),
                 ),
                 ALGAE_TRANSLATE_SOUTH_S - CORAL_BUTTON_PULSE_S,
             )

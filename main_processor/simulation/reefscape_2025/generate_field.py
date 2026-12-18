@@ -6,12 +6,14 @@ same field as a glTF binary for viewers.
 
 Stdlib + @talos//frc/simulation only; the build runs it (BUILD,
 `:reefscape_2025_xml`, `:reefscape_2025_glb`). Both outputs come from one
-static element list (`field`). REQ-R2, REQ-DEV-38, REQ-DEV-58.
+static element list (`field`). Dimensions match the official FIRST FE-2025
+Welded Field CAD (`Field3d_2025FRCFieldWeldedV3`). REQ-R2, REQ-DEV-38,
+REQ-DEV-58.
 
 Frame: WPILib Blue-origin NWU. Origin at the Blue alliance wall on the
 scoring-table side, +X toward Red, +Y away from scoring table, +Z up, metres.
 Every Red element is its Blue element rotated 180 degrees about the field
-centre (8.774, 4.026, 0).
+centre (8.7741125, 4.0259, 0).
 """
 
 import argparse
@@ -27,6 +29,7 @@ from frc.simulation.field_mjcf import (
     fmt,
     format_compiler,
     format_field_defaults,
+    format_item,
     game_piece_geom,
     qaxis,
     qmul,
@@ -39,9 +42,9 @@ from frc.simulation.field_mjcf import (
 
 INCH_M = 0.0254
 
-# Field dimensions (2025-reefscape-welded.json & 2025 REEFSCAPE Manual).
-FIELD_LENGTH_M = 17.548
-FIELD_WIDTH_M = 8.052
+# Official FE-2025 Welded Field dimensions (690.875 in x 317.0 in).
+FIELD_LENGTH_M = 690.875 * INCH_M  # 17.548225 m
+FIELD_WIDTH_M = 317.0 * INCH_M  # 8.0518 m
 CENTRE = (FIELD_LENGTH_M / 2.0, FIELD_WIDTH_M / 2.0, 0.0)
 LIGHT_HEIGHT_M = 10.0
 
@@ -55,96 +58,181 @@ STRUCTURE_SOLREF = "0.02 1"
 # Perimeter guardrails, alliance walls, Coral Stations, and Processors.
 GUARDRAIL_HEIGHT_M = 20.0 * INCH_M  # 0.508 m
 GUARDRAIL_THICK_M = 0.05
-ALLIANCE_WALL_HEIGHT_M = 78.0 * INCH_M  # 1.981 m
-ALLIANCE_WALL_LOWER_M = 36.5 * INCH_M  # 0.927 m
+GUARDRAIL_CORNER_X_M = 1.666
+ALLIANCE_WALL_HEIGHT_M = 78.0 * INCH_M  # 1.9812 m
+ALLIANCE_WALL_LOWER_M = 36.5 * INCH_M  # 0.9271 m
 ALLIANCE_WALL_THICK_M = 0.05
+ALLIANCE_WALL_CORNER_Y_M = 1.228
 
-# Coral Stations (Tag 12 bottom-left, Tag 13 top-left).
+# Coral Stations (GE-25000; Tag 12 bottom-left, Tag 13 top-left).
 STATION_TAG_X_M = 0.851154
 STATION_TAG_Y_M = 0.65532
 STATION_OPENING_WIDTH_M = 1.93
 STATION_WALL_SPAN_M = 2.25
 STATION_WALL_THICK_M = 0.05
-STATION_LOWER_TOP_M = 0.82
-STATION_UPPER_BOT_M = 1.38
-STATION_TOP_M = 1.98
-STATION_CHUTE_ANGLE_DEG = 55.0
-STATION_CHUTE_LEN_M = 0.65
+STATION_LOWER_TOP_M = 0.920
+STATION_UPPER_BOT_M = 1.380
+STATION_TOP_M = ALLIANCE_WALL_HEIGHT_M
+STATION_CHUTE_ANGLE_DEG = 35.0
+STATION_CHUTE_EXIT_Z_M = 0.941
+STATION_CHUTE_EXIT_N_M = 0.010
+STATION_CHUTE_LEN_M = 0.520
+STATION_CHUTE_THICK_M = 0.025
+STATION_RELEASE_UP_SLOPE_M = -0.060
+STATION_RELEASE_CLEARANCE_M = 0.025
+STATION_SITE_RADIUS_M = 0.06
 STATION_NORMAL_DEG = 54.0
 
-# Processors (Tag 16 Blue on y = 0, Tag 3 Red on y = FIELD_WIDTH_M).
+# Processors (GE-25100; Tag 16 Blue on y = 0, Tag 3 Red on y = FIELD_WIDTH_M).
 BLUE_PROCESSOR_X_M = 5.987542
-PROCESSOR_OPENING_WIDTH_M = 0.711
-PROCESSOR_OPENING_HEIGHT_M = 0.508
-PROCESSOR_SILL_M = 0.178
-PROCESSOR_TOP_M = PROCESSOR_SILL_M + PROCESSOR_OPENING_HEIGHT_M  # 0.686 m
-PROCESSOR_HEADER_TOP_M = 1.55
-PROCESSOR_BOX_DEPTH_M = 0.65
-PROCESSOR_WALL_THICK_M = 0.05
+PROCESSOR_OPENING_WIDTH_M = 28.0 * INCH_M  # 0.7112 m
+PROCESSOR_SILL_M = 2.0 * INCH_M  # 0.0508 m
+PROCESSOR_OPENING_HEIGHT_M = 25.0 * INCH_M  # 0.6350 m
+PROCESSOR_TOP_M = PROCESSOR_SILL_M + PROCESSOR_OPENING_HEIGHT_M  # 0.6858 m
+PROCESSOR_HEADER_TOP_M = 1.443
+PROCESSOR_BOX_DEPTH_M = 0.550
+PROCESSOR_WALL_THICK_M = 0.050
+PROCESSOR_BACK_EXTRA_HEIGHT_M = 0.10
+PROCESSOR_SITE_INSET_M = 0.020
+PROCESSOR_SITE_Y_NEAR_M = -0.050
 
-# Blue Reef (midpoint of Tags 18 & 21 in 2025-reefscape-welded.json).
+# Blue Reef (GE-25300; midpoint of Tags 18 & 21 in 2025-reefscape-welded.json).
 BLUE_REEF_X_M = 4.489323
 BLUE_REEF_Y_M = 4.0259
-REEF_FLATS_M = 1.664
-REEF_APOTHEM_M = REEF_FLATS_M / 2.0  # 0.832 m
-REEF_BASE_THICK_M = 0.05
-REEF_L1_LIP_Z_M = 0.457
-REEF_L1_FLOOR_Z_M = 0.400
-REEF_CORE_APOTHEM_M = 0.475
-REEF_CORE_TOP_Z_M = 1.640
-REEF_BRANCH_RADIUS_M = 0.0211
-REEF_BRANCH_LATERAL_M = 6.5 * INCH_M  # 0.1651 m (13 in pair spacing)
-REEF_BRANCH_INNER_R_M = 0.540
-REEF_BRANCH_TIP_R_M = 0.761
+REEF_APOTHEM_M = 0.8315
+REEF_SKIRT_INNER_R_M = 0.8190
+REEF_SKIRT_BOT_Z_M = 0.003
+REEF_SKIRT_TOP_Z_M = 18.0 * INCH_M  # 0.4572 m
+REEF_TRIM_THICK_M = 0.004
+REEF_TRIM_BOT_TOP_Z_M = 0.073
+REEF_TRIM_UPPER_BOT_Z_M = 0.440
+REEF_INNER_PLATFORM_APOTHEM_M = 0.576
+REEF_INNER_PLATFORM_TOP_Z_M = 0.518
+
+# Sloped L1 trough (GE-25313) & radial face dividers (GE-25312).
+REEF_L1_INNER_R_M = 0.584
+REEF_L1_OUTER_R_M = 0.816
+REEF_L1_INNER_Z_M = 0.464
+REEF_L1_OUTER_Z_M = 0.408
+REEF_L1_FLOOR_THICK_M = 0.012
+REEF_L1_FLOOR_HALF_W_M = 0.450
+REEF_L1_DIVIDER_THICK_M = 0.008
+REEF_L1_DIVIDER_INSET_M = 0.010
+REEF_L1_DIVIDER_BOT_Z_M = 0.415
+REEF_L1_DIVIDER_TOP_Z_M = 0.512
+REEF_MARKER_SITE_RADIUS_M = 0.05
+REEF_ALGAE_SITE_RADIUS_M = 0.04
+CARPET_PLANE_Z_M = 0.1
+REEF_L1_SITE_R0_M = 0.580
+REEF_L1_SITE_R1_M = 0.820
+REEF_L1_SITE_Z0_M = 0.410
+REEF_L1_SITE_Z1_M = 0.600
+REEF_L1_SITE_HALF_W_M = 0.360
+
+# Official 12 Purple Schedule-40 steel pipe trees (GE-25301, 1.66 in OD).
+REEF_PIPE_RADIUS_M = 0.0211
+REEF_BRANCH_LATERAL_M = 0.1643
+REEF_TRUNK_R_M = 0.5268
+REEF_TRUNK_BOT_Z_M = 0.019
+REEF_TRUNK_TOP_Z_M = 1.400
 REEF_BRANCH_SLOPE_DEG = 35.0
-REEF_L2_TIP_Z_M = 0.810
-REEF_L3_TIP_Z_M = 1.210
-REEF_L4_STRUT_TIP_Z_M = 1.630
-REEF_L4_TIP_Z_M = 1.829
+REEF_L2_START_Z_M = 0.6161  # upper tip edge 0.809 m (31.875 in), tangent to L2 Algae
+REEF_L3_START_Z_M = 1.0200  # upper tip edge 1.213 m (47.625 in), tangent to L3 Algae
+REEF_L23_TIP_R_M = 0.7780
+REEF_L4_ELBOW_R_M = 0.7808
+REEF_L4_ELBOW_Z_M = 1.600
+REEF_L4_TIP_Z_M = 72.0 * INCH_M  # 1.8288 m
 REEF_FACE_ANGLES_DEG = (180.0, 120.0, 60.0, 0.0, -60.0, -120.0)
-REEF_L1_SITE_SIZE = (0.11, 0.38, 0.12)
 
-# Branch catch saddles (hold solid Coral cylinders at rest on L2/L3/L4).
-REEF_L23_INNER_CLEAR_LAT_M = 0.156
-REEF_L23_SADDLE_HALF_W_M = 0.042
-REEF_L4_SADDLE_HALF_W_M = 0.085
-REEF_SADDLE_WALL_HALF_T_M = 0.006
-REEF_L23_POCKET_R0_M = 0.600
-REEF_L23_POCKET_R1_M = 0.790
-REEF_L4_POCKET_R0_M = 0.515
-REEF_L4_POCKET_R1_M = 0.740
+# Coaxial cylinder scoring sites for L2, L3, and L4 pipes.
+REEF_PIPE_SITE_RADIUS_M = 0.095
+REEF_PIPE_SITE_HALF_LEN_M = 0.160
+REEF_L23_SITE_R0_M = 0.540
+REEF_L23_SITE_R1_M = 0.790
+REEF_L4_SITE_MID_Z_M = 1.720
 
-# Reef Algae staging cradles (alternating L2/L3 across the 6 faces).
-REEF_ALGAE_R_M = 0.695
-REEF_ALGAE_L2_Z_M = 0.935
-REEF_ALGAE_L3_Z_M = 1.365
-REEF_ALGAE_CRADLE_PITCH_DEG = 20.0
-REEF_ALGAE_GUIDE_ROLL_DEG = 12.0
-REEF_ALGAE_CRADLE_HALF_THICK_M = 0.008
+# Reef Algae staging directly between the two purple pipes (NO fake trays).
+# Face 0 (180 deg, Tag 18) = L3, Face 1 (120 deg, Tag 19) = L2, alternating.
+REEF_ALGAE_R_M = 0.6795
+REEF_ALGAE_L2_Z_M = 0.9094
+REEF_ALGAE_L3_Z_M = 1.3133
 
-# Center Barge, Overhead Truss, Net, and Hanging Cages.
-BARGE_TRUSS_Z_M = 2.565
-BARGE_NET_BOT_Z_M = 1.930
-BARGE_NET_TOP_Z_M = 2.550
-BARGE_COLUMN_HALF_M = 0.15
-BARGE_NET_DEPTH_M = 0.50
-BARGE_CAGE_Y_M = (5.050, 6.138, 7.226)
+# Official Center Barge (GE-25200), alliance-split Nets (GE-25228), and Cages.
+BARGE_TRUSS_HALF_X_M = 0.1524  # 12 in truss width (x in [8.622, 8.927])
+BARGE_TRUSS_BOT_Z_M = 1.5763
+BARGE_TRUSS_TOP_Z_M = 1.8811
+BARGE_TRUSS_RAIL_THICK_M = 0.044
+BARGE_CENTER_COL_HALF_Y_M = 0.1524  # y in [3.873, 4.178]
+BARGE_SIDE_COL_DEPTH_M = 0.305
+BARGE_NET_HALF_X_M = 0.5035  # x in [8.271, 9.278]
+BARGE_NET_BLUE_Y0_M = 4.191
+BARGE_NET_BLUE_Y1_M = 7.849
+BARGE_NET_FLOOR_BOT_Z_M = 1.885
+BARGE_NET_BOT_Z_M = 1.908
+BARGE_NET_TOP_Z_M = 2.209
+BARGE_NET_RIM_TOP_Z_M = 2.239
+BARGE_NET_WALL_THICK_M = 0.020
+BARGE_NET_DIVIDER_TOP_Z_M = 2.567
+BARGE_SCORE_HALF_X_M = 0.495  # x in [8.279, 9.269]
+BARGE_SCORE_BLUE_Y0_M = 4.200
+BARGE_SCORE_BLUE_Y1_M = 7.840
+BARGE_SCORE_Z0_M = 1.920
+BARGE_SCORE_Z1_M = 2.450
+
+# 6 Hanging Cages (GE-25231; Blue y = Deep, Shallow, Deep; Red rotated 180 deg).
+BARGE_CAGE_HALF_X_M = 0.093
+BARGE_CAGE_HALF_Y_M = 0.093
+BARGE_CAGE_BAR_THICK_M = 0.022
+BARGE_CAGE_STRAP_TOP_Z_M = 1.660
+BARGE_CAGE_STRAP_RADIUS_M = 0.014
+BARGE_BLUE_CAGES = (
+    # (y_center_m, z_bot_m, z_top_m) — Deep, Shallow, Deep
+    (5.0782, 0.080, 0.690),
+    (6.1688, 0.765, 1.370),
+    (7.2594, 0.080, 0.690),
+)
 
 # AprilTag panel sizing (2025 Reefscape 6.5 in square tags).
 TAG_PANEL_SIZE_M = 8.125 * INCH_M
 TAG_CODE_SIZE_M = 6.5 * INCH_M
 
-# Game pieces: Coral (PVC cylinder) and Algae (teal sphere).
-CORAL_RADIUS_M = 0.05715
-CORAL_HALF_LENGTH_M = 0.151
+# Game pieces: hollow PVC Coral (GE-25500) and spherical Algae (GE-25501).
+CORAL_OUTER_RADIUS_M = 2.25 * INCH_M  # 0.05715 m (4.50 in OD)
+CORAL_INNER_RADIUS_M = 0.05077  # 4.00 in nominal Schedule-40 PVC ID
+CORAL_HALF_LENGTH_M = 0.5 * 11.875 * INCH_M  # 0.1508125 m (11.875 in length)
 CORAL_MASS_KG = 0.65
-CORAL_MARK_X_M = 1.219
-CORAL_MARK_Y_M = (2.197, 4.026, 5.855)
+CORAL_WALL_STAVE_COUNT = 12
+CORAL_WALL_MID_RADIUS_M = 0.5 * (CORAL_OUTER_RADIUS_M + CORAL_INNER_RADIUS_M)
+CORAL_WALL_RADIAL_HALF_T_M = 0.5 * (CORAL_OUTER_RADIUS_M - CORAL_INNER_RADIUS_M)
+CORAL_WALL_TANG_HALF_W_M = 0.0138
+CORAL_WALL_MASS_KG = CORAL_MASS_KG / CORAL_WALL_STAVE_COUNT
+CORAL_VISUAL_GROUP = 2
+CORAL_COLLISION_GROUP = 3
+CORAL_WALL_CONTYPE = 2
+# Canonical talOS piece affinity: 1 (structure) | 2 (piece) | 4 (robot) | 8 (carpet_piece).
+CORAL_WALL_CONAFFINITY = 15
+CORAL_WALL_CONDIM = 3
+CORAL_WALL_SLIDING_FRICTION = 0.40
+CORAL_WALL_TORSIONAL_FRICTION_M = 0.005
+CORAL_WALL_ROLLING_FRICTION_M = 0.0001
+CORAL_WALL_SOLREF = (0.006, 1.0)
+CORAL_WALL_SOLIMP = "0.95 0.99 0.001"
+
+CORAL_MARK_X_M = 48.0 * INCH_M  # 1.2192 m
+CORAL_MARK_SPACING_Y_M = 72.0 * INCH_M  # 1.8288 m
+CORAL_MARK_Y_M = (
+    CENTRE[1] - CORAL_MARK_SPACING_Y_M,  # 2.1971 m
+    CENTRE[1],  # 4.0259 m
+    CENTRE[1] + CORAL_MARK_SPACING_Y_M,  # 5.8547 m
+)
 CORAL_RESERVE_COUNT = 25
 
-ALGAE_RADIUS_M = 0.206375
+ALGAE_RADIUS_M = 8.0 * INCH_M  # 0.2032 m (16.0 in OD, model_1.glb)
 ALGAE_MASS_KG = 0.60
-ALGAE_MARK_X_M = 1.570  # clean separation beside mark Coral on carpet
+# Mark Algae rests directly in the open top rim of the upright hollow Coral.
+ALGAE_MARK_Z_M = 2.0 * CORAL_HALF_LENGTH_M + math.sqrt(
+    ALGAE_RADIUS_M**2 - CORAL_INNER_RADIUS_M**2
+)  # 0.498380 m
 
 # Reserve parking row (outside field walls, resting on ground plane).
 RESERVE_X0_M = 1.0
@@ -156,12 +244,13 @@ COLOURS = {
     "carpet": "0.19 0.20 0.22 1",
     "guardrail": "0.24 0.26 0.30 1",
     "poly": "0.65 0.72 0.80 0.35",
+    "reef_skirt": "0.16 0.18 0.21 1",
+    "reef_deck": "0.13 0.15 0.18 1",
+    "reef_pipe": "0.78 0.14 0.90 1",
     "blue": "0.14 0.36 0.78 1",
     "red": "0.78 0.18 0.18 1",
     "blue_dark": "0.10 0.24 0.52 1",
     "red_dark": "0.52 0.12 0.12 1",
-    "branch_blue": "0.28 0.46 0.84 1",
-    "branch_red": "0.84 0.26 0.26 1",
     "truss": "0.32 0.35 0.40 1",
     "net_blue": "0.16 0.38 0.76 0.55",
     "net_red": "0.76 0.18 0.18 0.55",
@@ -172,7 +261,6 @@ COLOURS = {
 RED_COLOUR = {
     COLOURS["blue"]: COLOURS["red"],
     COLOURS["blue_dark"]: COLOURS["red_dark"],
-    COLOURS["branch_blue"]: COLOURS["branch_red"],
     COLOURS["net_blue"]: COLOURS["net_red"],
 }
 
@@ -201,7 +289,8 @@ def _coral_station_items(
 ) -> list[Item]:
     items: list[Item] = []
     q_face = qaxis((0.0, 0.0, 1.0), normal_deg)
-    nx, ny = math.cos(math.radians(normal_deg)), math.sin(math.radians(normal_deg))
+    nx = math.cos(math.radians(normal_deg))
+    ny = math.sin(math.radians(normal_deg))
     tx, ty = -ny, nx
     half_span = STATION_WALL_SPAN_M / 2.0
     half_thick = STATION_WALL_THICK_M / 2.0
@@ -231,30 +320,40 @@ def _coral_station_items(
             quat=q_face, size=(half_thick, post_w / 2.0, slot_h / 2.0),
             rgba=COLOURS["blue"],
         ))
-    ramp_thick = 0.03
+
+    # Official GE-25014 chute: exits at z = 0.941 m sloping 35 deg down into field.
     ramp_rad = math.radians(STATION_CHUTE_ANGLE_DEG)
-    ramp_mid_off = -0.5 * STATION_CHUTE_LEN_M * math.cos(ramp_rad) + 0.04
-    ramp_mid_z = STATION_LOWER_TOP_M + 0.5 * STATION_CHUTE_LEN_M * math.sin(ramp_rad)
+    ramp_half_len = STATION_CHUTE_LEN_M / 2.0
+    ramp_half_t = STATION_CHUTE_THICK_M / 2.0
+    top_mid_n = STATION_CHUTE_EXIT_N_M - ramp_half_len * math.cos(ramp_rad)
+    top_mid_z = STATION_CHUTE_EXIT_Z_M + ramp_half_len * math.sin(ramp_rad)
+    ramp_n = top_mid_n - ramp_half_t * math.sin(ramp_rad)
+    ramp_z = top_mid_z - ramp_half_t * math.cos(ramp_rad)
     q_ramp = qmul(q_face, qaxis((0.0, 1.0, 0.0), STATION_CHUTE_ANGLE_DEG))
-    ramp_center_z = ramp_mid_z - ramp_thick / 2.0
     items.append(Item(
         "geom", f"{prefix}_chute_ramp", "box",
-        (cx + nx * ramp_mid_off, cy + ny * ramp_mid_off, ramp_center_z),
+        (cx + nx * ramp_n, cy + ny * ramp_n, ramp_z),
         quat=q_ramp,
-        size=(STATION_CHUTE_LEN_M / 2.0, STATION_OPENING_WIDTH_M / 2.0, ramp_thick / 2.0),
+        size=(ramp_half_len, STATION_OPENING_WIDTH_M / 2.0, ramp_half_t),
         rgba=COLOURS["truss"],
     ))
+
     q_release = qaxis((0.0, 0.0, 1.0), normal_deg + 90.0)
-    # Place release site 0.10 m up-slope from ramp midpoint and 0.02 m clear above
-    # the chute surface normal so Coral slides cleanly down into the field.
-    s_up = -0.10
-    perp_clear = CORAL_RADIUS_M + ramp_thick / 2.0 + 0.02
-    rel_off = ramp_mid_off + s_up * math.cos(ramp_rad) + perp_clear * math.sin(ramp_rad)
-    rel_z = ramp_center_z - s_up * math.sin(ramp_rad) + perp_clear * math.cos(ramp_rad)
+    perp_clear = CORAL_OUTER_RADIUS_M + STATION_RELEASE_CLEARANCE_M
+    rel_n = (
+        top_mid_n
+        + STATION_RELEASE_UP_SLOPE_M * math.cos(ramp_rad)
+        + perp_clear * math.sin(ramp_rad)
+    )
+    rel_z = (
+        top_mid_z
+        - STATION_RELEASE_UP_SLOPE_M * math.sin(ramp_rad)
+        + perp_clear * math.cos(ramp_rad)
+    )
     items.append(Item(
         "site", prefix, "sphere",
-        (cx + nx * rel_off, cy + ny * rel_off, rel_z),
-        quat=q_release, size=(0.06,), cls="marker",
+        (cx + nx * rel_n, cy + ny * rel_n, rel_z),
+        quat=q_release, size=(STATION_SITE_RADIUS_M,), cls="marker",
     ))
     return items
 
@@ -263,27 +362,32 @@ def _blue_processor_items() -> list[Item]:
     px = BLUE_PROCESSOR_X_M
     ho = PROCESSOR_OPENING_WIDTH_M / 2.0
     wt = PROCESSOR_WALL_THICK_M
+    bay_y0 = -PROCESSOR_BOX_DEPTH_M
+    site_y_mid = 0.5 * (bay_y0 + PROCESSOR_SITE_Y_NEAR_M)
+    site_half_y = 0.5 * (PROCESSOR_SITE_Y_NEAR_M - bay_y0)
     return [
         box("blue_processor_sill", px - ho, px + ho, -wt, 0.0, 0.0,
             PROCESSOR_SILL_M, rgba=COLOURS["blue"]),
         box("blue_processor_header", px - ho - wt, px + ho + wt, -wt, 0.0,
             PROCESSOR_TOP_M, PROCESSOR_HEADER_TOP_M, rgba=COLOURS["blue"]),
         box("blue_processor_side_l", px - ho - wt, px - ho,
-            -PROCESSOR_BOX_DEPTH_M, 0.0, 0.0, PROCESSOR_TOP_M,
-            rgba=COLOURS["blue_dark"]),
+            bay_y0, 0.0, 0.0, PROCESSOR_TOP_M, rgba=COLOURS["blue_dark"]),
         box("blue_processor_side_r", px + ho, px + ho + wt,
-            -PROCESSOR_BOX_DEPTH_M, 0.0, 0.0, PROCESSOR_TOP_M,
-            rgba=COLOURS["blue_dark"]),
+            bay_y0, 0.0, 0.0, PROCESSOR_TOP_M, rgba=COLOURS["blue_dark"]),
         box("blue_processor_floor", px - ho - wt, px + ho + wt,
-            -PROCESSOR_BOX_DEPTH_M, -wt, 0.0, PROCESSOR_SILL_M,
-            rgba=COLOURS["blue_dark"]),
+            bay_y0, -wt, 0.0, PROCESSOR_SILL_M, rgba=COLOURS["blue_dark"]),
         box("blue_processor_back", px - ho - wt, px + ho + wt,
-            -PROCESSOR_BOX_DEPTH_M - wt, -PROCESSOR_BOX_DEPTH_M, 0.0,
-            PROCESSOR_TOP_M + 0.10, rgba=COLOURS["blue_dark"]),
+            bay_y0 - wt, bay_y0, 0.0,
+            PROCESSOR_TOP_M + PROCESSOR_BACK_EXTRA_HEIGHT_M,
+            rgba=COLOURS["blue_dark"]),
         Item(
             "site", "blue_processor_score", "box",
-            (px, -0.28, PROCESSOR_SILL_M + PROCESSOR_OPENING_HEIGHT_M / 2.0),
-            size=(ho - 0.02, 0.25, PROCESSOR_OPENING_HEIGHT_M / 2.0 - 0.02),
+            (px, site_y_mid, PROCESSOR_SILL_M + PROCESSOR_OPENING_HEIGHT_M / 2.0),
+            size=(
+                ho - PROCESSOR_SITE_INSET_M,
+                site_half_y,
+                PROCESSOR_OPENING_HEIGHT_M / 2.0 - PROCESSOR_SITE_INSET_M,
+            ),
             cls="marker",
         ),
     ]
@@ -292,18 +396,71 @@ def _blue_processor_items() -> list[Item]:
 def _blue_reef_items() -> list[Item]:
     cx, cy = BLUE_REEF_X_M, BLUE_REEF_Y_M
     base_face_w = 2.0 * REEF_APOTHEM_M * math.tan(math.pi / 6.0)
+    skirt_half_t = 0.5 * (REEF_APOTHEM_M - REEF_SKIRT_INNER_R_M)
+    skirt_mid_r = 0.5 * (REEF_APOTHEM_M + REEF_SKIRT_INNER_R_M)
+    skirt_h = REEF_SKIRT_TOP_Z_M - REEF_SKIRT_BOT_Z_M
+    skirt_mid_z = 0.5 * (REEF_SKIRT_BOT_Z_M + REEF_SKIRT_TOP_Z_M)
+    trim_mid_r = REEF_APOTHEM_M + REEF_TRIM_THICK_M / 2.0
+
+    # L1 trough sloped floor geometry (sloping down outward from inner to outer).
+    l1_dr = REEF_L1_OUTER_R_M - REEF_L1_INNER_R_M
+    l1_dz = REEF_L1_INNER_Z_M - REEF_L1_OUTER_Z_M
+    l1_slope_rad = math.atan2(l1_dz, l1_dr)
+    l1_slope_deg = math.degrees(l1_slope_rad)
+    l1_half_len = 0.5 * math.hypot(l1_dr, l1_dz)
+    l1_half_t = REEF_L1_FLOOR_THICK_M / 2.0
+    l1_mid_r = 0.5 * (REEF_L1_INNER_R_M + REEF_L1_OUTER_R_M) - l1_half_t * math.sin(l1_slope_rad)
+    l1_mid_z = 0.5 * (REEF_L1_INNER_Z_M + REEF_L1_OUTER_Z_M) - l1_half_t * math.cos(l1_slope_rad)
+    l1_site_mid_r = 0.5 * (REEF_L1_SITE_R0_M + REEF_L1_SITE_R1_M)
+    l1_site_half_r = 0.5 * (REEF_L1_SITE_R1_M - REEF_L1_SITE_R0_M)
+    l1_site_mid_z = 0.5 * (REEF_L1_SITE_Z0_M + REEF_L1_SITE_Z1_M)
+    l1_site_half_z = 0.5 * (REEF_L1_SITE_Z1_M - REEF_L1_SITE_Z0_M)
+
+    # Purple pipe tree geometry (GE-25301).
+    trunk_mid_z = 0.5 * (REEF_TRUNK_BOT_Z_M + REEF_TRUNK_TOP_Z_M)
+    trunk_half_h = 0.5 * (REEF_TRUNK_TOP_Z_M - REEF_TRUNK_BOT_Z_M)
     slope_rad = math.radians(REEF_BRANCH_SLOPE_DEG)
     slope_tan = math.tan(slope_rad)
-    dr = REEF_BRANCH_TIP_R_M - REEF_BRANCH_INNER_R_M
-    arm_len = dr / math.cos(slope_rad)
-    arm_mid_r = 0.5 * (REEF_BRANCH_INNER_R_M + REEF_BRANCH_TIP_R_M)
+    l23_dr = REEF_L23_TIP_R_M - REEF_TRUNK_R_M
+    l23_half_len = 0.5 * (l23_dr / math.cos(slope_rad))
+    l23_mid_r = 0.5 * (REEF_TRUNK_R_M + REEF_L23_TIP_R_M)
+    l23_site_mid_r = 0.5 * (REEF_L23_SITE_R0_M + REEF_L23_SITE_R1_M)
 
+    l4_dr = REEF_L4_ELBOW_R_M - REEF_TRUNK_R_M
+    l4_dz = REEF_L4_ELBOW_Z_M - REEF_TRUNK_TOP_Z_M
+    l4_strut_half_len = 0.5 * math.hypot(l4_dr, l4_dz)
+    l4_strut_mid_r = 0.5 * (REEF_TRUNK_R_M + REEF_L4_ELBOW_R_M)
+    l4_strut_mid_z = 0.5 * (REEF_TRUNK_TOP_Z_M + REEF_L4_ELBOW_Z_M)
+    l4_strut_tilt_deg = 90.0 - math.degrees(math.atan2(l4_dz, l4_dr))
+    l4_tip_half_h = 0.5 * (REEF_L4_TIP_Z_M - REEF_L4_ELBOW_Z_M)
+    l4_tip_mid_z = 0.5 * (REEF_L4_ELBOW_Z_M + REEF_L4_TIP_Z_M)
+
+    # Low inner hex platform only (z <= 0.518 m); open pipework above.
     items: list[Item] = [
         Item("geom", "blue_reef_core", "mesh", (cx, cy, 0.0),
-             mesh="reef_core", rgba=COLOURS["blue_dark"]),
+             mesh="reef_core", rgba=COLOURS["reef_deck"]),
         Item("site", "blue_reef", "sphere", (cx, cy, 0.0),
-             size=(0.05,), cls="marker"),
+             size=(REEF_MARKER_SITE_RADIUS_M,), cls="marker"),
     ]
+
+    # Radial L1 corner divider fins between adjacent faces (GE-25312).
+    div_r0 = REEF_INNER_PLATFORM_APOTHEM_M / math.cos(math.pi / 6.0)
+    div_r1 = REEF_SKIRT_INNER_R_M / math.cos(math.pi / 6.0) - REEF_L1_DIVIDER_INSET_M
+    div_mid_r = 0.5 * (div_r0 + div_r1)
+    div_half_len = 0.5 * (div_r1 - div_r0)
+    div_mid_z = 0.5 * (REEF_L1_DIVIDER_BOT_Z_M + REEF_L1_DIVIDER_TOP_Z_M)
+    div_half_h = 0.5 * (REEF_L1_DIVIDER_TOP_Z_M - REEF_L1_DIVIDER_BOT_Z_M)
+    for k in range(6):
+        corner_deg = 30.0 + 60.0 * k
+        corner_rad = math.radians(corner_deg)
+        items.append(Item(
+            "geom", f"blue_reef_l1_divider_{k}", "box",
+            (cx + div_mid_r * math.cos(corner_rad),
+             cy + div_mid_r * math.sin(corner_rad), div_mid_z),
+            quat=qaxis((0.0, 0.0, 1.0), corner_deg),
+            size=(div_half_len, REEF_L1_DIVIDER_THICK_M / 2.0, div_half_h),
+            rgba=COLOURS["reef_skirt"],
+        ))
 
     for f, angle_deg in enumerate(REEF_FACE_ANGLES_DEG):
         q_face = qaxis((0.0, 0.0, 1.0), angle_deg)
@@ -311,224 +468,199 @@ def _blue_reef_items() -> list[Item]:
         nx, ny = math.cos(rad), math.sin(rad)
         tx, ty = -ny, nx
 
-        r_wall = REEF_APOTHEM_M - REEF_BASE_THICK_M / 2.0
+        # Outer hex skirt wall (GE-25302) + alliance lower/upper visual trim accents.
         items.append(Item(
             "geom", f"blue_reef_base_f{f}", "box",
-            (cx + nx * r_wall, cy + ny * r_wall, REEF_L1_LIP_Z_M / 2.0),
+            (cx + nx * skirt_mid_r, cy + ny * skirt_mid_r, skirt_mid_z),
             quat=q_face,
-            size=(REEF_BASE_THICK_M / 2.0, base_face_w / 2.0, REEF_L1_LIP_Z_M / 2.0),
-            rgba=COLOURS["blue"],
+            size=(skirt_half_t, base_face_w / 2.0, skirt_h / 2.0),
+            rgba=COLOURS["reef_skirt"],
         ))
-        shelf_r0 = REEF_CORE_APOTHEM_M
-        shelf_r1 = REEF_APOTHEM_M - REEF_BASE_THICK_M
-        shelf_mid_r = 0.5 * (shelf_r0 + shelf_r1)
+        trim_bot_h = REEF_TRIM_BOT_TOP_Z_M - REEF_SKIRT_BOT_Z_M
+        items.append(Item(
+            "geom", f"blue_reef_trim_bot_f{f}", "box",
+            (cx + nx * trim_mid_r, cy + ny * trim_mid_r,
+             REEF_SKIRT_BOT_Z_M + trim_bot_h / 2.0),
+            quat=q_face,
+            size=(REEF_TRIM_THICK_M / 2.0, base_face_w / 2.0, trim_bot_h / 2.0),
+            cls="visual", rgba=COLOURS["blue"],
+        ))
+        trim_top_h = REEF_SKIRT_TOP_Z_M - REEF_TRIM_UPPER_BOT_Z_M
+        items.append(Item(
+            "geom", f"blue_reef_trim_top_f{f}", "box",
+            (cx + nx * trim_mid_r, cy + ny * trim_mid_r,
+             REEF_TRIM_UPPER_BOT_Z_M + trim_top_h / 2.0),
+            quat=q_face,
+            size=(REEF_TRIM_THICK_M / 2.0, base_face_w / 2.0, trim_top_h / 2.0),
+            cls="visual", rgba=COLOURS["blue"],
+        ))
+
+        # Sloped L1 trough floor (GE-25313) & scoring box site.
+        q_l1 = qmul(q_face, qaxis((0.0, 1.0, 0.0), l1_slope_deg))
         items.append(Item(
             "geom", f"blue_reef_l1_floor_f{f}", "box",
-            (cx + nx * shelf_mid_r, cy + ny * shelf_mid_r, REEF_L1_FLOOR_Z_M / 2.0),
-            quat=q_face,
-            size=(0.5 * (shelf_r1 - shelf_r0), base_face_w * 0.45, REEF_L1_FLOOR_Z_M / 2.0),
-            rgba=COLOURS["blue_dark"],
+            (cx + nx * l1_mid_r, cy + ny * l1_mid_r, l1_mid_z),
+            quat=q_l1,
+            size=(l1_half_len, REEF_L1_FLOOR_HALF_W_M, l1_half_t),
+            rgba=COLOURS["reef_deck"],
         ))
         items.append(Item(
             "site", f"blue_reef_l1_f{f}", "box",
-            (cx + nx * shelf_mid_r, cy + ny * shelf_mid_r,
-             REEF_L1_FLOOR_Z_M + REEF_L1_SITE_SIZE[2]),
-            quat=q_face, size=REEF_L1_SITE_SIZE, cls="marker",
+            (cx + nx * l1_site_mid_r, cy + ny * l1_site_mid_r, l1_site_mid_z),
+            quat=q_face,
+            size=(l1_site_half_r, REEF_L1_SITE_HALF_W_M, l1_site_half_z),
+            cls="marker",
         ))
 
+        # Two official purple Schedule-40 pipe trees (GE-25301) per face.
         q_arm = qmul(q_face, qaxis((0.0, 1.0, 0.0), 90.0 - REEF_BRANCH_SLOPE_DEG))
-        l23_strut_r0 = REEF_BRANCH_INNER_R_M
-        l23_strut_r1 = REEF_L23_POCKET_R0_M - REEF_SADDLE_WALL_HALF_T_M
-        l23_strut_dr = l23_strut_r1 - l23_strut_r0
-        l23_strut_len = l23_strut_dr / math.cos(slope_rad)
-        l23_strut_mid_r = 0.5 * (l23_strut_r0 + l23_strut_r1)
-        l23_mid_r = 0.5 * (REEF_L23_POCKET_R0_M + REEF_L23_POCKET_R1_M)
-        l23_half_r = 0.5 * (REEF_L23_POCKET_R1_M - REEF_L23_POCKET_R0_M)
-        l4_mid_r = 0.5 * (REEF_L4_POCKET_R0_M + REEF_L4_POCKET_R1_M)
-        l4_half_r = 0.5 * (REEF_L4_POCKET_R1_M - REEF_L4_POCKET_R0_M)
+        q_l4_strut = qmul(q_face, qaxis((0.0, 1.0, 0.0), l4_strut_tilt_deg))
         for col_tag, lat_sign in (("a", -1.0), ("b", 1.0)):
-            # Place L2/L3 pocket outer enough (inner rail >= 0.156 m) so
-            # wrist_coral_arm (|lat|<=0.150 m) clears during Algae stripping.
             lat = lat_sign * REEF_BRANCH_LATERAL_M
-            l23_lat = lat_sign * (REEF_L23_INNER_CLEAR_LAT_M + REEF_SADDLE_WALL_HALF_T_M * 2.0 + REEF_L23_SADDLE_HALF_W_M)
             px, py = cx + tx * lat, cy + ty * lat
-            l23_px, l23_py = cx + tx * l23_lat, cy + ty * l23_lat
-            for lvl_name, floor_z in (("l2", 0.700), ("l3", 1.130)):
-                strut_mid_z = floor_z - 0.5 * l23_strut_dr * slope_tan
+
+            items.append(Item(
+                "geom", f"blue_reef_trunk_f{f}_{col_tag}", "cylinder",
+                (px + nx * REEF_TRUNK_R_M, py + ny * REEF_TRUNK_R_M, trunk_mid_z),
+                quat=IDENTITY,
+                size=(REEF_PIPE_RADIUS_M, trunk_half_h),
+                rgba=COLOURS["reef_pipe"],
+            ))
+            for lvl_name, start_z in (
+                ("l2", REEF_L2_START_Z_M),
+                ("l3", REEF_L3_START_Z_M),
+            ):
+                branch_mid_z = start_z + 0.5 * l23_dr * slope_tan
                 items.append(Item(
                     "geom", f"blue_reef_{lvl_name}_f{f}_{col_tag}", "cylinder",
-                    (px + nx * l23_strut_mid_r, py + ny * l23_strut_mid_r, strut_mid_z),
-                    quat=q_arm, size=(REEF_BRANCH_RADIUS_M, l23_strut_len / 2.0),
-                    rgba=COLOURS["branch_blue"],
+                    (px + nx * l23_mid_r, py + ny * l23_mid_r, branch_mid_z),
+                    quat=q_arm,
+                    size=(REEF_PIPE_RADIUS_M, l23_half_len),
+                    rgba=COLOURS["reef_pipe"],
                 ))
+                site_mid_z = start_z + (l23_site_mid_r - REEF_TRUNK_R_M) * slope_tan
                 items.append(Item(
-                    "geom", f"blue_reef_{lvl_name}_floor_f{f}_{col_tag}", "box",
-                    (l23_px + nx * l23_mid_r, l23_py + ny * l23_mid_r, floor_z),
-                    quat=q_face,
-                    size=(l23_half_r, REEF_L23_SADDLE_HALF_W_M, REEF_SADDLE_WALL_HALF_T_M),
-                    rgba=COLOURS["branch_blue"],
-                ))
-                items.append(Item(
-                    "geom", f"blue_reef_{lvl_name}_back_f{f}_{col_tag}", "box",
-                    (l23_px + nx * (REEF_L23_POCKET_R0_M - REEF_SADDLE_WALL_HALF_T_M),
-                     l23_py + ny * (REEF_L23_POCKET_R0_M - REEF_SADDLE_WALL_HALF_T_M),
-                     floor_z + 0.045),
-                    quat=q_face,
-                    size=(REEF_SADDLE_WALL_HALF_T_M, REEF_L23_SADDLE_HALF_W_M, 0.045),
-                    rgba=COLOURS["branch_blue"],
-                ))
-                items.append(Item(
-                    "geom", f"blue_reef_{lvl_name}_front_f{f}_{col_tag}", "box",
-                    (l23_px + nx * (REEF_L23_POCKET_R1_M + REEF_SADDLE_WALL_HALF_T_M),
-                     l23_py + ny * (REEF_L23_POCKET_R1_M + REEF_SADDLE_WALL_HALF_T_M),
-                     floor_z + 0.035),
-                    quat=q_face,
-                    size=(REEF_SADDLE_WALL_HALF_T_M, REEF_L23_SADDLE_HALF_W_M, 0.035),
-                    rgba=COLOURS["branch_blue"],
-                ))
-                for r_tag, r_sign in (("in", -lat_sign), ("out", lat_sign)):
-                    rlat = l23_lat + r_sign * (REEF_L23_SADDLE_HALF_W_M + REEF_SADDLE_WALL_HALF_T_M)
-                    items.append(Item(
-                        "geom", f"blue_reef_{lvl_name}_rail_{r_tag}_f{f}_{col_tag}", "box",
-                        (cx + tx * rlat + nx * l23_mid_r,
-                         cy + ty * rlat + ny * l23_mid_r, floor_z + 0.035),
-                        quat=q_face,
-                        size=(l23_half_r, REEF_SADDLE_WALL_HALF_T_M, 0.035),
-                        rgba=COLOURS["branch_blue"],
-                    ))
-                items.append(Item(
-                    "site", f"blue_reef_{lvl_name}_f{f}_{col_tag}", "box",
-                    (l23_px + nx * l23_mid_r, l23_py + ny * l23_mid_r, floor_z + 0.160),
-                    quat=q_face,
-                    size=(l23_half_r + 0.025, REEF_L23_SADDLE_HALF_W_M + 0.03, 0.19),
+                    "site", f"blue_reef_{lvl_name}_f{f}_{col_tag}", "cylinder",
+                    (px + nx * l23_site_mid_r, py + ny * l23_site_mid_r, site_mid_z),
+                    quat=q_arm,
+                    size=(REEF_PIPE_SITE_RADIUS_M, REEF_PIPE_SITE_HALF_LEN_M),
                     cls="marker",
                 ))
-            l4_mid_z = REEF_L4_STRUT_TIP_Z_M - 0.5 * dr * slope_tan
+
             items.append(Item(
                 "geom", f"blue_reef_l4_strut_f{f}_{col_tag}", "cylinder",
-                (px + nx * arm_mid_r, py + ny * arm_mid_r, l4_mid_z),
-                quat=q_arm, size=(REEF_BRANCH_RADIUS_M, arm_len / 2.0),
-                rgba=COLOURS["branch_blue"],
+                (px + nx * l4_strut_mid_r, py + ny * l4_strut_mid_r, l4_strut_mid_z),
+                quat=q_l4_strut,
+                size=(REEF_PIPE_RADIUS_M, l4_strut_half_len),
+                rgba=COLOURS["reef_pipe"],
             ))
-            tip_h = REEF_L4_TIP_Z_M - REEF_L4_STRUT_TIP_Z_M
             items.append(Item(
                 "geom", f"blue_reef_l4_tip_f{f}_{col_tag}", "cylinder",
-                (px + nx * (REEF_L4_POCKET_R1_M + REEF_BRANCH_RADIUS_M),
-                 py + ny * (REEF_L4_POCKET_R1_M + REEF_BRANCH_RADIUS_M),
-                 REEF_L4_STRUT_TIP_Z_M + tip_h / 2.0),
-                quat=IDENTITY, size=(REEF_BRANCH_RADIUS_M, tip_h / 2.0),
-                rgba=COLOURS["branch_blue"],
-            ))
-            l4_floor_z = REEF_L4_STRUT_TIP_Z_M + 0.025
-            items.append(Item(
-                "geom", f"blue_reef_l4_floor_f{f}_{col_tag}", "box",
-                (px + nx * l4_mid_r, py + ny * l4_mid_r, l4_floor_z),
-                quat=q_face,
-                size=(l4_half_r, REEF_L4_SADDLE_HALF_W_M, REEF_SADDLE_WALL_HALF_T_M),
-                rgba=COLOURS["branch_blue"],
+                (px + nx * REEF_L4_ELBOW_R_M, py + ny * REEF_L4_ELBOW_R_M,
+                 l4_tip_mid_z),
+                quat=IDENTITY,
+                size=(REEF_PIPE_RADIUS_M, l4_tip_half_h),
+                rgba=COLOURS["reef_pipe"],
             ))
             items.append(Item(
-                "geom", f"blue_reef_l4_back_f{f}_{col_tag}", "box",
-                (px + nx * (REEF_L4_POCKET_R0_M - REEF_SADDLE_WALL_HALF_T_M),
-                 py + ny * (REEF_L4_POCKET_R0_M - REEF_SADDLE_WALL_HALF_T_M),
-                 l4_floor_z + 0.220),
-                quat=q_face,
-                size=(REEF_SADDLE_WALL_HALF_T_M, REEF_L4_SADDLE_HALF_W_M, 0.220),
-                rgba=COLOURS["branch_blue"],
-            ))
-            for r_tag, r_sign in (("in", -lat_sign), ("out", lat_sign)):
-                rlat = lat + r_sign * (REEF_L4_SADDLE_HALF_W_M + REEF_SADDLE_WALL_HALF_T_M)
-                items.append(Item(
-                    "geom", f"blue_reef_l4_rail_{r_tag}_f{f}_{col_tag}", "box",
-                    (cx + tx * rlat + nx * l4_mid_r,
-                     cy + ty * rlat + ny * l4_mid_r, l4_floor_z + 0.045),
-                    quat=q_face,
-                    size=(l4_half_r, REEF_SADDLE_WALL_HALF_T_M, 0.045),
-                    rgba=COLOURS["branch_blue"],
-                ))
-            items.append(Item(
-                "site", f"blue_reef_l4_f{f}_{col_tag}", "box",
-                (px + nx * l4_mid_r, py + ny * l4_mid_r, l4_floor_z + 0.170),
-                quat=q_face,
-                size=(l4_half_r + 0.025, REEF_L4_SADDLE_HALF_W_M + 0.015, 0.22),
+                "site", f"blue_reef_l4_f{f}_{col_tag}", "cylinder",
+                (px + nx * REEF_L4_ELBOW_R_M, py + ny * REEF_L4_ELBOW_R_M,
+                 REEF_L4_SITE_MID_Z_M),
+                quat=IDENTITY,
+                size=(REEF_PIPE_SITE_RADIUS_M, REEF_PIPE_SITE_HALF_LEN_M),
                 cls="marker",
             ))
 
-        z_a = REEF_ALGAE_L2_Z_M if (f % 2 == 0) else REEF_ALGAE_L3_Z_M
-        r_a = REEF_ALGAE_R_M
-        pitch_rad = math.radians(REEF_ALGAE_CRADLE_PITCH_DEG)
-        d_contact = ALGAE_RADIUS_M + REEF_ALGAE_CRADLE_HALF_THICK_M
-        for pad_tag, pitch_sign in (("rear", 1.0), ("front", -1.0)):
-            pn_r = pitch_sign * math.sin(pitch_rad)
-            pn_z = math.cos(pitch_rad)
-            pr, pz = r_a - d_contact * pn_r, z_a - d_contact * pn_z
-            q_pad = qmul(
-                q_face, qaxis((0.0, 1.0, 0.0), pitch_sign * REEF_ALGAE_CRADLE_PITCH_DEG)
-            )
-            items.append(Item(
-                "geom", f"blue_reef_algae_cradle_{pad_tag}_f{f}", "box",
-                (cx + nx * pr, cy + ny * pr, pz), quat=q_pad,
-                size=(0.06, 0.095, REEF_ALGAE_CRADLE_HALF_THICK_M),
-                rgba=COLOURS["truss"],
-            ))
-        side_roll_rad = math.radians(REEF_ALGAE_GUIDE_ROLL_DEG)
-        for s_tag, s_sign in (("l", -1.0), ("r", 1.0)):
-            sn_lat = -s_sign * math.sin(side_roll_rad)
-            sn_z = math.cos(side_roll_rad)
-            s_lat, s_z = -d_contact * sn_lat, z_a - d_contact * sn_z
-            q_side = qmul(q_face, qaxis((1.0, 0.0, 0.0), s_sign * REEF_ALGAE_GUIDE_ROLL_DEG))
-            items.append(Item(
-                "geom", f"blue_reef_algae_guide_{s_tag}_f{f}", "box",
-                (cx + nx * r_a + tx * s_lat, cy + ny * r_a + ty * s_lat, s_z),
-                quat=q_side, size=(0.075, 0.025, REEF_ALGAE_CRADLE_HALF_THICK_M),
-                rgba=COLOURS["truss"],
-            ))
+        # Reef Algae reference marker (Face 0 = L3, Face 1 = L2, alternating).
+        z_a = REEF_ALGAE_L3_Z_M if (f % 2 == 0) else REEF_ALGAE_L2_Z_M
         items.append(Item(
             "site", f"blue_algae_reef_{f}", "sphere",
-            (cx + nx * r_a, cy + ny * r_a, z_a), size=(0.04,), cls="marker",
+            (cx + nx * REEF_ALGAE_R_M, cy + ny * REEF_ALGAE_R_M, z_a),
+            size=(REEF_ALGAE_SITE_RADIUS_M,), cls="marker",
         ))
     return items
 
 
 def _center_barge_items() -> list[Item]:
     bx, by = CENTRE[0], CENTRE[1]
+    tx0, tx1 = bx - BARGE_TRUSS_HALF_X_M, bx + BARGE_TRUSS_HALF_X_M
+    rt = BARGE_TRUSS_RAIL_THICK_M
     items: list[Item] = [
-        box("barge_center_column", bx - BARGE_COLUMN_HALF_M, bx + BARGE_COLUMN_HALF_M,
-            by - BARGE_COLUMN_HALF_M, by + BARGE_COLUMN_HALF_M, 0.0, BARGE_TRUSS_Z_M,
+        # Center & exterior side truss support columns.
+        box("barge_center_column", tx0, tx1,
+            by - BARGE_CENTER_COL_HALF_Y_M, by + BARGE_CENTER_COL_HALF_Y_M,
+            0.0, BARGE_TRUSS_TOP_Z_M, rgba=COLOURS["truss"]),
+        box("barge_table_column", tx0, tx1,
+            -BARGE_SIDE_COL_DEPTH_M, 0.0, 0.0, BARGE_TRUSS_TOP_Z_M,
             rgba=COLOURS["truss"]),
-        box("barge_table_column", bx - BARGE_COLUMN_HALF_M, bx + BARGE_COLUMN_HALF_M,
-            0.0, 0.14, 0.0, BARGE_TRUSS_Z_M, rgba=COLOURS["truss"]),
-        box("barge_far_column", bx - BARGE_COLUMN_HALF_M, bx + BARGE_COLUMN_HALF_M,
-            FIELD_WIDTH_M - 0.14, FIELD_WIDTH_M, 0.0, BARGE_TRUSS_Z_M,
-            rgba=COLOURS["truss"]),
-        box("barge_overhead_truss", bx - BARGE_COLUMN_HALF_M, bx + BARGE_COLUMN_HALF_M,
-            0.0, FIELD_WIDTH_M, BARGE_TRUSS_Z_M - 0.10, BARGE_TRUSS_Z_M + 0.10,
-            rgba=COLOURS["truss"]),
+        box("barge_far_column", tx0, tx1,
+            FIELD_WIDTH_M, FIELD_WIDTH_M + BARGE_SIDE_COL_DEPTH_M,
+            0.0, BARGE_TRUSS_TOP_Z_M, rgba=COLOURS["truss"]),
+        # Open horizontal overhead steel truss rails (z = 1.576..1.881 m).
+        box("barge_truss_lower_west", tx0, tx0 + rt, 0.0, FIELD_WIDTH_M,
+            BARGE_TRUSS_BOT_Z_M, BARGE_TRUSS_BOT_Z_M + rt, rgba=COLOURS["truss"]),
+        box("barge_truss_lower_east", tx1 - rt, tx1, 0.0, FIELD_WIDTH_M,
+            BARGE_TRUSS_BOT_Z_M, BARGE_TRUSS_BOT_Z_M + rt, rgba=COLOURS["truss"]),
+        box("barge_truss_upper_west", tx0, tx0 + rt, 0.0, FIELD_WIDTH_M,
+            BARGE_TRUSS_TOP_Z_M - rt, BARGE_TRUSS_TOP_Z_M, rgba=COLOURS["truss"]),
+        box("barge_truss_upper_east", tx1 - rt, tx1, 0.0, FIELD_WIDTH_M,
+            BARGE_TRUSS_TOP_Z_M - rt, BARGE_TRUSS_TOP_Z_M, rgba=COLOURS["truss"]),
     ]
+
+    # Alliance-split Blue Net (y in [4.191, 7.849]); _red() produces Red Net (y in [0.203, 3.861]).
+    nx0, nx1 = bx - BARGE_NET_HALF_X_M, bx + BARGE_NET_HALF_X_M
+    ny0, ny1 = BARGE_NET_BLUE_Y0_M, BARGE_NET_BLUE_Y1_M
+    wt = BARGE_NET_WALL_THICK_M
     blue_net: list[Item] = [
-        box("blue_barge_net_floor", bx - BARGE_NET_DEPTH_M, bx - 0.02,
-            0.25, FIELD_WIDTH_M - 0.25, BARGE_NET_BOT_Z_M - 0.02, BARGE_NET_BOT_Z_M,
-            rgba=COLOURS["net_blue"]),
-        box("blue_barge_net_back", bx - 0.02, bx, 0.25, FIELD_WIDTH_M - 0.25,
+        box("blue_barge_net_floor", nx0, nx1, ny0, ny1,
+            BARGE_NET_FLOOR_BOT_Z_M, BARGE_NET_BOT_Z_M, rgba=COLOURS["net_blue"]),
+        box("blue_barge_net_west", nx0, nx0 + wt, ny0, ny1,
             BARGE_NET_BOT_Z_M, BARGE_NET_TOP_Z_M, rgba=COLOURS["net_blue"]),
+        box("blue_barge_net_east", nx1 - wt, nx1, ny0, ny1,
+            BARGE_NET_BOT_Z_M, BARGE_NET_TOP_Z_M, rgba=COLOURS["net_blue"]),
+        box("blue_barge_net_center_divider", nx0, nx1, ny0 - wt, ny0,
+            BARGE_TRUSS_TOP_Z_M, BARGE_NET_DIVIDER_TOP_Z_M, rgba=COLOURS["truss"]),
+        box("blue_barge_net_end_wall", nx0, nx1, ny1, ny1 + wt,
+            BARGE_NET_FLOOR_BOT_Z_M, BARGE_NET_RIM_TOP_Z_M, rgba=COLOURS["truss"]),
+        box("blue_barge_net_rim_west", nx0, nx0 + wt, ny0, ny1,
+            BARGE_NET_TOP_Z_M, BARGE_NET_RIM_TOP_Z_M, rgba=COLOURS["blue"]),
+        box("blue_barge_net_rim_east", nx1 - wt, nx1, ny0, ny1,
+            BARGE_NET_TOP_Z_M, BARGE_NET_RIM_TOP_Z_M, rgba=COLOURS["blue"]),
         Item(
             "site", "blue_barge_score", "box",
-            (bx - BARGE_NET_DEPTH_M / 2.0, by,
-             0.5 * (BARGE_NET_BOT_Z_M + BARGE_NET_TOP_Z_M)),
-            size=(BARGE_NET_DEPTH_M / 2.0 - 0.01, (FIELD_WIDTH_M - 0.60) / 2.0,
-                  0.5 * (BARGE_NET_TOP_Z_M - BARGE_NET_BOT_Z_M)),
+            (bx, 0.5 * (BARGE_SCORE_BLUE_Y0_M + BARGE_SCORE_BLUE_Y1_M),
+             0.5 * (BARGE_SCORE_Z0_M + BARGE_SCORE_Z1_M)),
+            size=(
+                BARGE_SCORE_HALF_X_M,
+                0.5 * (BARGE_SCORE_BLUE_Y1_M - BARGE_SCORE_BLUE_Y0_M),
+                0.5 * (BARGE_SCORE_Z1_M - BARGE_SCORE_Z0_M),
+            ),
             cls="marker",
         ),
     ]
-    for idx, cage_y in enumerate(BARGE_CAGE_Y_M):
-        frame = box(f"blue_cage_{idx}_frame", bx - 0.12, bx + 0.12,
-                    cage_y - 0.20, cage_y + 0.20, 0.90, 1.65,
-                    cls="visual", rgba=COLOURS["blue"])
-        strap = Item("geom", f"blue_cage_{idx}_strap", "cylinder",
-                     (bx, cage_y, 2.05), size=(0.015, 0.41),
-                     cls="visual", rgba=COLOURS["truss"])
-        items += [frame, strap, _red(frame), _red(strap)]
     items += blue_net + [_red(it) for it in blue_net]
+
+    # 6 official hanging Cages (GE-25231), visual-only open frames + hanging straps.
+    cx0, cx1 = bx - BARGE_CAGE_HALF_X_M, bx + BARGE_CAGE_HALF_X_M
+    bt = BARGE_CAGE_BAR_THICK_M
+    for idx, (cage_y, z0, z1) in enumerate(BARGE_BLUE_CAGES):
+        cy0, cy1 = cage_y - BARGE_CAGE_HALF_Y_M, cage_y + BARGE_CAGE_HALF_Y_M
+        strap_len = BARGE_CAGE_STRAP_TOP_Z_M - z1
+        cage_parts = [
+            box(f"blue_cage_{idx}_frame", cx0, cx1, cy0, cy1, z0, z0 + bt,
+                cls="visual", rgba=COLOURS["blue"]),
+            box(f"blue_cage_{idx}_top", cx0, cx1, cy0, cy1, z1 - bt, z1,
+                cls="visual", rgba=COLOURS["blue"]),
+            box(f"blue_cage_{idx}_side_l", cx0, cx1, cy0, cy0 + bt,
+                z0 + bt, z1 - bt, cls="visual", rgba=COLOURS["blue"]),
+            box(f"blue_cage_{idx}_side_r", cx0, cx1, cy1 - bt, cy1,
+                z0 + bt, z1 - bt, cls="visual", rgba=COLOURS["blue"]),
+            Item("geom", f"blue_cage_{idx}_strap", "cylinder",
+                 (bx, cage_y, z1 + strap_len / 2.0),
+                 size=(BARGE_CAGE_STRAP_RADIUS_M, strap_len / 2.0),
+                 cls="visual", rgba=COLOURS["truss"]),
+        ]
+        items += cage_parts + [_red(part) for part in cage_parts]
     return items
 
 
@@ -544,28 +676,79 @@ def _algae_positions() -> list[tuple[float, float, float]]:
     blue_reef_algae = []
     for f, angle_deg in enumerate(REEF_FACE_ANGLES_DEG):
         rad = math.radians(angle_deg)
-        z_a = REEF_ALGAE_L2_Z_M if (f % 2 == 0) else REEF_ALGAE_L3_Z_M
+        z_a = REEF_ALGAE_L3_Z_M if (f % 2 == 0) else REEF_ALGAE_L2_Z_M
         blue_reef_algae.append((
             BLUE_REEF_X_M + REEF_ALGAE_R_M * math.cos(rad),
             BLUE_REEF_Y_M + REEF_ALGAE_R_M * math.sin(rad),
             z_a,
         ))
     red_reef_algae = [rotate_point_180(p, CENTRE) for p in blue_reef_algae]
-    blue_marks = [(ALGAE_MARK_X_M, y, ALGAE_RADIUS_M) for y in CORAL_MARK_Y_M]
+    # Mark Algae rests directly on top of each upright hollow Mark Coral.
+    blue_marks = [(CORAL_MARK_X_M, y, ALGAE_MARK_Z_M) for y in CORAL_MARK_Y_M]
     red_marks = [rotate_point_180(p, CENTRE) for p in blue_marks]
     return blue_reef_algae + red_reef_algae + blue_marks + red_marks
+
+
+def _write_hollow_coral_body(
+    out: list[str], index: int, pos: tuple[float, float, float]
+) -> None:
+    """Emit one hollow PVC Coral body: 1 visual cylinder + 12 wall box staves."""
+    body_name = f"coral_{index:02d}"
+    out.append(f"    <body {xml_attr('name', body_name)} {xml_attr('pos', fmt(pos))}>")
+    out.append(f"      <freejoint {xml_attr('name', f'{body_name}_joint')}/>")
+    visual = Item(
+        "geom", f"{body_name}_geom", "cylinder", (0.0, 0.0, 0.0),
+        size=(CORAL_OUTER_RADIUS_M, CORAL_HALF_LENGTH_M),
+        cls=None, rgba=COLOURS["coral"],
+        extra=(
+            f'contype="0" conaffinity="0" mass="0" density="0" '
+            f'group="{CORAL_VISUAL_GROUP}"'
+        ),
+    )
+    out.append(format_item(visual, indent="      "))
+
+    step_deg = 360.0 / CORAL_WALL_STAVE_COUNT
+    wall_extra = (
+        f'contype="{CORAL_WALL_CONTYPE}" conaffinity="{CORAL_WALL_CONAFFINITY}" '
+        f'group="{CORAL_COLLISION_GROUP}" solimp="{CORAL_WALL_SOLIMP}" '
+        f'margin="0" gap="0" {xml_attr("mass", fmt((CORAL_WALL_MASS_KG,)))}'
+    )
+    for k in range(CORAL_WALL_STAVE_COUNT):
+        angle_deg = k * step_deg
+        angle_rad = math.radians(angle_deg)
+        stave = Item(
+            "geom", f"{body_name}_wall_{k:02d}", "box",
+            (CORAL_WALL_MID_RADIUS_M * math.cos(angle_rad),
+             CORAL_WALL_MID_RADIUS_M * math.sin(angle_rad), 0.0),
+            quat=qaxis((0.0, 0.0, 1.0), angle_deg),
+            size=(
+                CORAL_WALL_RADIAL_HALF_T_M,
+                CORAL_WALL_TANG_HALF_W_M,
+                CORAL_HALF_LENGTH_M,
+            ),
+            cls=None, rgba=COLOURS["coral"],
+            friction=CORAL_WALL_SLIDING_FRICTION,
+            torsional_friction_m=CORAL_WALL_TORSIONAL_FRICTION_M,
+            rolling_friction_m=CORAL_WALL_ROLLING_FRICTION_M,
+            condim=CORAL_WALL_CONDIM,
+            solref=CORAL_WALL_SOLREF,
+            timestep_s=TIMESTEP_S,
+            extra=wall_extra,
+        )
+        out.append(format_item(stave, indent="      "))
+    out.append("    </body>")
 
 
 def field(tags_path: str):
     """Build `(meshes, items)` for the 2025 REEFSCAPE field."""
     meshes = {
         "reef_core": _hex_prism_vertices(
-            REEF_CORE_APOTHEM_M, REEF_L1_FLOOR_Z_M, REEF_CORE_TOP_Z_M
+            REEF_INNER_PLATFORM_APOTHEM_M, 0.0, REEF_INNER_PLATFORM_TOP_Z_M
         ),
     }
     carpet = {
         "pos": (CENTRE[0], CENTRE[1], 0.0),
-        "size": (CENTRE[0], CENTRE[1], 0.1),
+        "size": (CENTRE[0], CENTRE[1], CARPET_PLANE_Z_M),
         "cls": None,
         "rgba": COLOURS["carpet"],
     }
@@ -582,14 +765,17 @@ def field(tags_path: str):
     proc_left = BLUE_PROCESSOR_X_M - PROCESSOR_OPENING_WIDTH_M / 2.0
     proc_right = BLUE_PROCESSOR_X_M + PROCESSOR_OPENING_WIDTH_M / 2.0
     blue: list[Item] = [
-        box("blue_alliance_wall_lower", -ALLIANCE_WALL_THICK_M, 0.0, 1.15,
-            FIELD_WIDTH_M - 1.15, 0.0, ALLIANCE_WALL_LOWER_M, rgba=COLOURS["blue"]),
-        box("blue_alliance_wall_upper", -ALLIANCE_WALL_THICK_M, 0.0, 1.15,
-            FIELD_WIDTH_M - 1.15, ALLIANCE_WALL_LOWER_M, ALLIANCE_WALL_HEIGHT_M,
-            rgba=COLOURS["poly"]),
-        box("blue_guardrail_table_west", 1.58, proc_left, -GUARDRAIL_THICK_M, 0.0,
-            0.0, GUARDRAIL_HEIGHT_M, rgba=COLOURS["guardrail"]),
-        box("blue_guardrail_table_east", proc_right, FIELD_LENGTH_M - 1.58,
+        box("blue_alliance_wall_lower", -ALLIANCE_WALL_THICK_M, 0.0,
+            ALLIANCE_WALL_CORNER_Y_M, FIELD_WIDTH_M - ALLIANCE_WALL_CORNER_Y_M,
+            0.0, ALLIANCE_WALL_LOWER_M, rgba=COLOURS["blue"]),
+        box("blue_alliance_wall_upper", -ALLIANCE_WALL_THICK_M, 0.0,
+            ALLIANCE_WALL_CORNER_Y_M, FIELD_WIDTH_M - ALLIANCE_WALL_CORNER_Y_M,
+            ALLIANCE_WALL_LOWER_M, ALLIANCE_WALL_HEIGHT_M, rgba=COLOURS["poly"]),
+        box("blue_guardrail_table_west", GUARDRAIL_CORNER_X_M, proc_left,
+            -GUARDRAIL_THICK_M, 0.0, 0.0, GUARDRAIL_HEIGHT_M,
+            rgba=COLOURS["guardrail"]),
+        box("blue_guardrail_table_east", proc_right,
+            FIELD_LENGTH_M - GUARDRAIL_CORNER_X_M,
             -GUARDRAIL_THICK_M, 0.0, 0.0, GUARDRAIL_HEIGHT_M,
             rgba=COLOURS["guardrail"]),
     ]
@@ -606,7 +792,8 @@ def field(tags_path: str):
     items += blue + [_red(it) for it in blue]
     items += _center_barge_items()
     items.append(Item("site", "field_centre", "sphere",
-                      (CENTRE[0], CENTRE[1], 0.0), size=(0.05,), cls="marker"))
+                      (CENTRE[0], CENTRE[1], 0.0),
+                      size=(REEF_MARKER_SITE_RADIUS_M,), cls="marker"))
     items += apriltag_items(
         tags_path, panel_size_m=TAG_PANEL_SIZE_M, code_size_m=TAG_CODE_SIZE_M
     )
@@ -663,15 +850,7 @@ def build(tags_path: str) -> str:
     for item in items:
         write_item(out, item)
     for i, pos in enumerate(corals):
-        geom_item = game_piece_geom(
-            f"coral_{i:02d}_geom", "cylinder",
-            (CORAL_RADIUS_M, CORAL_HALF_LENGTH_M),
-            mass_kg=CORAL_MASS_KG, rgba=COLOURS["coral"], timestep_s=TIMESTEP_S,
-        )
-        out.append(f"    <body {xml_attr('name', f'coral_{i:02d}')} {xml_attr('pos', fmt(pos))}>")
-        out.append(f"      <freejoint {xml_attr('name', f'coral_{i:02d}_joint')}/>")
-        write_item(out, geom_item)
-        out.append("    </body>")
+        _write_hollow_coral_body(out, i, pos)
     for i, pos in enumerate(algae):
         geom_item = game_piece_geom(
             f"algae_{i:02d}_geom", "sphere", (ALGAE_RADIUS_M,),
@@ -679,7 +858,7 @@ def build(tags_path: str) -> str:
         )
         out.append(f"    <body {xml_attr('name', f'algae_{i:02d}')} {xml_attr('pos', fmt(pos))}>")
         out.append(f"      <freejoint {xml_attr('name', f'algae_{i:02d}_joint')}/>")
-        write_item(out, geom_item)
+        out.append(format_item(geom_item, indent="      "))
         out.append("    </body>")
     out += ["  </worldbody>", "</mujoco>", ""]
     return "\n".join(out)

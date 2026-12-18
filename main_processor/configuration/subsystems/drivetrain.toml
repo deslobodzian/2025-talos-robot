@@ -5,6 +5,7 @@ period_us = 5000
 max_linear_accel_mps2 = 10.5
 max_angular_accel_radps2 = 28.0
 
+# SDS MK5 swerve: drive gear = 7.03125, steer gear = 33.444, wheel_radius_m = 0.04953 (1.95").
 [motors.back_left_drive]
 type = "TalonFX"
 bus = "DriveTrain"
@@ -14,11 +15,11 @@ foc = true
 inverted = false
 supply_limit_a = 60.0
 stator_limit_a = 80.0
-sensor_to_mechanism_ratio = 6.75
-max_velocity_rps = 14.5
-cruise_velocity_rps = 14.5
+sensor_to_mechanism_ratio = 7.03125
+max_velocity_rps = 14.0
+cruise_velocity_rps = 14.0
 acceleration_rps2 = 40.0
-slot0 = { p = 2.4, i = 0.0, d = 0.0, s = 0.15, v = 0.805, a = 0.10, g = 0.0 }
+slot0 = { p = 2.5, i = 0.0, d = 0.0, s = 0.15, v = 0.84, a = 0.10, g = 0.0 }
 
 [motors.back_left_steer]
 type = "TalonFX"
@@ -30,14 +31,14 @@ supply_limit_a = 20.0
 stator_limit_a = 40.0
 feedback = "RemoteCANcoder"
 feedback_sensor = "back_left_encoder"
-rotor_to_sensor_ratio = 21.428571
+rotor_to_sensor_ratio = 33.444
 sensor_to_mechanism_ratio = 1.0
 continuous_wrap = true
 position_frame = "absolute"
 max_velocity_rps = 100.0
 cruise_velocity_rps = 100.0
 acceleration_rps2 = 200.0
-slot0 = { p = 100.0, i = 0.0, d = 0.35, s = 0.0, v = 0.0, a = 0.0, g = 0.0 }
+slot0 = { p = 100.0, i = 0.0, d = 0.45, s = 0.0, v = 0.0, a = 0.0, g = 0.0 }
 
 [sensors.back_left_encoder]
 type = "CANcoder"
@@ -55,11 +56,11 @@ foc = true
 inverted = false
 supply_limit_a = 60.0
 stator_limit_a = 80.0
-sensor_to_mechanism_ratio = 6.75
-max_velocity_rps = 14.5
-cruise_velocity_rps = 14.5
+sensor_to_mechanism_ratio = 7.03125
+max_velocity_rps = 14.0
+cruise_velocity_rps = 14.0
 acceleration_rps2 = 40.0
-slot0 = { p = 2.4, i = 0.0, d = 0.0, s = 0.15, v = 0.805, a = 0.10, g = 0.0 }
+slot0 = { p = 2.5, i = 0.0, d = 0.0, s = 0.15, v = 0.84, a = 0.10, g = 0.0 }
 
 [motors.back_right_steer]
 type = "TalonFX"
@@ -71,14 +72,14 @@ supply_limit_a = 20.0
 stator_limit_a = 40.0
 feedback = "RemoteCANcoder"
 feedback_sensor = "back_right_encoder"
-rotor_to_sensor_ratio = 21.428571
+rotor_to_sensor_ratio = 33.444
 sensor_to_mechanism_ratio = 1.0
 continuous_wrap = true
 position_frame = "absolute"
 max_velocity_rps = 100.0
 cruise_velocity_rps = 100.0
 acceleration_rps2 = 200.0
-slot0 = { p = 100.0, i = 0.0, d = 0.35, s = 0.0, v = 0.0, a = 0.0, g = 0.0 }
+slot0 = { p = 100.0, i = 0.0, d = 0.45, s = 0.0, v = 0.0, a = 0.0, g = 0.0 }
 
 [sensors.back_right_encoder]
 type = "CANcoder"
@@ -101,11 +102,11 @@ foc = true
 inverted = false
 supply_limit_a = 60.0
 stator_limit_a = 80.0
-sensor_to_mechanism_ratio = 6.75
-max_velocity_rps = 14.5
-cruise_velocity_rps = 14.5
+sensor_to_mechanism_ratio = 7.03125
+max_velocity_rps = 14.0
+cruise_velocity_rps = 14.0
 acceleration_rps2 = 40.0
-slot0 = { p = 2.4, i = 0.0, d = 0.0, s = 0.15, v = 0.805, a = 0.10, g = 0.0 }
+slot0 = { p = 2.5, i = 0.0, d = 0.0, s = 0.15, v = 0.84, a = 0.10, g = 0.0 }
 
 [motors.front_left_steer]
 type = "TalonFX"
@@ -117,14 +118,14 @@ supply_limit_a = 20.0
 stator_limit_a = 40.0
 feedback = "RemoteCANcoder"
 feedback_sensor = "front_left_encoder"
-rotor_to_sensor_ratio = 21.428571
+rotor_to_sensor_ratio = 33.444
 sensor_to_mechanism_ratio = 1.0
 continuous_wrap = true
 position_frame = "absolute"
 max_velocity_rps = 100.0
 cruise_velocity_rps = 100.0
 acceleration_rps2 = 200.0
-slot0 = { p = 100.0, i = 0.0, d = 0.35, s = 0.0, v = 0.0, a = 0.0, g = 0.0 }
+slot0 = { p = 100.0, i = 0.0, d = 0.45, s = 0.0, v = 0.0, a = 0.0, g = 0.0 }
 
 [sensors.front_left_encoder]
 type = "CANcoder"
@@ -142,11 +143,11 @@ foc = true
 inverted = false
 supply_limit_a = 60.0
 stator_limit_a = 80.0
-sensor_to_mechanism_ratio = 6.75
-max_velocity_rps = 14.5
-cruise_velocity_rps = 14.5
+sensor_to_mechanism_ratio = 7.03125
+max_velocity_rps = 14.0
+cruise_velocity_rps = 14.0
 acceleration_rps2 = 40.0
-slot0 = { p = 2.4, i = 0.0, d = 0.0, s = 0.15, v = 0.805, a = 0.10, g = 0.0 }
+slot0 = { p = 2.5, i = 0.0, d = 0.0, s = 0.15, v = 0.84, a = 0.10, g = 0.0 }
 
 [motors.front_right_steer]
 type = "TalonFX"
@@ -158,14 +159,14 @@ supply_limit_a = 20.0
 stator_limit_a = 40.0
 feedback = "RemoteCANcoder"
 feedback_sensor = "front_right_encoder"
-rotor_to_sensor_ratio = 21.428571
+rotor_to_sensor_ratio = 33.444
 sensor_to_mechanism_ratio = 1.0
 continuous_wrap = true
 position_frame = "absolute"
 max_velocity_rps = 100.0
 cruise_velocity_rps = 100.0
 acceleration_rps2 = 200.0
-slot0 = { p = 100.0, i = 0.0, d = 0.35, s = 0.0, v = 0.0, a = 0.0, g = 0.0 }
+slot0 = { p = 100.0, i = 0.0, d = 0.45, s = 0.0, v = 0.0, a = 0.0, g = 0.0 }
 
 [sensors.front_right_encoder]
 type = "CANcoder"
@@ -175,7 +176,7 @@ offset_rot = 0.0
 inverted = false
 
 [geometry]
-wheel_radius_m = 0.0508
+wheel_radius_m = 0.04953
 couple_ratio = 2.0
 modules = [
   { name = "back_left", x_m = -0.295, y_m = 0.295, drive = "back_left_drive", steer = "back_left_steer", encoder = "back_left_encoder" },

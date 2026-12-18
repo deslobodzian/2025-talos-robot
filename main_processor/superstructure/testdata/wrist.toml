@@ -1,8 +1,8 @@
 [subsystem]
 name = "wrist"
 period_us = 10000
-min_angle_rad = -0.35
-max_angle_rad = 2.35
+min_angle_rad = -1.85
+max_angle_rad = 2.65
 angle_tolerance_rad = 0.04
 gravity_ff_v = 0.45
 gravity_zero_rad = 0.0
@@ -25,12 +25,12 @@ brake = true
 supply_limit_a = 40.0
 stator_limit_a = 80.0
 max_voltage = 12.0
-sensor_to_mechanism_ratio = 25.0
-max_velocity_rps = 8.0
-cruise_velocity_rps = 5.0
-acceleration_rps2 = 20.0
+sensor_to_mechanism_ratio = 55.709877
+max_velocity_rps = 1.70
+cruise_velocity_rps = 1.50
+acceleration_rps2 = 8.0
 position_frame = "rezero"
-slot0 = { p = 18.0, i = 0.0, d = 0.3, s = 0.1, v = 0.4, a = 0.01, g = 0.0 }
+slot0 = { p = 260.0, i = 0.0, d = 4.5, s = 0.08, v = 6.8, a = 0.08, g = 0.0 }
 
 [sensors.wrist_encoder]
 type = "CANcoder"

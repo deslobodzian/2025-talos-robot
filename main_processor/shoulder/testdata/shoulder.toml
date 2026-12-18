@@ -1,0 +1,40 @@
+[subsystem]
+name = "shoulder"
+period_us = 10000
+min_angle_rad = -0.04
+max_angle_rad = 2.05
+angle_tolerance_rad = 0.03
+gravity_ff_v = 0.28
+gravity_zero_rad = 0.0
+cancoder = "shoulder_encoder"
+cancoder_offset_rot = 0.0
+cancoder_rot_per_sensor_rot = 1.0
+slot = 0
+use_motion_magic = true
+
+[targets]
+teleop = ["super", "teleop"]
+autonomous = ["super", "auto"]
+
+[motors.shoulder_leader]
+type = "TalonFX"
+bus = "rio"
+can_id = 19
+inverted = false
+brake = true
+supply_limit_a = 40.0
+stator_limit_a = 80.0
+max_voltage = 12.0
+sensor_to_mechanism_ratio = 120.833333
+max_velocity_rps = 0.78
+cruise_velocity_rps = 0.65
+acceleration_rps2 = 2.6
+position_frame = "rezero"
+slot0 = { p = 450.0, i = 0.0, d = 8.0, s = 0.15, v = 14.5, a = 0.25, g = 0.0 }
+
+[sensors.shoulder_encoder]
+type = "CANcoder"
+bus = "rio"
+can_id = 21
+offset_rot = 0.0
+inverted = false

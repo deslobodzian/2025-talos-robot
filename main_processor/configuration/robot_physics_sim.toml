@@ -25,35 +25,8 @@ seed = 1
 sleeping = true
 pieces_every_ticks = 3
 
-# Ground Coral intake + rear-to-center funnel feeding funnel_handoff into
-# coral_capture when superstructure holds HANDOFF (recapture_cooldown_s = 0.0
-# so coral_roller can capture immediately on handoff).
-[[simulation.mujoco.manipulators]]
-name = "coral_intake"
-mode = "hopper"
-capture_site = "intake_capture"
-gate_joint = "intake_pivot_hinge"
-min_gate_position = 0.80
-max_gate_position = 1.50
-roller_joint = "intake_roller_hinge"
-roller_sign = 1.0
-min_roller_speed_radps = 20.0
-max_capture_speed_mps = 6.0
-eject_speed_radps = 20.0
-eject_site = "intake_eject"
-eject_velocity_mps = 2.0
-recapture_cooldown_s = 0.0
-slot_sites = ["funnel_slot_0"]
-capacity = 1
-capture_preloaded_in_slots = true
-feed_joint = "funnel_roller_hinge"
-feed_sign = 1.0
-min_feed_speed_radps = 15.0
-feed_rate_hz = 4.0
-release_site = "funnel_handoff"
-release_velocity_mps = 1.6
-
-# Coral roller end-effector on wrist body.
+# Team 2910 Spectre 3-roller pass-through Coral claw on wrist body.
+# Coaxial alignment & t=0 preload claim enabled via manipulator_aux:coral_roller.
 [[simulation.mujoco.manipulators]]
 name = "coral_roller"
 mode = "grasp"
@@ -64,16 +37,16 @@ roller_joint = "coral_roller_hinge"
 roller_sign = 1.0
 min_roller_speed_radps = 15.0
 eject_speed_radps = 20.0
-eject_velocity_mps = 2.2
-recapture_cooldown_s = 0.35
-grasp_stiffness_n_per_m = 400.0
-grasp_damping_n_per_mps = 25.0
-grasp_rot_stiffness_nm_per_rad = 4.0
-grasp_rot_damping_nm_per_radps = 0.05
+eject_velocity_mps = 1.20
+recapture_cooldown_s = 0.40
+grasp_stiffness_n_per_m = 450.0
+grasp_damping_n_per_mps = 28.0
+grasp_rot_stiffness_nm_per_rad = 12.0
+grasp_rot_damping_nm_per_radps = 0.22
 breakaway_force_n = 120.0
 release_on_gate_open = false
 
-# Algae roller end-effector on wrist body.
+# Team 2910 Spectre top-roller Algae jaw on wrist body.
 [[simulation.mujoco.manipulators]]
 name = "algae_roller"
 mode = "grasp"
@@ -84,8 +57,8 @@ roller_joint = "algae_roller_hinge"
 roller_sign = 1.0
 min_roller_speed_radps = 15.0
 eject_speed_radps = 20.0
-eject_velocity_mps = 4.8
-recapture_cooldown_s = 0.35
+eject_velocity_mps = 3.8
+recapture_cooldown_s = 0.40
 grasp_stiffness_n_per_m = 450.0
 grasp_damping_n_per_mps = 28.0
 grasp_rot_stiffness_nm_per_rad = 4.0
@@ -123,10 +96,6 @@ sim_closed_reads = true
 
 [subsystems.end_effector.digital_inputs.algae_beam]
 sim_sensor = "algae_beam"
-sim_closed_reads = true
-
-[subsystems.coral_intake.digital_inputs.funnel_beam]
-sim_sensor = "funnel_beam"
 sim_closed_reads = true
 
 [subsystems.vision]

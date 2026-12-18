@@ -50,14 +50,16 @@ std::string RobotXml(int preloads) {
 }
 
 std::unique_ptr<MujocoPlant> MakePlantWithRobot(const std::string& name,
-                                                int preloads = 0) {
+                                                int preloads = 0,
+                                                double start_x_m = 2.0,
+                                                double start_y_m = 1.5) {
   InstallMujocoProcessHandlers();
   PlantModel model;
   model.field_xml = FieldXml();
   model.robot_xml = ::testing::TempDir() + "/" + name + "_robot.xml";
   std::ofstream(model.robot_xml) << RobotXml(preloads);
-  model.start_x_m = 2.0;
-  model.start_y_m = 1.5;
+  model.start_x_m = start_x_m;
+  model.start_y_m = start_y_m;
   model.sleeping = false;
   return MakePlant(model, {});
 }
@@ -89,6 +91,7 @@ class PlacerRule final : public WorldRules {
     double x{0.0};
     double y{0.0};
     double z{0.0};
+    std::array<double, 4> quat{1.0, 0.0, 0.0, 0.0};
   };
 
   void Attach(const mjModel_& model, mjData_& /*data*/) override {
@@ -104,10 +107,10 @@ class PlacerRule final : public WorldRules {
       data.qpos[qp + 0] = m.x;
       data.qpos[qp + 1] = m.y;
       data.qpos[qp + 2] = m.z;
-      data.qpos[qp + 3] = 1.0;
-      data.qpos[qp + 4] = 0.0;
-      data.qpos[qp + 5] = 0.0;
-      data.qpos[qp + 6] = 0.0;
+      data.qpos[qp + 3] = m.quat[0];
+      data.qpos[qp + 4] = m.quat[1];
+      data.qpos[qp + 5] = m.quat[2];
+      data.qpos[qp + 6] = m.quat[3];
       std::fill_n(data.qvel + dof, 6, 0.0);
     }
     moves_.clear();
@@ -122,17 +125,41 @@ class PlacerRule final : public WorldRules {
   void MoveToSite(const mjModel& model, const mjData& data,
                   const std::string& body_name, const std::string& site_name,
                   double dx_offset_m = 0.0, double dy_offset_m = 0.0,
-                  double dz_offset_m = 0.0) {
+                  double dz_offset_m = 0.0, bool align_to_site = false) {
     const int b = Id(&model, mjOBJ_BODY, body_name);
     const int s = Id(&model, mjOBJ_SITE, site_name);
+    std::array<double, 4> quat{1.0, 0.0, 0.0, 0.0};
+    if (align_to_site) {
+      mju_mat2Quat(quat.data(), data.site_xmat + 9 * s);
+    }
     moves_.push_back({b, data.site_xpos[3 * s + 0] + dx_offset_m,
                       data.site_xpos[3 * s + 1] + dy_offset_m,
-                      data.site_xpos[3 * s + 2] + dz_offset_m});
+                      data.site_xpos[3 * s + 2] + dz_offset_m, quat});
+  }
+
+  void MoveToSiteHorizontal(const mjModel& model, const mjData& data,
+                            const std::string& body_name,
+                            const std::string& site_name,
+                            double dz_offset_m = 0.0,
+                            double tangent_offset_m = 0.0) {
+    const int b = Id(&model, mjOBJ_BODY, body_name);
+    const int s = Id(&model, mjOBJ_SITE, site_name);
+    const mjtNum* smat = data.site_xmat + 9 * s;
+    const std::array<mjtNum, 9> r_horiz = {
+        smat[0], -smat[2], smat[1],  smat[3], -smat[5],
+        smat[4], smat[6],  -smat[8], smat[7],
+    };
+    std::array<double, 4> quat{};
+    mju_mat2Quat(quat.data(), r_horiz.data());
+    moves_.push_back({b, data.site_xpos[3 * s + 0] + smat[1] * tangent_offset_m,
+                      data.site_xpos[3 * s + 1] + smat[4] * tangent_offset_m,
+                      data.site_xpos[3 * s + 2] + dz_offset_m, quat});
   }
 
   void MoveToPos(const mjModel& model, const std::string& body_name, double x,
                  double y, double z) {
-    moves_.push_back({Id(&model, mjOBJ_BODY, body_name), x, y, z});
+    moves_.push_back(
+        {Id(&model, mjOBJ_BODY, body_name), x, y, z, {1.0, 0.0, 0.0, 0.0}});
   }
 
   std::string_view failure() const override { return {}; }
@@ -159,10 +186,14 @@ TEST(ReefscapeRulesTest, CoralScoringL1ToL4AndUnlatch) {
   MatchInput auto_in{Mode::kAutonomous, true, false, true, 1 * kSecondUs};
   plant->SetMatchInput(auto_in);
 
-  placer->MoveToSite(*m, *d, CoralName(0), "blue_reef_l1_f0");
-  placer->MoveToSite(*m, *d, CoralName(1), "blue_reef_l2_f0_a");
-  placer->MoveToSite(*m, *d, CoralName(2), "blue_reef_l3_f0_a");
-  placer->MoveToSite(*m, *d, CoralName(3), "blue_reef_l4_f0_a");
+  placer->MoveToSiteHorizontal(*m, *d, CoralName(0), "blue_reef_l1_f0", 0.02,
+                               -0.18);
+  placer->MoveToSite(*m, *d, CoralName(1), "blue_reef_l2_f0_a", 0.0, 0.0, 0.0,
+                     /*align_to_site=*/true);
+  placer->MoveToSite(*m, *d, CoralName(2), "blue_reef_l3_f0_a", 0.0, 0.0, 0.0,
+                     /*align_to_site=*/true);
+  placer->MoveToSite(*m, *d, CoralName(3), "blue_reef_l4_f0_a", 0.0, 0.0, 0.0,
+                     /*align_to_site=*/true);
   plant->Step(1, {});
 
   auto snap = rules->reefscape_match_snapshot();
@@ -180,8 +211,10 @@ TEST(ReefscapeRulesTest, CoralScoringL1ToL4AndUnlatch) {
 
   // Attempting to score another Coral on already-occupied L4 branch fails to
   // double-score; L1 trough accepts multiple Coral (2 -> +3 auto pts = 23).
-  placer->MoveToSite(*m, *d, CoralName(4), "blue_reef_l4_f0_a");
-  placer->MoveToSite(*m, *d, CoralName(5), "blue_reef_l1_f0");
+  placer->MoveToSite(*m, *d, CoralName(4), "blue_reef_l4_f0_a", 0.0, 0.0, 0.0,
+                     /*align_to_site=*/true);
+  placer->MoveToSiteHorizontal(*m, *d, CoralName(5), "blue_reef_l1_f0", 0.02,
+                               0.18);
   plant->Step(1, {});
   snap = rules->reefscape_match_snapshot();
   EXPECT_EQ(snap.blue_coral_l4_count, 1u);
@@ -200,7 +233,8 @@ TEST(ReefscapeRulesTest, CoralScoringL1ToL4AndUnlatch) {
   // Teleop period: re-scoring Coral 3 on Red L4 awards 5 Teleop pts.
   MatchInput teleop_in{Mode::kTeleop, true, false, true, 17 * kSecondUs};
   plant->SetMatchInput(teleop_in);
-  placer->MoveToSite(*m, *d, CoralName(3), "red_reef_l4_f0_a");
+  placer->MoveToSite(*m, *d, CoralName(3), "red_reef_l4_f0_a", 0.0, 0.0, 0.0,
+                     /*align_to_site=*/true);
   plant->Step(1, {});
   snap = rules->reefscape_match_snapshot();
   EXPECT_EQ(snap.red_coral_l4_count, 1u);
@@ -225,10 +259,12 @@ TEST(ReefscapeRulesTest, AlgaeProcessorBargeAndStripDetection) {
   plant->SetMatchInput(teleop_in);
 
   // Strip Blue Reef Algae (algae_00) and Red Reef Algae (algae_06), and score
-  // Blue Processor (6 pts), Red Processor (6 pts), Blue Barge (4 pts).
+  // Blue Processor (6 pts), Red Processor (6 pts), Blue Barge (4 pts), and Red
+  // Barge (4 pts) across the alliance-split Barge Nets.
   placer->MoveToSite(*m, *d, AlgaeName(0), "blue_processor_score");
   placer->MoveToSite(*m, *d, AlgaeName(6), "red_processor_score");
   placer->MoveToSite(*m, *d, AlgaeName(12), "blue_barge_score");
+  placer->MoveToSite(*m, *d, AlgaeName(15), "red_barge_score");
   plant->Step(1, {});
 
   const auto snap = rules->reefscape_match_snapshot();
@@ -237,18 +273,136 @@ TEST(ReefscapeRulesTest, AlgaeProcessorBargeAndStripDetection) {
   EXPECT_EQ(snap.blue_processor_count, 1u);
   EXPECT_EQ(snap.red_processor_count, 1u);
   EXPECT_EQ(snap.blue_barge_count, 1u);
+  EXPECT_EQ(snap.red_barge_count, 1u);
   EXPECT_EQ(rules->match_state().blue_points_count(), 10u);
-  EXPECT_EQ(rules->match_state().red_points_count(), 6u);
+  EXPECT_EQ(rules->match_state().red_points_count(), 10u);
 
   // Scored Algae are parked out of play (InPlay == false).
   EXPECT_FALSE(rules->InPlay(Id(m, mjOBJ_BODY, AlgaeName(0))));
   EXPECT_FALSE(rules->InPlay(Id(m, mjOBJ_BODY, AlgaeName(6))));
   EXPECT_FALSE(rules->InPlay(Id(m, mjOBJ_BODY, AlgaeName(12))));
+  EXPECT_FALSE(rules->InPlay(Id(m, mjOBJ_BODY, AlgaeName(15))));
+}
+
+// REQ-DEV-57, REQ-R2: Hollow Coral sleeved concentrically onto real round L2,
+// L3, and L4 pipes and dropped horizontally into L1 trough settles over 3.0 s
+// of physics and scores L1+L2+L3+L4 = 20 Blue Auto points.
+TEST(ReefscapeRulesTest, HollowCoralPhysicsSleevingScoresL1ToL4) {
+  auto plant = MakePlantWithRobot("hollow_coral_physics_scoring");
+  auto placer_owner = std::make_unique<PlacerRule>();
+  PlacerRule* placer = placer_owner.get();
+  auto rules_owner = MakeReefscape2025Rules(GameOptions{.seed = 7});
+  Reefscape2025Rules* rules = rules_owner.get();
+  plant->AddRules(*placer_owner);
+  plant->AddRules(*rules_owner);
+
+  const mjModel* m = plant->model();
+  const mjData* d = plant->data();
+
+  MatchInput auto_in{Mode::kAutonomous, true, false, true, 1 * kSecondUs};
+  plant->SetMatchInput(auto_in);
+
+  // Free hollow Corals must NOT be misclassified as held by geom 0 (visual).
+  EXPECT_EQ(rules->reefscape_match_snapshot().held_coral_count, 0u);
+
+  placer->MoveToSiteHorizontal(*m, *d, CoralName(0), "blue_reef_l1_f0", 0.04);
+  placer->MoveToSite(*m, *d, CoralName(1), "blue_reef_l2_f0_a", 0.0, 0.0, 0.0,
+                     /*align_to_site=*/true);
+  placer->MoveToSite(*m, *d, CoralName(2), "blue_reef_l3_f3_a", 0.0, 0.0, 0.0,
+                     /*align_to_site=*/true);
+  placer->MoveToSite(*m, *d, CoralName(3), "blue_reef_l4_f0_a", 0.0, 0.0, 0.04,
+                     /*align_to_site=*/true);
+  constexpr double kPhysicsSettleS = 3.0;
+  const int settle_steps =
+      static_cast<int>(std::lround(kPhysicsSettleS / m->opt.timestep));
+  plant->Step(settle_steps, {});
+
+  const auto snap = rules->reefscape_match_snapshot();
+  EXPECT_EQ(snap.blue_coral_l1_count, 1u);
+  EXPECT_EQ(snap.blue_coral_l2_count, 1u);
+  EXPECT_EQ(snap.blue_coral_l3_count, 1u);
+  EXPECT_EQ(snap.blue_coral_l4_count, 1u);
+  EXPECT_EQ(snap.blue_auto_points, 20u);
+  EXPECT_EQ(rules->match_state().blue_points_count(), 20u);
+}
+
+// REQ-DEV-57, REQ-R2: IsPieceHeld inspects colliding wall staves on hollow
+// Coral (skipping visual geom 0) so held Corals do not score and free Corals
+// do.
+TEST(ReefscapeRulesTest, HollowCoralHeldDetectionInspectsCollidingGeoms) {
+  class ContactHoldRule final : public WorldRules {
+   public:
+    explicit ContactHoldRule(int body_id) : body_id_(body_id) {}
+    void Attach(const mjModel_& model, mjData_& /*data*/) override {
+      model_ = &model;
+      const int first = model.body_geomadr[body_id_];
+      const int end = first + model.body_geomnum[body_id_];
+      for (int g = first; g < end; ++g) {
+        if (model.geom_contype[g] != 0) {
+          colliding_geom_ = g;
+          break;
+        }
+      }
+    }
+    bool BeforeStep(mjModel_& model, mjData_& data, uint64_t /*step*/,
+                    const MatchInput& /*input*/) override {
+      if (colliding_geom_ < 0) return true;
+      if (hold_) {
+        SetGeomContactOverride(model, data, colliding_geom_, 0, 0);
+      } else {
+        ClearGeomContactOverride(model, data, colliding_geom_);
+      }
+      return true;
+    }
+    bool AfterStep(mjModel_& /*model*/, mjData_& /*data*/, uint64_t /*step*/,
+                   const MatchInput& /*input*/) override {
+      return true;
+    }
+    std::string_view failure() const override { return {}; }
+    void set_hold(bool hold) { hold_ = hold; }
+
+   private:
+    int body_id_{-1};
+    int colliding_geom_{-1};
+    const mjModel_* model_{nullptr};
+    bool hold_{false};
+  };
+
+  auto plant = MakePlantWithRobot("hollow_coral_held");
+  const int coral0_body = Id(plant->model(), mjOBJ_BODY, CoralName(0));
+  auto placer_owner = std::make_unique<PlacerRule>();
+  PlacerRule* placer = placer_owner.get();
+  auto hold_owner = std::make_unique<ContactHoldRule>(coral0_body);
+  ContactHoldRule* hold_rule = hold_owner.get();
+  auto rules_owner = MakeReefscape2025Rules(GameOptions{.seed = 8});
+  Reefscape2025Rules* rules = rules_owner.get();
+  plant->AddRules(*placer_owner);
+  plant->AddRules(*hold_owner);
+  plant->AddRules(*rules_owner);
+
+  const mjModel* m = plant->model();
+  const mjData* d = plant->data();
+  plant->SetMatchInput({Mode::kAutonomous, true, false, true, 1 * kSecondUs});
+
+  // While held (colliding stave contype overridden to 0), Coral must not score.
+  hold_rule->set_hold(true);
+  placer->MoveToSiteHorizontal(*m, *d, CoralName(0), "blue_reef_l1_f0");
+  plant->Step(1, {});
+  EXPECT_EQ(rules->reefscape_match_snapshot().held_coral_count, 1u);
+  EXPECT_EQ(rules->reefscape_match_snapshot().blue_coral_l1_count, 0u);
+
+  // Releasing restores colliding contact and allows scoring immediately.
+  hold_rule->set_hold(false);
+  placer->MoveToSiteHorizontal(*m, *d, CoralName(0), "blue_reef_l1_f0");
+  plant->Step(1, {});
+  EXPECT_EQ(rules->reefscape_match_snapshot().held_coral_count, 0u);
+  EXPECT_EQ(rules->reefscape_match_snapshot().blue_coral_l1_count, 1u);
 }
 
 // REQ-DEV-57
 TEST(ReefscapeRulesTest, PreloadStationFeedOobRecoveryAndReset) {
-  auto plant = MakePlantWithRobot("preload_station_oob", /*preloads=*/1);
+  auto plant =
+      MakePlantWithRobot("preload_station_oob", /*preloads=*/1, 1.18, 1.11);
   auto placer_owner = std::make_unique<PlacerRule>();
   PlacerRule* placer = placer_owner.get();
   auto rules_owner = MakeReefscape2025Rules(GameOptions{.seed = 3});
@@ -267,8 +421,8 @@ TEST(ReefscapeRulesTest, PreloadStationFeedOobRecoveryAndReset) {
   EXPECT_NEAR(d->qpos[qp_pre + 0], d->site_xpos[3 * preload_site + 0], 1e-4);
   EXPECT_NEAR(d->qpos[qp_pre + 1], d->site_xpos[3 * preload_site + 1], 1e-4);
 
-  // Next reserve Coral (coral_07) starts out of play; enabling Teleop triggers
-  // Coral Station feed onto the chute (InPlay == true).
+  // Next reserve Coral (coral_07) starts out of play; enabling Teleop while
+  // docked near Station 12 triggers Coral Station feed onto the chute.
   const int station_coral = Id(m, mjOBJ_BODY, CoralName(kPreloadCoralIdx + 1));
   EXPECT_FALSE(rules->InPlay(station_coral));
   MatchInput teleop_in{Mode::kTeleop, true, false, true, 16 * kSecondUs};
@@ -345,7 +499,7 @@ TEST(ReefscapeRulesTest, StationFeedRequiresEnabledAndRobotNearStation) {
   plant->Step(20, {});
   EXPECT_FALSE(rules->InPlay(station_coral));
 
-  // 3. Enabled within 1.80 m of blue_coral_station_0 -> feeds reserve Coral.
+  // 3. Enabled within 1.05 m of blue_coral_station_0 -> feeds reserve Coral.
   placer->MoveToPos(*m, "chassis", kNearStationXM, kNearStationYM, kRobotZM);
   plant->SetMatchInput({Mode::kTeleop, true, false, true, 18 * kSecondUs});
   plant->Step(1, {});

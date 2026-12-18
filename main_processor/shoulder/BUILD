@@ -4,21 +4,22 @@ load("@talos//talOS/build:contract.bzl", "talos_cc_node", "talos_messages")
 
 talos_messages(
     name = "messages",
-    srcs = ["elevator.fbs"],
+    srcs = ["shoulder.fbs"],
     topics = {
-        "state": "/elevator/state",
+        "state": "/shoulder/state",
     },
     visibility = ["//visibility:public"],
 )
 
 cc_library(
-    name = "elevator",
-    hdrs = ["elevator.h"],
-    include_prefix = "elevator",
+    name = "shoulder",
+    hdrs = ["shoulder.h"],
+    include_prefix = "shoulder",
     strip_include_prefix = ".",
     visibility = ["//main_processor/superstructure:__pkg__"],
     deps = [
         ":messages",
+        "@talos//talOS/configuration",
         "@talos//talOS/devices",
         "@talos//talOS/mechanisms",
         "@talos//talOS/node",
@@ -27,20 +28,20 @@ cc_library(
 
 talos_cc_node(
     name = "node",
-    srcs = ["elevator.cc"],
-    node_name = "elevator",
+    srcs = ["shoulder.cc"],
+    node_name = "shoulder",
     visibility = ["//visibility:public"],
-    deps = [":elevator"],
+    deps = [":shoulder"],
 )
 
 cc_test(
-    name = "elevator_test",
+    name = "shoulder_test",
     size = "small",
-    srcs = ["elevator_test.cc"],
+    srcs = ["shoulder_test.cc"],
     data = [
-        "testdata/elevator.toml",
         "testdata/neighbor.toml",
         "testdata/robot.toml",
+        "testdata/shoulder.toml",
         ":node",
     ],
     env = {
@@ -48,7 +49,7 @@ cc_test(
         "TALOS_TEST_NODE": "$(rlocationpath :node)",
     },
     deps = [
-        ":elevator",
+        ":shoulder",
         "@googletest//:gtest_main",
         "@talos//talOS/devices:testing",
         "@talos//talOS/node:allocation_probe",

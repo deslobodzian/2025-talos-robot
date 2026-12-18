@@ -18,9 +18,10 @@ namespace end_effector {
 inline constexpr int kDefaultSlot = 0;
 inline constexpr int kMaxSlotIndex = 2;
 
-// Dual-roller Coral & Algae end-effector with Coral and Algae beam-break
-// inputs. Enforces REQ-CONTRACT-47 on both beam breaks and fails closed via
-// motor.stop() on disabled, disconnected, or non-finite inputs.
+// Team 2910 Spectre 3-roller pass-through Coral tunnel & top-roller Algae jaw
+// with Coral and Algae beam-break inputs. Enforces REQ-CONTRACT-47 on both
+// beam breaks and fails closed via motor.stop() on disabled, disconnected, or
+// non-finite inputs.
 class EndEffector {
  public:
   explicit EndEffector(talos::Node& node)

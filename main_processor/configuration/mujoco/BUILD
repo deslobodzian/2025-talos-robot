@@ -40,8 +40,8 @@ py_test(
     deps = [":generate_robot_2025_lib"],
 )
 
-# Articulated Team 2910-style 2025 REEFSCAPE robot glTF 2.0 binary built from
-# mujoco/robot.xml with 16 talos_joint bindings for Studio's 3D viewport.
+# Articulated Team 2910 Spectre 2025 REEFSCAPE robot glTF 2.0 binary built from
+# mujoco/robot.xml with 14 talos_joint bindings for Studio's 3D viewport.
 genrule(
     name = "robot_glb",
     srcs = ["robot.xml"],

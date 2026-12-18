@@ -64,9 +64,11 @@ constexpr double kCoralUnlatchMarginM = 0.05;
 constexpr double kAlgaeStripDisplacementM = 0.25;
 
 // Coral Station reserve feed timing, clearance, and robot proximity gate.
+// Human player feeds once the robot docks within 1.05 m of the chute site
+// (dock pose is ~0.76 m) rather than dropping early into empty air during approach.
 constexpr double kStationFeedIntervalS = 1.5;
 constexpr double kStationClearanceRadiusM = 0.45;
-constexpr double kStationFeedRangeM = 1.80;
+constexpr double kStationFeedRangeM = 1.05;
 
 // Out-of-bounds return lift above floor plane.
 constexpr double kReturnLiftM = 0.001;
@@ -389,8 +391,23 @@ bool Reefscape2025RulesImpl::IsPieceHeld(const mjModel& model,
       model.body_geomnum[body_id] < 1) {
     return false;
   }
-  const int geom_id = model.body_geomadr[body_id];
-  return GetEffectiveGeomContact(model, data, geom_id).contype == 0;
+  // Grasp-mode manipulators hold pieces via per-mjData body-pair contact
+  // ignores (e.g. Spectre's 3-roller Coral/Algae claw).
+  if (BodyHasAnyContactIgnore(data, body_id)) {
+    return true;
+  }
+  // Hollow Coral carries a visual-only cylinder at geom 0 (static contype == 0)
+  // followed by 12 colliding wall staves, so inspect colliding geoms only.
+  const int first_geom = model.body_geomadr[body_id];
+  const int end_geom = std::min(first_geom + model.body_geomnum[body_id],
+                                static_cast<int>(model.ngeom));
+  for (int g = first_geom; g < end_geom; ++g) {
+    if (model.geom_contype[g] == 0) continue;
+    if (GetEffectiveGeomContact(model, data, g).contype == 0) {
+      return true;
+    }
+  }
+  return false;
 }
 
 void Reefscape2025RulesImpl::UnlatchCoral(std::size_t k) {

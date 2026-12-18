@@ -1,11 +1,11 @@
 [subsystem]
-name = "elevator"
+name = "extension"
 period_us = 10000
-min_height_m = 0.0
-max_height_m = 1.55
-meters_per_rotation = 0.10
-height_tolerance_m = 0.025
-gravity_ff_v = 0.35
+min_length_m = 0.0
+max_length_m = 1.18
+meters_per_rotation = 0.16
+length_tolerance_m = 0.025
+gravity_ff_v = 0.22
 slot = 0
 use_motion_magic = true
 
@@ -13,7 +13,7 @@ use_motion_magic = true
 teleop = ["super", "teleop"]
 autonomous = ["super", "auto"]
 
-[motors.elevator_leader]
+[motors.extension_leader]
 type = "TalonFX"
 bus = "rio"
 can_id = 11
@@ -22,9 +22,9 @@ brake = true
 supply_limit_a = 40.0
 stator_limit_a = 80.0
 max_voltage = 12.0
-sensor_to_mechanism_ratio = 9.0
-max_velocity_rps = 25.0
+sensor_to_mechanism_ratio = 2.507
+max_velocity_rps = 35.0
 cruise_velocity_rps = 20.0
-acceleration_rps2 = 60.0
+acceleration_rps2 = 80.0
 position_frame = "rezero"
-slot0 = { p = 4.0, i = 0.0, d = 0.1, s = 0.1, v = 0.5, a = 0.02, g = 0.0 }
+slot0 = { p = 18.0, i = 0.0, d = 0.4, s = 0.05, v = 0.31, a = 0.01, g = 0.0 }

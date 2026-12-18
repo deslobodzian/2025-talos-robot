@@ -32,12 +32,12 @@ static_assert(sizeof(AutonomousStatus) == 1,
               "AutonomousStatus wire size must remain 1 byte");
 
 class Autonomous final : private RobotContext {
-public:
-  explicit Autonomous(talos::Node &node);
+ public:
+  explicit Autonomous(talos::Node& node);
 
   void update();
 
-private:
+ private:
   struct RoutineParams {
     std::chrono::microseconds eject_duration{};
     double spinup_timeout_s{0.0};
@@ -46,7 +46,7 @@ private:
 
   frc::autonomous::AutoCoordinatorOptions MakeOptions();
   void ClearStagedTargets() noexcept;
-  void OnAutoSelect(const AutonomousSelect &cmd) noexcept;
+  void OnAutoSelect(const AutonomousSelect& cmd) noexcept;
   void ConsumeAutoSelect() noexcept;
   std::optional<double> measured_supply_voltage_v() const noexcept;
 
@@ -55,7 +55,6 @@ private:
       superstructure::SuperstructureGoal goal) const noexcept override;
   bool has_coral() const noexcept override;
   bool has_algae() const noexcept override;
-  bool has_funnel_coral() const noexcept override;
   bool eject_completed() const noexcept override {
     return auto_.active_timer().Completed(active_params_.eject_duration);
   }
@@ -76,7 +75,7 @@ private:
   void reset_eject_timer() noexcept override { auto_.active_timer().Reset(); }
   void mark_collecting(bool active) noexcept override { collecting_ = active; }
 
-  talos::Node &node_;
+  talos::Node& node_;
   std::vector<RoutineParams> routine_params_;
   RoutineParams active_params_{};
   std::optional<talos::Time> spinup_started_;
@@ -98,4 +97,4 @@ private:
   talos::Publisher<AutonomousStatus> status_;
 };
 
-} // namespace autonomous
+}  // namespace autonomous

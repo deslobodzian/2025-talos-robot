@@ -57,6 +57,33 @@ class GenerateFieldTest(unittest.TestCase):
         self.assertNotIn("fricmix", xml_text)
         self.assertNotIn("primalnoslip", xml_text)
 
+    def test_hollow_coral_and_clean_official_reef_xml(self):
+        tags = runfiles.Create().Rlocation(os.environ["TAGS_JSON"])
+        root = ET.fromstring(generate_field.build(tags))
+        worldbody = root.find("worldbody")
+        self.assertIsNotNone(worldbody)
+        geom_names = {g.attrib["name"] for g in worldbody.findall("geom")}
+        # Zero fake shoebox saddles or gray Algae cradle trays.
+        for forbidden in ("algae_cradle", "algae_guide", "rail_in", "rail_out"):
+            self.assertFalse(
+                any(forbidden in n for n in geom_names),
+                f"unexpected fake reef geometry matching {forbidden!r}",
+            )
+        # Coral 00 has 1 visual cylinder geom + 12 colliding wall staves.
+        coral0 = worldbody.find("body[@name='coral_00']")
+        self.assertIsNotNone(coral0)
+        coral_geoms = coral0.findall("geom")
+        self.assertEqual(len(coral_geoms), 13)
+        self.assertEqual(coral_geoms[0].attrib["name"], "coral_00_geom")
+        self.assertEqual(coral_geoms[0].attrib["type"], "cylinder")
+        self.assertEqual(coral_geoms[0].attrib["contype"], "0")
+        self.assertEqual(coral_geoms[0].attrib["conaffinity"], "0")
+        for idx, wall in enumerate(coral_geoms[1:]):
+            self.assertEqual(wall.attrib["name"], f"coral_00_wall_{idx:02d}")
+            self.assertEqual(wall.attrib["type"], "box")
+            self.assertEqual(wall.attrib["contype"], "2")
+            self.assertEqual(wall.attrib["conaffinity"], "15")
+
     def test_rejects_non_finite_tag_inputs(self):
         with tempfile.TemporaryDirectory() as tmp:
             bad = _write_json(

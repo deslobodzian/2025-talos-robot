@@ -1,5 +1,5 @@
-# 2025 REEFSCAPE Team 2910-style robot MuJoCo model parameters, generated into
-# mujoco/robot.xml by `main_processor/configuration/mujoco/generate_robot_2025.py`
+# 2025 REEFSCAPE Team 2910 "Spectre" robot MuJoCo model parameters, generated
+# into mujoco/robot.xml by `main_processor/configuration/mujoco/generate_robot_2025.py`
 # and checked by `//main_processor/configuration/mujoco:robot_model_sync_test`
 # (REQ-R2, REQ-R3, REQ-DEV-41).
 
@@ -8,15 +8,17 @@ name = "comp"
 root = "free"
 mass_kg = 56.0
 
+# Official FE-2025 game pieces: hollow 4.50" OD x 11.875" Coral, 16.0" Algae.
 [game_piece]
 coral_radius_m = 0.05715
-coral_half_length_m = 0.151
-algae_radius_m = 0.206375
+coral_half_length_m = 0.1508125
+algae_radius_m = 0.2032
 
-# 0.74 m x 0.74 m frame with 0.075 m bumpers -> 0.89 m x 0.89 m total footprint.
+# 29" x 29" (0.7366 m x 0.7366 m) frame with 3.25" (0.08255 m) bumpers ->
+# 35.5" x 35.5" (0.9017 m x 0.9017 m) total footprint.
 [frame]
-length_m = 0.74
-width_m = 0.74
+length_m = 0.7366
+width_m = 0.7366
 belly_clearance_m = 0.035
 rail_height_m = 0.0508
 rail_width_m = 0.0254
@@ -24,52 +26,64 @@ rail_width_m = 0.0254
 [bumpers]
 bottom_m = 0.0635
 height_m = 0.127
-thickness_m = 0.075
+thickness_m = 0.08255
 
 # Leader and coupled/dual motors. Rotor inertias match CTRE Kraken specs:
 # X60 = 4.8e-5 kg*m^2, X44 = 2.5e-5 kg*m^2.
+# SDS MK5 swerve: drive gear = 7.03125, steer gear = 33.444.
 [motors.front_left_drive]
-gear = 6.75
+gear = 7.03125
 rotor_inertia_kg_m2 = 4.8e-5
 
 [motors.front_left_steer]
-gear = 21.428571
+gear = 33.444
 rotor_inertia_kg_m2 = 2.5e-5
 
 [motors.front_right_drive]
-gear = 6.75
+gear = 7.03125
 rotor_inertia_kg_m2 = 4.8e-5
 
 [motors.front_right_steer]
-gear = 21.428571
+gear = 33.444
 rotor_inertia_kg_m2 = 2.5e-5
 
 [motors.back_left_drive]
-gear = 6.75
+gear = 7.03125
 rotor_inertia_kg_m2 = 4.8e-5
 
 [motors.back_left_steer]
-gear = 21.428571
+gear = 33.444
 rotor_inertia_kg_m2 = 2.5e-5
 
 [motors.back_right_drive]
-gear = 6.75
+gear = 7.03125
 rotor_inertia_kg_m2 = 4.8e-5
 
 [motors.back_right_steer]
-gear = 21.428571
+gear = 33.444
 rotor_inertia_kg_m2 = 2.5e-5
 
-[motors.elevator_leader]
-gear = 9.0
+# Team 2910 Spectre arm shoulder pivot: (60/12)*(60/16)*(58/9) = 120.833333.
+[motors.shoulder_leader]
+gear = 120.833333
 rotor_inertia_kg_m2 = 4.8e-5
 
-[motors.elevator_follower]
-gear = 9.0
+[motors.shoulder_follower]
+gear = 120.833333
 rotor_inertia_kg_m2 = 4.8e-5
 
+# Team 2910 Spectre 2-stage cascade telescoping extension: gear = 2.507.
+[motors.extension_leader]
+gear = 2.507
+rotor_inertia_kg_m2 = 4.8e-5
+
+[motors.extension_follower]
+gear = 2.507
+rotor_inertia_kg_m2 = 4.8e-5
+
+# Team 2910 Spectre wrist: (50/9)*(38/12)*(38/12) = 55.709877.
 [motors.wrist_motor]
-gear = 25.0
+gear = 55.709877
 rotor_inertia_kg_m2 = 4.8e-5
 
 [motors.coral_roller]
@@ -80,20 +94,9 @@ rotor_inertia_kg_m2 = 2.5e-5
 gear = 2.0
 rotor_inertia_kg_m2 = 2.5e-5
 
-[motors.intake_pivot_motor]
-gear = 30.0
-rotor_inertia_kg_m2 = 2.5e-5
-
-[motors.intake_roller_motor]
-gear = 2.0
-rotor_inertia_kg_m2 = 2.5e-5
-
-[motors.funnel_roller_motor]
-gear = 3.0
-rotor_inertia_kg_m2 = 2.5e-5
-
+# SDS MK5 swerve: 1.95" (0.04953 m) wheel radius, mu = 1.2, couple_ratio = 2.0.
 [swerve]
-wheel_radius_m = 0.0508
+wheel_radius_m = 0.04953
 wheel_mass_kg = 0.25
 module_mass_kg = 1.5
 friction = 1.2
@@ -128,62 +131,57 @@ y_m = -0.295
 drive_motor = "front_right_drive"
 steer_motor = "front_right_steer"
 
-# 2-stage continuous elevator: carriage slides [0.00, 1.55] m along +Z,
-# synchronized visual stage-1 carriage moves at 0.5x carriage travel.
-[elevator]
-leader_motor = "elevator_leader"
+# 1-DOF arm shoulder pivot mounted on twin A-frame towers at ORIGIN_PIVOT_OFFSET
+# (-10.25", 0, +13.25") = (-0.26035, 0.0, 0.33655) m. Joint axis = (0, -1, 0)
+# so q = 0 points horizontal forward (+X) and q = +pi/2 points straight up (+Z).
+[shoulder]
+leader_motor = "shoulder_leader"
 followers = [
-  { name = "elevator_follower", oppose = false },
+  { name = "shoulder_follower", oppose = false },
 ]
-mast_x_m = 0.16
-carriage_x_m = 0.24
-wrist_base_z_m = 0.50
-stroke_m = 1.55
-spool_radius_m = 0.015915494309189534
-stage1_mass_kg = 2.2
-carriage_mass_kg = 3.0
+pivot_x_m = -0.26035
+pivot_z_m = 0.33655
+min_angle_rad = -0.04
+max_angle_rad = 2.05
+outer_rail_min_x_m = -0.06
+outer_rail_max_x_m = 0.56
+tower_y_m = 0.165
+mass_kg = 3.2
 
-# Articulated arm/wrist pivot on elevator carriage (axis +Y, [-0.35, 2.35] rad).
-# At theta = 0, coral end-effector points -X (rear/funnel) and algae end-effector
-# points +110 deg (+110 - theta_deg in robot X-Z plane).
+# 2-stage cascade telescoping extension sliding along shoulder local +X.
+# Effective 2-stage cascade spool radius = 0.16 / (2*pi) = 0.025464790894703255 m
+# matching extension.toml meters_per_rotation = 0.16.
+[extension]
+leader_motor = "extension_leader"
+followers = [
+  { name = "extension_follower", oppose = false },
+]
+base_length_m = 0.650
+stroke_m = 1.18
+spool_radius_m = 0.025464790894703255
+stage1_mass_kg = 1.6
+carriage_mass_kg = 2.0
+
+# Articulated wrist mounted at extension_carriage tip (x = base_length_m = 0.650 m).
+# Joint axis = (0, -1, 0) so world claw angle alpha = shoulder_rad + wrist_rad.
 [wrist]
 motor = "wrist_motor"
-min_angle_rad = -0.35
-max_angle_rad = 2.35
-coral_arm_length_m = 0.32
-algae_arm_length_m = 0.40
-algae_offset_deg = 110.0
-mass_kg = 2.4
+min_angle_rad = -1.85
+max_angle_rad = 2.65
+coral_hold_pos_m = [0.160, 0.0, 0.0]
+algae_hold_pos_m = [0.220, 0.0, 0.020]
+mass_kg = 1.9
 
+# Multi-tool 3-roller Coral pass-through tunnel & top-roller Algae jaw.
 [end_effector]
 coral_motor = "coral_roller"
 algae_motor = "algae_roller"
-coral_roller_radius_m = 0.022
-algae_roller_radius_m = 0.025
-roller_width_m = 0.26
-roller_mass_kg = 0.30
+coral_roller_radius_m = 0.020
+algae_roller_radius_m = 0.024
+roller_width_m = 0.20
+roller_mass_kg = 0.25
 
-# Over-bumper ground Coral intake + rear-to-center funnel feeding funnel_handoff.
-[coral_intake]
-pivot_motor = "intake_pivot_motor"
-roller_motor = "intake_roller_motor"
-funnel_motor = "funnel_roller_motor"
-pivot_x_m = -0.22
-pivot_z_m = 0.21
-arm_length_m = 0.33
-stowed_angle_deg = 120.0
-min_angle_rad = 0.0
-max_angle_rad = 1.45
-roller_radius_m = 0.025
-roller_width_m = 0.40
-funnel_roller_radius_m = 0.022
-funnel_roller_width_m = 0.32
-arm_mass_kg = 1.4
-roller_mass_kg = 0.35
-funnel_slot_pos_m = [-0.18, 0.0, 0.33]
-funnel_handoff_pos_m = [-0.09, 0.0, 0.39]
-
-# Camera extrinsics in robot NWU (+X forward, +Y left, +Z up; intrinsic Z-Y'-X'').
+# 4x Limelight cameras in robot NWU (+X forward, +Y left, +Z up; intrinsic Z-Y'-X'').
 # Negative pitch_rad tilts optical +X upward (+Z).
 [[cameras]]
 name = "front_left"
@@ -209,96 +207,92 @@ pos_m = [-0.28, -0.29, 0.26]
 pitch_rad = -0.2617993877991494  # -15 deg
 yaw_rad = -2.356194490192345     # -135 deg
 
+# Coral tunnel beam break across coral_hold (0.160, 0, 0) starting at y = -0.175 m
+# (outside both coaxial ±0.057 m and sideways-entering ±0.151 m Coral so the ray
+# origin is never swallowed) and offset vertical Algae beam break at y = +0.130 m
+# (stops at z = +0.070 m, clear of both coaxial and sideways Coral, hits Algae at 3.5 cm).
 [[beam_breaks]]
 name = "coral_beam"
 body = "wrist"
-position_m = [-0.32, -0.155, 0.0]
+position_m = [0.160, -0.175, 0.0]
 direction = [0.0, 1.0, 0.0]
-cutoff_m = 0.31
+cutoff_m = 0.35
 
 [[beam_breaks]]
 name = "algae_beam"
 body = "wrist"
-position_m = [-0.116287, -0.23, 0.319496]
-direction = [0.0, 1.0, 0.0]
-cutoff_m = 0.30
+position_m = [0.200, 0.130, 0.210]
+direction = [0.0, 0.0, -1.0]
+cutoff_m = 0.14
 
-[[beam_breaks]]
-name = "funnel_beam"
-body = "chassis"
-position_m = [-0.18, -0.17, 0.33]
-direction = [0.0, 1.0, 0.0]
-cutoff_m = 0.34
-
-# One preloaded Coral aligned 1:1 with funnel_slot_0 for ManipulatorRules t=0 claim.
+# One preloaded Coral mounted on wrist at coral_hold (0.160, 0, 0) so at t=0
+# (q=0) it is coaxial with the 3-roller tunnel and claimed by coral_roller
+# (preload_capture=1).
 [preload]
+body = "wrist"
 positions_m = [
-  [-0.18, 0.0, 0.33],
+  [0.160, 0.0, 0.0],
 ]
 
-# Reference kinematic poses (elevator_m, wrist_rad, intake_rad) verified for
-# zero floor/self collision and end-effector hold/capture clearance.
+# Reference 3-DOF kinematic poses (shoulder_rad, extension_m, wrist_rad) for
+# Team 2910 Spectre at 22 in (0.5588 m) Reef face standoff, verified for zero
+# floor/chassis collision and joint-limit compliance.
 [kinematics.poses.STOW]
-elevator_m = 0.42
-wrist_rad = 1.57
-intake_rad = 0.0
-
-[kinematics.poses.HANDOFF]
-elevator_m = 0.00
-wrist_rad = -0.30
-intake_rad = 0.0
+shoulder_rad = 0.785
+extension_m = 0.000
+wrist_rad = 1.350
 
 [kinematics.poses.CORAL_GROUND_INTAKE]
-elevator_m = 0.42
-wrist_rad = 1.57
-intake_rad = 1.45
+shoulder_rad = -0.030
+extension_m = 0.080
+wrist_rad = -0.950
 
 [kinematics.poses.CORAL_STATION]
-elevator_m = 0.05
-wrist_rad = -0.35
-intake_rad = 0.0
+shoulder_rad = 0.750
+extension_m = 0.168
+wrist_rad = 0.210
 
 [kinematics.poses.CORAL_L1]
-elevator_m = 0.00
-wrist_rad = 2.25
-intake_rad = 0.0
+shoulder_rad = 0.283
+extension_m = 0.204
+wrist_rad = 0.066
 
 [kinematics.poses.CORAL_L2]
-elevator_m = 0.22
-wrist_rad = 2.15
-intake_rad = 0.0
+shoulder_rad = 0.579
+extension_m = 0.119
+wrist_rad = 0.381
 
 [kinematics.poses.CORAL_L3]
-elevator_m = 0.62
-wrist_rad = 2.15
-intake_rad = 0.0
+shoulder_rad = 0.908
+extension_m = 0.396
+wrist_rad = 0.052
 
 [kinematics.poses.CORAL_L4]
-elevator_m = 1.25
-wrist_rad = 2.10
-intake_rad = 0.0
+shoulder_rad = 1.167
+extension_m = 1.159
+wrist_rad = -1.167
 
 [kinematics.poses.ALGAE_GROUND]
-elevator_m = 0.00
-wrist_rad = 2.35
-intake_rad = 0.0
+shoulder_rad = -0.030
+extension_m = 0.070
+wrist_rad = -0.400
 
 [kinematics.poses.ALGAE_REEF_L2]
-elevator_m = 0.435
-wrist_rad = 1.92
-intake_rad = 0.0
+shoulder_rad = 0.672
+extension_m = 0.271
+wrist_rad = -0.672
 
 [kinematics.poses.ALGAE_REEF_L3]
-elevator_m = 0.835
-wrist_rad = 1.92
-intake_rad = 0.0
+shoulder_rad = 0.934
+extension_m = 0.561
+wrist_rad = -0.934
 
 [kinematics.poses.ALGAE_PROCESSOR]
-elevator_m = 0.00
-wrist_rad = 1.92
-intake_rad = 0.0
+shoulder_rad = -0.030
+extension_m = 0.020
+wrist_rad = 0.030
 
 [kinematics.poses.ALGAE_BARGE]
-elevator_m = 1.55
-wrist_rad = 1.65
-intake_rad = 0.0
+shoulder_rad = 1.197
+extension_m = 0.922
+wrist_rad = -0.237

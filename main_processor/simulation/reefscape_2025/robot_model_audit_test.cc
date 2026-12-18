@@ -37,17 +37,16 @@ constexpr double kMinSpeedDecayFraction = 0.05;
 constexpr double kMaxSelfPenetrationM = 0.005;
 constexpr double kThinSlabSpeedMps = 18.0;
 constexpr double kAlgaeThinSlabSpeedMps = 10.0;
-constexpr double kAlgaeRadiusM = 0.206375;
+constexpr double kAlgaeRadiusM = 0.2032;
 constexpr double kAlgaeMassKg = 0.60;
 constexpr double kThinSlabThicknessM = 0.01;
 
-constexpr double kDriveGear = 6.75;
-constexpr double kSteerGear = 21.428571;
-constexpr double kElevatorGear = 9.0;
-constexpr double kWristGear = 25.0;
+constexpr double kDriveGear = 7.03125;
+constexpr double kSteerGear = 33.444;
+constexpr double kShoulderGear = 120.833333;
+constexpr double kExtensionGear = 2.507;
+constexpr double kWristGear = 55.709877;
 constexpr double kRollerGear = 2.0;
-constexpr double kFunnelGear = 3.0;
-constexpr double kIntakePivotGear = 30.0;
 
 constexpr double kWindingResistanceOhm = 0.0328;
 constexpr double kTorqueConstantNmPerA = 0.01937;
@@ -75,14 +74,13 @@ std::vector<hardware::sim::PlantMotor> RobotMotors() {
       Motor("front_left_steer", kSteerGear),
       Motor("front_right_drive", kDriveGear),
       Motor("front_right_steer", kSteerGear),
-      Motor("elevator_leader", kElevatorGear),
-      Motor("elevator_follower", kElevatorGear),
+      Motor("shoulder_leader", kShoulderGear),
+      Motor("shoulder_follower", kShoulderGear),
+      Motor("extension_leader", kExtensionGear),
+      Motor("extension_follower", kExtensionGear),
       Motor("wrist_motor", kWristGear),
       Motor("coral_roller", kRollerGear),
       Motor("algae_roller", kRollerGear),
-      Motor("funnel_roller_motor", kFunnelGear),
-      Motor("intake_pivot_motor", kIntakePivotGear),
-      Motor("intake_roller_motor", kRollerGear),
   };
 }
 
