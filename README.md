@@ -57,6 +57,7 @@ physics is `robot.xml`, whose geometry was measured from it. The CAD is 2910's w
 
 ## Moving the talOS pin
 
-Commit general `talos` changes in `/home/deslo/Documents/talos` `main` first,
+Commit and push general `talos` changes in the
+[talOS repository](https://github.com/deslobodzian/talOS) first,
 then update the `talos/` submodule commit here, rebuild
 `(cd talos && bazel build //studio:web_dist)`, and run `bazel test --config=fast //:talos_pin_test //:robot_pin_test`.

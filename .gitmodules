@@ -1,6 +1,6 @@
 [submodule "talos"]
 	path = talos
-	url = /home/deslo/Documents/talos
+	url = https://github.com/deslobodzian/talOS.git
 [submodule "vision"]
 	path = vision
-	url = /home/deslo/Documents/theia
+	url = https://github.com/deslobodzian/theia.git
