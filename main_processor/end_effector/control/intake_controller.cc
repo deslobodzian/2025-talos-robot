@@ -14,8 +14,9 @@ std::uint64_t ToNs(double seconds) {
 }
 
 constexpr IntakeOutput Vertical(double vertical_v, IntakeAction action,
-                                double top_v = 0.0) {
-  return {top_v, vertical_v, vertical_v, action};
+                                double top_v = 0.0,
+                                bool hold_vertical = false) {
+  return {top_v, vertical_v, vertical_v, hold_vertical, action};
 }
 
 }  // namespace
@@ -50,13 +51,16 @@ IntakeOutput IntakeController::Update(IntakeMode mode,
     case IntakeMode::INDEX_CORAL_FORWARD:
       if (!sensors.valid) return {};
       return sensors.back
-                 ? Vertical(volts_.index_forward_v, IntakeAction::INDEX_FORWARD)
-                 : Vertical(0.0, IntakeAction::HOLD);
+                 ? Vertical(volts_.index_forward_v, IntakeAction::INDEX_FORWARD,
+                            volts_.index_forward_top_v)
+                 : Vertical(0.0, IntakeAction::HOLD, 0.0, sensors.front);
     case IntakeMode::INDEX_CORAL_BACKWARD:
       if (!sensors.valid) return {};
-      return sensors.front ? Vertical(volts_.index_backward_v,
-                                      IntakeAction::INDEX_BACKWARD)
-                           : Vertical(0.0, IntakeAction::HOLD);
+      return sensors.front
+                 ? Vertical(volts_.index_backward_v,
+                            IntakeAction::INDEX_BACKWARD,
+                            volts_.index_backward_top_v)
+                 : Vertical(0.0, IntakeAction::HOLD, 0.0, sensors.back);
     case IntakeMode::EJECT_CORAL_FORWARD:
       return Vertical(-volts_.eject_vertical_v, IntakeAction::EJECT,
                       -volts_.eject_top_v);
@@ -111,17 +115,18 @@ IntakeOutput IntakeController::CollectStraight(const IntakeSensors& s,
     // Turned about its middle: pulling on one side alone only drives it harder
     // against what it is wedged on.
     const double back_out_v = -volts_.index_side_fast_v;
-    return unjam_left_ ? IntakeOutput{volts_.collect_top_v, back_out_v,
-                                      vertical_v, IntakeAction::UNJAM_LEFT}
-                       : IntakeOutput{volts_.collect_top_v, vertical_v,
-                                      back_out_v, IntakeAction::UNJAM_RIGHT};
+    return unjam_left_
+               ? IntakeOutput{volts_.collect_top_v, back_out_v, vertical_v,
+                              false, IntakeAction::UNJAM_LEFT}
+               : IntakeOutput{volts_.collect_top_v, vertical_v, back_out_v,
+                              false, IntakeAction::UNJAM_RIGHT};
   }
   // A Coral lying across the mouth: shift it sideways until one end clears a
   // corner sensor, and the next collect turns it about the other.
   if (s.front_left && s.front_right) {
     stalling_ = false;
     return {volts_.collect_top_v, volts_.index_side_fast_v,
-            -volts_.index_side_fast_v, IntakeAction::INDEX_RIGHT};
+            -volts_.index_side_fast_v, false, IntakeAction::INDEX_RIGHT};
   }
 
   const double slowest_rps =
@@ -150,28 +155,30 @@ IntakeOutput IntakeController::CollectHorizontal(const IntakeSensors& s) const {
   }
   if (s.back) {
     return {volts_.collect_top_v, -volts_.straight_to_horizontal_v,
-            volts_.straight_to_horizontal_v,
+            volts_.straight_to_horizontal_v, false,
             IntakeAction::STRAIGHT_TO_HORIZONTAL};
   }
   if (s.front_left) {
     return {volts_.collect_top_v, volts_.index_side_v, -volts_.index_side_v,
-            IntakeAction::INDEX_RIGHT};
+            false, IntakeAction::INDEX_RIGHT};
   }
   if (s.front_right || s.front) {
     return {volts_.collect_top_v, -volts_.index_side_v, volts_.index_side_v,
-            IntakeAction::INDEX_LEFT};
+            false, IntakeAction::INDEX_LEFT};
   }
   return Vertical(0.0, IntakeAction::COLLECT, volts_.collect_top_v);
 }
 
 IntakeOutput IntakeController::HoldStraight(const IntakeSensors& s) const {
   if (s.valid && s.back && !s.front) {
-    return Vertical(volts_.index_forward_v, IntakeAction::INDEX_FORWARD);
+    return Vertical(volts_.index_forward_v, IntakeAction::INDEX_FORWARD,
+                    volts_.index_forward_top_v);
   }
   if (s.valid && s.front && !s.back) {
-    return Vertical(volts_.index_backward_v, IntakeAction::INDEX_BACKWARD);
+    return Vertical(volts_.index_backward_v, IntakeAction::INDEX_BACKWARD,
+                    volts_.index_backward_top_v);
   }
-  return Vertical(0.0, IntakeAction::HOLD);
+  return Vertical(0.0, IntakeAction::HOLD, 0.0, s.valid && s.back && s.front);
 }
 
 IntakeOutput IntakeController::EjectL1(const IntakeSensors& s) const {

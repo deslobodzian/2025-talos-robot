@@ -33,45 +33,50 @@ struct Case {
   double top_v;
   double left_v;
   double right_v;
+  bool hold_vertical{false};
 };
 
-// Team 2910's published transition and voltage tables, one row per branch.
+// Team 2910's published transition and voltage tables, plus coordinated
+// top-roller indexing and active vertical-wheel position hold, one row per
+// branch.
 // REQ-R3
 TEST(IntakeController, Matches2910Tables) {
   using M = IntakeMode;
   using A = IntakeAction;
   const std::vector<Case> cases = {
-      {M::OFF, "bflr", A::NEUTRAL, 0, 0, 0},
-      {M::COLLECT_CORAL_STRAIGHT, "", A::COLLECT, 12, 12, 12},
-      {M::COLLECT_CORAL_STRAIGHT, "f", A::COLLECT, 12, 12, 12},
-      {M::COLLECT_CORAL_STRAIGHT, "lr", A::INDEX_RIGHT, 12, 10, -10},
-      {M::COLLECT_CORAL_STRAIGHT, "bf", A::HOLD, 0, 0, 0},
-      {M::COLLECT_CORAL_STRAIGHT, "blr", A::HOLD, 0, 0, 0},
-      {M::COLLECT_CORAL_STATION, "", A::COLLECT, 12, 5, 5},
-      {M::COLLECT_CORAL_STATION, "b", A::HOLD, 0, 0, 0},
-      {M::COLLECT_CORAL_HORIZONTAL, "", A::COLLECT, 12, 0, 0},
-      {M::COLLECT_CORAL_HORIZONTAL, "flr", A::HOLD, 5, 0, 0},
+      {M::OFF, "bflr", A::NEUTRAL, 0, 0, 0, false},
+      {M::COLLECT_CORAL_STRAIGHT, "", A::COLLECT, 12, 12, 12, false},
+      {M::COLLECT_CORAL_STRAIGHT, "f", A::COLLECT, 12, 12, 12, false},
+      {M::COLLECT_CORAL_STRAIGHT, "lr", A::INDEX_RIGHT, 12, 10, -10, false},
+      {M::COLLECT_CORAL_STRAIGHT, "bf", A::HOLD, 0, 0, 0, false},
+      {M::COLLECT_CORAL_STRAIGHT, "blr", A::HOLD, 0, 0, 0, false},
+      {M::COLLECT_CORAL_STATION, "", A::COLLECT, 12, 5, 5, false},
+      {M::COLLECT_CORAL_STATION, "b", A::HOLD, 0, 0, 0, false},
+      {M::COLLECT_CORAL_HORIZONTAL, "", A::COLLECT, 12, 0, 0, false},
+      {M::COLLECT_CORAL_HORIZONTAL, "flr", A::HOLD, 5, 0, 0, false},
       {M::COLLECT_CORAL_HORIZONTAL, "bf", A::STRAIGHT_TO_HORIZONTAL, 12, -12,
-       12},
-      {M::COLLECT_CORAL_HORIZONTAL, "l", A::INDEX_RIGHT, 12, 5, -5},
-      {M::COLLECT_CORAL_HORIZONTAL, "r", A::INDEX_LEFT, 12, -5, 5},
-      {M::COLLECT_CORAL_HORIZONTAL, "f", A::INDEX_LEFT, 12, -5, 5},
-      {M::HOLD_CORAL_STRAIGHT, "bf", A::HOLD, 0, 0, 0},
-      {M::HOLD_CORAL_STRAIGHT, "b", A::INDEX_FORWARD, 0, -1, -1},
-      {M::HOLD_CORAL_STRAIGHT, "f", A::INDEX_BACKWARD, 0, 1.5, 1.5},
-      {M::HOLD_CORAL_STRAIGHT, "", A::HOLD, 0, 0, 0},
-      {M::HOLD_CORAL_HORIZONTAL, "flr", A::HOLD, 5, 0, 0},
-      {M::INDEX_CORAL_FORWARD, "bf", A::INDEX_FORWARD, 0, -1, -1},
-      {M::INDEX_CORAL_FORWARD, "f", A::HOLD, 0, 0, 0},
-      {M::INDEX_CORAL_BACKWARD, "bf", A::INDEX_BACKWARD, 0, 1.5, 1.5},
-      {M::INDEX_CORAL_BACKWARD, "b", A::HOLD, 0, 0, 0},
-      {M::EJECT_CORAL_FORWARD, "b", A::EJECT, -12, -12, -12},
-      {M::EJECT_CORAL_BACKWARD, "f", A::EJECT, 12, 12, 12},
-      {M::EJECT_CORAL_L1, "f", A::EJECT, -1, -2.5, -2.5},
-      {M::EJECT_CORAL_L1, "", A::EJECT, -5, 0, 0},
-      {M::COLLECT_ALGAE, "", A::COLLECT_ALGAE, -12, 0, 0},
-      {M::EJECT_ALGAE_NET, "", A::EJECT, 12, 0, 0},
-      {M::EJECT_ALGAE_PROCESSOR, "", A::EJECT, 1, 0, 0},
+       12, false},
+      {M::COLLECT_CORAL_HORIZONTAL, "l", A::INDEX_RIGHT, 12, 5, -5, false},
+      {M::COLLECT_CORAL_HORIZONTAL, "r", A::INDEX_LEFT, 12, -5, 5, false},
+      {M::COLLECT_CORAL_HORIZONTAL, "f", A::INDEX_LEFT, 12, -5, 5, false},
+      {M::HOLD_CORAL_STRAIGHT, "bf", A::HOLD, 0, 0, 0, true},
+      {M::HOLD_CORAL_STRAIGHT, "b", A::INDEX_FORWARD, -1.87, -1, -1, false},
+      {M::HOLD_CORAL_STRAIGHT, "f", A::INDEX_BACKWARD, 2.81, 1.5, 1.5, false},
+      {M::HOLD_CORAL_STRAIGHT, "", A::HOLD, 0, 0, 0, false},
+      {M::HOLD_CORAL_HORIZONTAL, "flr", A::HOLD, 5, 0, 0, false},
+      {M::INDEX_CORAL_FORWARD, "bf", A::INDEX_FORWARD, -1.87, -1, -1, false},
+      {M::INDEX_CORAL_FORWARD, "f", A::HOLD, 0, 0, 0, true},
+      {M::INDEX_CORAL_FORWARD, "", A::HOLD, 0, 0, 0, false},
+      {M::INDEX_CORAL_BACKWARD, "bf", A::INDEX_BACKWARD, 2.81, 1.5, 1.5, false},
+      {M::INDEX_CORAL_BACKWARD, "b", A::HOLD, 0, 0, 0, true},
+      {M::INDEX_CORAL_BACKWARD, "", A::HOLD, 0, 0, 0, false},
+      {M::EJECT_CORAL_FORWARD, "b", A::EJECT, -12, -12, -12, false},
+      {M::EJECT_CORAL_BACKWARD, "f", A::EJECT, 12, 12, 12, false},
+      {M::EJECT_CORAL_L1, "f", A::EJECT, -1, -2.5, -2.5, false},
+      {M::EJECT_CORAL_L1, "", A::EJECT, -5, 0, 0, false},
+      {M::COLLECT_ALGAE, "", A::COLLECT_ALGAE, -12, 0, 0, false},
+      {M::EJECT_ALGAE_NET, "", A::EJECT, 12, 0, 0, false},
+      {M::EJECT_ALGAE_PROCESSOR, "", A::EJECT, 1, 0, 0, false},
   };
   for (const Case& c : cases) {
     SCOPED_TRACE(std::string{EnumNameIntakeMode(c.mode)} + " tripped '" +
@@ -83,6 +88,7 @@ TEST(IntakeController, Matches2910Tables) {
     EXPECT_DOUBLE_EQ(out.top_v, c.top_v);
     EXPECT_DOUBLE_EQ(out.left_v, c.left_v);
     EXPECT_DOUBLE_EQ(out.right_v, c.right_v);
+    EXPECT_EQ(out.hold_vertical, c.hold_vertical);
   }
 }
 
@@ -101,6 +107,7 @@ TEST(IntakeController, InvalidRangesStopSteeringButNotEjecting) {
     EXPECT_EQ(out.top_v, 0.0);
     EXPECT_EQ(out.left_v, 0.0);
     EXPECT_EQ(out.right_v, 0.0);
+    EXPECT_FALSE(out.hold_vertical);
   }
   IntakeController controller;
   EXPECT_EQ(

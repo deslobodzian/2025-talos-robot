@@ -29,6 +29,8 @@ supply_limit_a = 30.0
 stator_limit_a = 100.0
 max_voltage = 12.0
 sensor_to_mechanism_ratio = 3.5
+position_frame = "rezero"
+slot0 = { p = 60.0, i = 0.0, d = 0.25, s = 0.0, v = 0.0, a = 0.0, g = 0.0 }
 
 [motors.intake_left]
 type = "TalonFX"
@@ -41,6 +43,8 @@ supply_limit_a = 30.0
 stator_limit_a = 100.0
 max_voltage = 12.0
 sensor_to_mechanism_ratio = 3.5
+position_frame = "rezero"
+slot0 = { p = 60.0, i = 0.0, d = 0.25, s = 0.0, v = 0.0, a = 0.0, g = 0.0 }
 
 [sensors.coral_back]
 type = "CANrange"

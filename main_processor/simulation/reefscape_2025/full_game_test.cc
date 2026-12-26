@@ -84,6 +84,9 @@ constexpr double kDriveStatorA = 80.0;
 constexpr double kSteerStatorA = 40.0;
 constexpr double kRollerStatorA = 100.0;
 constexpr double kRollerSupplyA = 30.0;
+constexpr double kRollerHoldKp = 60.0;
+constexpr double kRollerHoldKd = 0.25;
+constexpr double kRollerHoldLatchMaxRps = 0.5;
 // end_effector.toml: back, front, front left, front right.
 constexpr std::array<double, 4> kRangeDetectM = {0.05, 0.07, 0.07, 0.07};
 constexpr double kRangeHysteresisM = 0.01;
@@ -497,6 +500,21 @@ class Spectre {
     volts_ = controller_.Update(
         mode_, sensors_,
         static_cast<uint64_t>(std::llround(steps_ * kPhysicsStepS * 1e9)));
+    if (volts_.hold_vertical) {
+      const PlantRotor left = plant_->rotor(kIntakeLeft);
+      const PlantRotor right = plant_->rotor(kIntakeRight);
+      if (!vertical_hold_latched_ &&
+          std::fabs(left.velocity_rps) / kSideRollerGear <=
+              kRollerHoldLatchMaxRps &&
+          std::fabs(right.velocity_rps) / kSideRollerGear <=
+              kRollerHoldLatchMaxRps) {
+        hold_left_rot_ = left.position_rot / kSideRollerGear;
+        hold_right_rot_ = right.position_rot / kSideRollerGear;
+        vertical_hold_latched_ = true;
+      }
+    } else {
+      vertical_hold_latched_ = false;
+    }
   }
 
   void DriveRollers(std::array<PlantDrive, kMotorCount>& drives) const {
@@ -505,9 +523,22 @@ class Spectre {
       drives[motor] = LimitedDrive(volts, curve, plant_->rotor(motor),
                                    kRollerStatorA, kRollerSupplyA);
     };
+    const auto hold_roller = [&](std::size_t motor, double goal_rot) {
+      const PlantRotor r = plant_->rotor(motor);
+      const double volts =
+          kRollerHoldKp * (goal_rot - r.position_rot / kSideRollerGear) -
+          kRollerHoldKd * (r.velocity_rps / kSideRollerGear);
+      drives[motor] =
+          LimitedDrive(volts, kX44, r, kRollerStatorA, kRollerSupplyA);
+    };
     roller(kIntakeTop, kX60, -volts_.top_v);
-    roller(kIntakeLeft, kX44, volts_.left_v);
-    roller(kIntakeRight, kX44, -volts_.right_v);
+    if (volts_.hold_vertical && vertical_hold_latched_) {
+      hold_roller(kIntakeLeft, hold_left_rot_);
+      hold_roller(kIntakeRight, hold_right_rot_);
+    } else {
+      roller(kIntakeLeft, kX44, volts_.left_v);
+      roller(kIntakeRight, kX44, -volts_.right_v);
+    }
   }
 
   void DriveArm(std::array<PlantDrive, kMotorCount>& drives) {
@@ -600,6 +631,9 @@ class Spectre {
   IntakeController controller_;
   IntakeSensors sensors_;
   IntakeOutput volts_;
+  bool vertical_hold_latched_{false};
+  double hold_left_rot_{0.0};
+  double hold_right_rot_{0.0};
   IntakeMode mode_{IntakeMode::HOLD_CORAL_STRAIGHT};
   // cruise_velocity_rps and acceleration_rps2.
   Profile shoulder_{0.65, 2.6};
