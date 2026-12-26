@@ -1,4 +1,4 @@
-// Driver node tests: producer node test matrix (docs/TESTING.md §7),
+// Driver node tests: producer node test matrix (check_node_matrix.py),
 // Wake::kAtDrain ordering, re-zero button wiring, and binary
 // --describe/--sim/--replay. Deep stick-shaping, heading-hold, and
 // field-frame tests live in @talos//frc/driver:teleop_drive_test.

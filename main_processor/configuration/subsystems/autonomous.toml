@@ -1,13 +1,16 @@
 # 2025 REEFSCAPE Team 2910 Spectre autonomous subsystem.
-# Routines: none, taxi, preload_l4 (default), reef_coral_cycle, coral_and_algae_cycle.
-# All routines share Blue start pose (7.15, 4.026, pi) facing Blue Reef Tag 21
+# Routines: none, taxi, preload_l4 (default), reef_coral_cycle, coral_and_algae_cycle,
+# ground_coral_cycle.
+# Poses are in talOS's field frame: origin at the field centre, +X toward the Blue
+# alliance wall, +Y toward the Blue Processor.
+# All routines share Blue start pose (1.6241, 0, 0) facing Blue Reef Tag 21
 # (mirrored 180 deg around field center on Red Alliance), matching
 # [simulation.start_pose] and pose_estimator initial_{x_m,y_m,yaw_rad}.
 [subsystem]
 name = "autonomous"
 node = "//main_processor/autonomous:node"
 period_us = 20000
-routines = ["none", "taxi", "preload_l4", "reef_coral_cycle", "coral_and_algae_cycle"]
+routines = ["none", "taxi", "preload_l4", "reef_coral_cycle", "coral_and_algae_cycle", "ground_coral_cycle"]
 default_routine = "preload_l4"
 selection_port_index = 0
 selection_pov_index = 0
@@ -17,147 +20,205 @@ position_tolerance_m = 0.020
 yaw_tolerance_rad = 0.025
 max_linear_mps = 4.0
 max_angular_radps = 5.5
-max_linear_accel_mps2 = 3.4
+# Below the 6.5 m/s^2 that tips the robot with the arm at L4.
+max_linear_accel_mps2 = 4.5
 max_angular_accel_radps2 = 10.0
 replan_step_m = 0.15
 replan_step_rad = 0.10
-xy_feedback_per_m_mps = 5.0
+# 2910's autonomous gain. At 5.0 the robot braked at 6.7 m/s^2, rocked with the arm
+# up at L4, and the Coral missed the branch.
+xy_feedback_per_m_mps = 3.0
 yaw_feedback_per_rad_radps = 7.0
 autonomous_period_us = 15000000
 start_pose_tolerance_m = 0.50
 start_heading_tolerance_rad = 0.35
 eject_duration_us = 450000
+# No release until the chassis has been this level for this long: 0.005 rad moves
+# the claw 1 cm at L4.
+max_release_tilt_rad = 0.005
+release_level_s = 0.1
 spinup_timeout_s = 3.5
 collect_timeout_s = 4.5
 drive_timeout_s = 10.0
 
-# Waypoints (Blue-origin NWU; auto-mirrored 180 deg for Red Alliance).
+# Waypoints for Blue (auto-mirrored 180 deg for Red Alliance).
 [subsystem.pose.taxi_target]
-x_m = 5.80
-y_m = 4.026
-yaw_rad = 3.141593
+x_m = 2.9741
+y_m = 0.0
+yaw_rad = 0.0
 
-# Blue Reef Tag 21 face (Face 3, +X side at x = 5.3208 m):
-# Official L4 vertical pipes at r = 0.7808 m (x = 5.270 m), y = 4.0259 +/- 0.1643 m.
-# Spectre 22 in (0.5588 m) standoff -> x_score = 5.880 m places coral_hold at
-# (5.271, y, 1.960) coaxially 13 cm above vertical L4 pipe tip (z = 1.829 m).
+# Blue Reef Tag 21 face, at x = 3.4533 m: 21.5 in from the tag to the robot centre,
+# in line with a branch at y = +/-0.1643 m; 2910 used 22 in. The simulated Coral goes
+# cleanly over the L4 pipe from x = 2.894 to 2.958 m, and the robot comes to rest 0.5
+# to 3 cm past this pose.
 [subsystem.pose.reef_l4_a_approach]
-x_m = 6.20
-y_m = 3.862
-yaw_rad = 3.141593
+x_m = 2.5741
+y_m = 0.1643
+yaw_rad = 0.0
 
+# At L4 a robot 2 cm too close wedges the Coral between the branch and the claw, so
+# these poses are held to half the usual tolerance. Braking from the usual speed with
+# the arm up there tips the robot 5 degrees, and it rolls away as it rocks back.
 [subsystem.pose.reef_l4_a]
-x_m = 5.880
-y_m = 3.862
-yaw_rad = 3.141593
+x_m = 2.9072
+y_m = 0.1643
+yaw_rad = 0.0
+position_tolerance_m = 0.010
+max_linear_mps = 0.6
 
 [subsystem.pose.reef_l4_b_approach]
-x_m = 6.20
-y_m = 4.190
-yaw_rad = 3.141593
+x_m = 2.5741
+y_m = -0.1643
+yaw_rad = 0.0
 
 [subsystem.pose.reef_l4_b]
-x_m = 5.880
-y_m = 4.190
-yaw_rad = 3.141593
+x_m = 2.9072
+y_m = -0.1643
+yaw_rad = 0.0
+position_tolerance_m = 0.010
+max_linear_mps = 0.6
 
 [subsystem.pose.reef_backoff]
-x_m = 6.20
-y_m = 3.862
-yaw_rad = 3.141593
+x_m = 2.5741
+y_m = 0.1643
+yaw_rad = 0.0
 
 [subsystem.pose.reef_backoff_b]
-x_m = 6.20
-y_m = 4.190
-yaw_rad = 3.141593
+x_m = 2.5741
+y_m = -0.1643
+yaw_rad = 0.0
 
-# Clear south bypass around Blue Reef southeast corner (5.321, 3.546) with
-# > 0.20 m diagonal bumper clearance during both outbound and return legs.
+# Clear of the Blue Reef's corner on the Processor side by > 0.20 m, outbound and
+# returning.
 [subsystem.pose.reef_south_bypass]
-x_m = 6.05
-y_m = 2.35
-yaw_rad = -2.199115
+x_m = 2.7241
+y_m = 1.6759
+yaw_rad = 0.942478
 
-# Blue Coral Station 12 (Tag 12 wall at 0.851, 0.655; inward normal +54 deg).
-# Spectre faces INTO the chute (yaw = -126 deg = -2.199115 rad) so forward
-# 3-roller claw aligns coaxially with the 35 deg Coral Station chute at z = 0.96 m.
+# Blue Coral Station, Tag 12: facing into the chute, bumper 0.02 m off the wall.
+# 2910's station pose lines the claw up with the chute only this close.
 [subsystem.pose.coral_station_12]
-x_m = 1.180
-y_m = 1.108
-yaw_rad = -2.199115
+x_m = 7.6761
+y_m = 3.0308
+yaw_rad = 0.942478
 
-# Blue Reef Tag 21 face (Face 3): official FE-2025 Reef Algae sits at L2
-# (r = 0.6793 m -> x = 5.169 m, z = 0.9093 m) directly between the L2 pipes.
+# The same face carries a low (L2) Algae. 2910's standoffs from the tag: 30 in to
+# raise the arm and 50 in backed out; 21 in to take the Algae, not 18, which
+# is caught before the robot gets there.
 [subsystem.pose.reef_algae_f3_approach]
-x_m = 6.25
-y_m = 4.026
-yaw_rad = 3.141593
+x_m = 2.6913
+y_m = 0.0
+yaw_rad = 0.0
 
 [subsystem.pose.reef_algae_f3]
-x_m = 5.880
-y_m = 4.026
-yaw_rad = 3.141593
+x_m = 2.9199
+y_m = 0.0
+yaw_rad = 0.0
 
 [subsystem.pose.reef_algae_backoff]
-x_m = 6.35
-y_m = 4.026
-yaw_rad = 3.141593
+x_m = 2.1833
+y_m = 0.0
+yaw_rad = 0.0
 
-# Blue Processor Tag 16 at (5.9875, 0.0) on scoring-table wall (-Y),
-# opening z in [0.051, 0.686] m.
+# Blue Processor, Tag 16, in the y = +4.026 m wall; opening z in
+# [0.051, 0.686] m.
 [subsystem.pose.processor_approach]
-x_m = 5.988
-y_m = 1.15
-yaw_rad = -1.570796
+x_m = 2.7866
+y_m = 2.8759
+yaw_rad = 1.570796
 
 [subsystem.pose.processor_score]
-x_m = 5.988
-y_m = 0.65
-yaw_rad = -1.570796
+x_m = 2.7866
+y_m = 3.5259
+yaw_rad = 1.570796
 
 [subsystem.pose.processor_backoff]
-x_m = 5.988
-y_m = 1.15
-yaw_rad = -1.570796
+x_m = 2.7866
+y_m = 2.8759
+yaw_rad = 1.570796
+
+# Coral on the Blue floor marks, x = 7.5549 m at y = 1.8288 m and 0, stands on end
+# under an Algae. The raised claw, 1.05 m ahead of the robot's centre, first knocks it
+# over, as in 2910's autos. They then lowered the claw on the move; in simulation
+# that lands on the Coral while it still leans, about half the time, and it seats under
+# the claw's guides. Here the robot backs off for it to fall flat, lowers the claw
+# behind it, and drives in at 2910's 5 ft/s, fast enough to knock the Algae clear.
+[subsystem.pose.mark_1_punch]
+x_m = 6.9549
+y_m = 1.8288
+yaw_rad = 0.0
+
+[subsystem.pose.mark_1_clear]
+x_m = 6.7549
+y_m = 1.8288
+yaw_rad = 0.0
+
+# Past where the Coral comes to rest: the robot turns back once it has the Coral.
+[subsystem.pose.mark_1_collect]
+x_m = 7.7049
+y_m = 1.8288
+yaw_rad = 0.0
+max_linear_mps = 1.52
+
+# Clear of the Algae, which would knock the Coral loose as the claw comes up.
+[subsystem.pose.mark_1_backoff]
+x_m = 7.2000
+y_m = 1.8288
+yaw_rad = 0.0
+
+# Blue Reef Tag 17 face, 60 deg round towards the Processor from the wall's.
+[subsystem.pose.reef_kl_approach]
+x_m = 5.2829
+y_m = 1.3996
+yaw_rad = -2.094395
+
+[subsystem.pose.reef_kl]
+x_m = 5.1163
+y_m = 1.1111
+yaw_rad = -2.094395
+position_tolerance_m = 0.010
+max_linear_mps = 0.6
 
 # Routines.
 [subsystem.routine.none]
-start_x_m = 7.15
-start_y_m = 4.026
-start_yaw_rad = 3.141593
+start_x_m = 1.6241
+start_y_m = 0.0
+start_yaw_rad = 0.0
 steps = []
 
 [subsystem.routine.taxi]
-start_x_m = 7.15
-start_y_m = 4.026
-start_yaw_rad = 3.141593
+start_x_m = 1.6241
+start_y_m = 0.0
+start_yaw_rad = 0.0
 steps = [
   "drive_to taxi_target",
 ]
 
 [subsystem.routine.preload_l4]
-start_x_m = 7.15
-start_y_m = 4.026
-start_yaw_rad = 3.141593
+start_x_m = 1.6241
+start_y_m = 0.0
+start_yaw_rad = 0.0
 steps = [
   "deadline drive_to reef_l4_a_approach & do prepare_coral_l4",
   "do settle_coral_l4",
   "deadline drive_to reef_l4_a & do prepare_coral_l4",
   "do score_coral_l4",
-  "deadline drive_to reef_backoff & do prepare_coral_l4",
+  "deadline drive_to reef_backoff & do release_coral_l4",
   "do stow",
 ]
 
+# Ends clear of the Reef with the arm up: that takes the 15 s, and a stow after it
+# would be cut off half way. The driver's idle goal stows the arm.
 [subsystem.routine.reef_coral_cycle]
-start_x_m = 7.15
-start_y_m = 4.026
-start_yaw_rad = 3.141593
+start_x_m = 1.6241
+start_y_m = 0.0
+start_yaw_rad = 0.0
 steps = [
   "deadline drive_to reef_l4_a_approach & do prepare_coral_l4",
   "do settle_coral_l4",
   "deadline drive_to reef_l4_a & do prepare_coral_l4",
   "do score_coral_l4",
-  "deadline drive_to reef_backoff & do prepare_coral_l4",
+  "deadline drive_to reef_backoff & do release_coral_l4",
   "deadline drive_to reef_south_bypass & do hold_stow",
   "deadline drive_to coral_station_12 & do prepare_coral_station",
   "do intake_coral_station",
@@ -166,25 +227,53 @@ steps = [
   "do settle_coral_l4",
   "deadline drive_to reef_l4_b & do prepare_coral_l4",
   "do score_coral_l4",
-  "deadline drive_to reef_backoff_b & do prepare_coral_l4",
-  "do stow",
+  "deadline drive_to reef_backoff_b & do release_coral_l4",
 ]
 
+# Backs straight off branch A before going across to the Algae: a raised claw
+# dragged sideways hooks on the branches. Nor does it drive in to the Algae until the
+# arm is down from L4, or the claw catches on the Reef. That drive ends when the Algae
+# is caught: the ball holds the robot off the pose.
 [subsystem.routine.coral_and_algae_cycle]
-start_x_m = 7.15
-start_y_m = 4.026
-start_yaw_rad = 3.141593
+start_x_m = 1.6241
+start_y_m = 0.0
+start_yaw_rad = 0.0
 steps = [
   "deadline drive_to reef_l4_a_approach & do prepare_coral_l4",
   "do settle_coral_l4",
   "deadline drive_to reef_l4_a & do prepare_coral_l4",
   "do score_coral_l4",
-  "deadline drive_to reef_algae_f3_approach & do prepare_coral_l4",
-  "deadline drive_to reef_algae_f3 & do prepare_algae_l2",
-  "do strip_algae_l2",
+  "deadline drive_to reef_backoff & do release_coral_l4",
+  "deadline drive_to reef_algae_f3_approach & do prepare_algae_l2",
+  "do settle_algae_l2",
+  "deadline do strip_algae_l2 & drive_to reef_algae_f3",
   "deadline drive_to reef_algae_backoff & do hold_algae_l2",
   "deadline drive_to processor_approach & do prepare_algae_processor",
   "deadline drive_to processor_score & do prepare_algae_processor",
   "do score_algae_processor",
   "deadline drive_to processor_backoff & do hold_stow",
+]
+
+# Floor pickups, as 2910's autos off the marks: preload, then a Coral from each mark.
+[subsystem.routine.ground_coral_cycle]
+start_x_m = 1.6241
+start_y_m = 0.0
+start_yaw_rad = 0.0
+steps = [
+  "deadline drive_to reef_l4_a_approach & do prepare_coral_l4",
+  "do settle_coral_l4",
+  "deadline drive_to reef_l4_a & do prepare_coral_l4",
+  "do score_coral_l4",
+  "deadline drive_to reef_backoff & do release_coral_l4",
+  "deadline drive_to reef_south_bypass & do hold_stow",
+  "deadline drive_to mark_1_punch & do prepare_mark_punch",
+  "deadline drive_to mark_1_clear & do prepare_mark_punch",
+  "deadline wait 0.2 & do prepare_coral_ground",
+  "deadline do intake_coral_ground & drive_to mark_1_collect",
+  "deadline drive_to mark_1_backoff & do hold_coral_ground",
+  "deadline drive_to reef_kl_approach & do prepare_coral_l4",
+  "do settle_coral_l4",
+  "deadline drive_to reef_kl & do prepare_coral_l4",
+  "do score_coral_l4",
+  "deadline drive_to reef_kl_approach & do release_coral_l4",
 ]

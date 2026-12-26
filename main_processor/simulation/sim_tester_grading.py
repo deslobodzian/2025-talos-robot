@@ -2,7 +2,7 @@
 
 Pure Python stdlib; zero subprocesses, sockets, or wall-clock reads.
 
-REQ-R4, REQ-DEV-05, REQ-DEV-37, REQ-DEV-38, REQ-DEV-43, REQ-DEV-57, REQ-SAFE-33,
+REQ-R4, REQ-DEV-05, REQ-DEV-37, REQ-DEV-38, REQ-DEV-43, REQ-DEV-62, REQ-SAFE-33,
 REQ-SAFE-49.
 """
 
@@ -56,21 +56,23 @@ MIN_MOVED_ALGAE_COUNT = 1
 MIN_CORAL_L4_TELEOP_POINTS_COUNT = 5
 MIN_ALGAE_PROCESSOR_POINTS_COUNT = 6
 
-# Check 5: Studio Auto Selector & All 5 Autonomous Routines
+# Check 5: Studio Auto Selector & All 6 Autonomous Routines
 AUTO_ALL_ROUTINES = (
     "none",
     "taxi",
     "preload_l4",
     "reef_coral_cycle",
     "coral_and_algae_cycle",
+    "ground_coral_cycle",
 )
 AUTO_MAX_COMPLETION_TIME_S = 16.0
 AUTO_TAXI_MIN_DISPLACEMENT_M = 1.0
-AUTO_TAXI_TARGET_X_M = 5.80
+AUTO_TAXI_TARGET_X_M = 2.9741  # autonomous.toml's taxi_target
 AUTO_TAXI_MAX_GOAL_ERR_M = 0.25
 AUTO_PRELOAD_L4_MIN_POINTS_COUNT = 7
 AUTO_REEF_CORAL_CYCLE_MIN_POINTS_COUNT = 14
 AUTO_CORAL_AND_ALGAE_MIN_POINTS_COUNT = 13
+AUTO_GROUND_CORAL_CYCLE_MIN_POINTS_COUNT = 14
 
 _SCORECARD_WIDTH_CHARS = 98
 
@@ -518,6 +520,10 @@ def _grade_routine_run(
         ok = base_ok and run.blue_points_count >= AUTO_CORAL_AND_ALGAE_MIN_POINTS_COUNT
         detail = f"hold={run.completed_to_hold} ({run.completion_time_s:.1f}s), pts={run.blue_points_count}"
         thresh = f"HOLD, >={AUTO_CORAL_AND_ALGAE_MIN_POINTS_COUNT} pts"
+    elif name == "ground_coral_cycle":
+        ok = base_ok and run.blue_points_count >= AUTO_GROUND_CORAL_CYCLE_MIN_POINTS_COUNT
+        detail = f"hold={run.completed_to_hold} ({run.completion_time_s:.1f}s), pts={run.blue_points_count}"
+        thresh = f"HOLD, >={AUTO_GROUND_CORAL_CYCLE_MIN_POINTS_COUNT} pts"
     else:
         ok = False
         detail = f"unknown routine {name}"
@@ -553,7 +559,7 @@ def grade_autonomous_and_selector(
         tuple[ReefscapeAutoRunMetrics, SimGatewayLogMetrics, ProcessHealthSummary]
     ],
 ) -> CheckResult:
-    """Grade Check 5 — `/api/auto`, `/api/auto/select` 200/409, and all 5 routines."""
+    """Grade Check 5 — `/api/auto`, `/api/auto/select` 200/409, and all 6 routines."""
     d_doc = disabled_auto_doc or {}
     d_fresh = d_doc.get("active_fresh") is True
     d_idx = _valid_routine_index(d_doc.get("active_index"))
@@ -618,7 +624,7 @@ def grade_autonomous_and_selector(
     if len(routine_runs) != len(AUTO_ALL_ROUTINES):
         metrics.append(
             MetricResult(
-                "All 5 routines covered",
+                "All 6 routines covered",
                 f"{len(routine_runs)} routines",
                 f"{len(AUTO_ALL_ROUTINES)} routines",
                 False,
@@ -626,7 +632,7 @@ def grade_autonomous_and_selector(
         )
     return CheckResult(
         "C5",
-        "Studio /api/auto & All 5 Auto Routines",
+        "Studio /api/auto & All 6 Auto Routines",
         all(m.passed for m in metrics),
         tuple(metrics),
         notes=tuple(notes[:4]),

@@ -3,7 +3,7 @@
 Standard library only; zero subprocesses, zero sockets, and zero wall-clock
 dependencies so fast unit tests verify every parser and decoder hermetically.
 
-REQ-R4, REQ-DEV-05, REQ-DEV-37, REQ-DEV-38, REQ-DEV-43, REQ-DEV-57, REQ-SAFE-33,
+REQ-R4, REQ-DEV-05, REQ-DEV-37, REQ-DEV-38, REQ-DEV-43, REQ-DEV-62, REQ-SAFE-33,
 REQ-SAFE-49.
 """
 

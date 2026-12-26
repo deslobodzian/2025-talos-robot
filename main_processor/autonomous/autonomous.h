@@ -23,11 +23,12 @@
 #include "superstructure/superstructure_generated.h"
 #include "talOS/devices/devices.h"
 #include "talOS/node/node.h"
+#include "world/world_generated.h"
 
 namespace autonomous {
 
-static_assert(sizeof(AutonomousState) == 2,
-              "AutonomousState wire size must remain 2 bytes");
+static_assert(sizeof(AutonomousState) == 4,
+              "AutonomousState wire size must remain 4 bytes");
 static_assert(sizeof(AutonomousStatus) == 1,
               "AutonomousStatus wire size must remain 1 byte");
 
@@ -48,11 +49,13 @@ class Autonomous final : private RobotContext {
   void ClearStagedTargets() noexcept;
   void OnAutoSelect(const AutonomousSelect& cmd) noexcept;
   void ConsumeAutoSelect() noexcept;
+  void UpdateLevel(talos::Time now) noexcept;
   std::optional<double> measured_supply_voltage_v() const noexcept;
 
   // RobotContext implementation (zero heap allocation, REQ-RT-06).
   bool superstructure_at_goal(
       superstructure::SuperstructureGoal goal) const noexcept override;
+  bool level_for_release() const noexcept override;
   bool has_coral() const noexcept override;
   bool has_algae() const noexcept override;
   bool eject_completed() const noexcept override {
@@ -70,9 +73,13 @@ class Autonomous final : private RobotContext {
     staged_superstructure_.reset();
   }
   void mark_ejecting(talos::Time now) noexcept override {
+    releasing_ = true;
     auto_.active_timer().MarkActive(now);
   }
-  void reset_eject_timer() noexcept override { auto_.active_timer().Reset(); }
+  void reset_eject_timer() noexcept override {
+    releasing_ = false;
+    auto_.active_timer().Reset();
+  }
   void mark_collecting(bool active) noexcept override { collecting_ = active; }
 
   talos::Node& node_;
@@ -80,11 +87,16 @@ class Autonomous final : private RobotContext {
   RoutineParams active_params_{};
   std::optional<talos::Time> spinup_started_;
   bool collecting_{false};
+  bool releasing_{false};
+  double max_release_tilt_rad_{0.0};
+  double release_level_s_{0.0};
+  std::optional<talos::Time> level_since_;
   std::optional<superstructure::SuperstructureTarget> staged_superstructure_;
   std::optional<AutonomousSelect> pending_select_;
 
   frc::autonomous::AutoCoordinator auto_;
   talos::Subscription<geometry::PoseEstimate> pose_;
+  talos::Subscription<world::ChassisAttitude> attitude_;
   talos::Subscription<bridge::BridgeStatus> hw_status_;
   talos::Subscription<superstructure::SuperstructureState>
       superstructure_state_;

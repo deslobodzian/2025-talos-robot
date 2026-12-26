@@ -1,6 +1,7 @@
 """Verifies the generated articulated robot.glb for Studio's 3D viewport (REQ-DEV-42, REQ-DEV-56)."""
 
 import json
+import math
 from pathlib import Path
 import struct
 import unittest
@@ -14,7 +15,8 @@ _GLB_VERSION = 2
 _GLB_HEADER_BYTES = 12
 _GLB_CHUNK_HEADER_BYTES = 8
 _GLB_ALIGN = 4
-_EXPECTED_JOINT_COUNT = 14
+_EXPECTED_JOINT_COUNT = 16
+_SHOULDER_ZERO_OFFSET_RAD = math.radians(-1.678)
 
 
 def _parse_glb(raw: bytes) -> tuple[dict, bytes]:
@@ -74,7 +76,14 @@ class RobotGlbTest(unittest.TestCase):
         )
         self.assertEqual(joints["extension_carriage_slide"]["mode"], "position_m")
         self.assertEqual(joints["extension_carriage_slide"]["scale"], 1.0)
-        self.assertEqual(joints["extension_carriage_slide"]["axis"], [1.0, 0.0, 0.0])
+        # The arm slides along the shoulder's zero offset (robot_params.toml).
+        for axis in (
+            joints["extension_carriage_slide"]["axis"],
+            joints["extension_stage1_slide"]["axis"],
+        ):
+            self.assertAlmostEqual(axis[0], math.cos(_SHOULDER_ZERO_OFFSET_RAD), 6)
+            self.assertAlmostEqual(axis[1], 0.0, 6)
+            self.assertAlmostEqual(axis[2], math.sin(_SHOULDER_ZERO_OFFSET_RAD), 6)
         self.assertEqual(joints["extension_carriage_slide"]["range"], [0.0, 1.18])
 
         self.assertEqual(
@@ -83,24 +92,25 @@ class RobotGlbTest(unittest.TestCase):
         )
         self.assertEqual(joints["extension_stage1_slide"]["mode"], "position_m")
         self.assertEqual(joints["extension_stage1_slide"]["scale"], 0.5)
-        self.assertEqual(joints["extension_stage1_slide"]["axis"], [1.0, 0.0, 0.0])
         self.assertEqual(joints["extension_stage1_slide"]["range"], [0.0, 0.59])
 
         self.assertEqual(joints["wrist_hinge"]["channel"], "wrist/state/angle_rad")
         self.assertEqual(joints["wrist_hinge"]["mode"], "position_rad")
         self.assertEqual(joints["wrist_hinge"]["axis"], [0.0, -1.0, 0.0])
-        self.assertEqual(joints["wrist_hinge"]["range"], [-1.85, 2.65])
+        self.assertEqual(joints["wrist_hinge"]["range"], [-1.85, 2.60])
 
-        self.assertEqual(
-            joints["coral_roller_hinge"]["channel"],
-            "end_effector/state/coral_velocity_rps",
-        )
-        self.assertEqual(joints["coral_roller_hinge"]["mode"], "velocity_rps")
-        self.assertEqual(
-            joints["algae_roller_hinge"]["channel"],
-            "end_effector/state/algae_velocity_rps",
-        )
-        self.assertEqual(joints["algae_roller_hinge"]["mode"], "velocity_rps")
+        for joint, channel, scale in (
+            ("intake_top_hinge", "top", -1.0),
+            ("intake_top_upper_hinge", "top", -1.0),
+            ("intake_left_hinge", "left", 1.0),
+            ("intake_right_hinge", "right", -1.0),
+        ):
+            self.assertEqual(
+                joints[joint]["channel"],
+                f"end_effector/state/{channel}_velocity_rps",
+            )
+            self.assertEqual(joints[joint]["mode"], "velocity_rps")
+            self.assertEqual(joints[joint]["scale"], scale)
         for idx, mod in enumerate(("back_left", "back_right", "front_left", "front_right")):
             self.assertEqual(
                 joints[f"{mod}_steer_joint"]["channel"],

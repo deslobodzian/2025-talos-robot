@@ -120,9 +120,7 @@ py_test(
 
 _SIM_TESTER_DATA = [
     "//:studio_webroot",
-    "//main_processor/configuration:robot_glb",
     "//main_processor/configuration:robot_physics_sim.toml",
-    "//main_processor/simulation/reefscape_2025:reefscape_2025_glb",
     "//main_processor/simulation/reefscape_2025:sim_gateway",
     "@talos//studio/bridge:studio_bridge",
     "@talos//talOS/bridge:hardware_node",
@@ -162,7 +160,7 @@ py_binary(
     deps = [":sim_tester_lib"],
 )
 
-# REQ-R4, REQ-DEV-05, REQ-DEV-37, REQ-DEV-38, REQ-DEV-43, REQ-DEV-57, REQ-SAFE-33,
+# REQ-R4, REQ-DEV-05, REQ-DEV-37, REQ-DEV-38, REQ-DEV-43, REQ-DEV-62, REQ-SAFE-33,
 # REQ-SAFE-49:
 # fast hermetic unit tests for Sim Tester metric parsers, WS/PCS1/PCS2 decoders,
 # gauntlet tier generation, and acceptance graders (C1-C5).
@@ -175,7 +173,7 @@ py_test(
 )
 
 # REQ-R2, REQ-R3, REQ-R4, REQ-DEV-05, REQ-DEV-37, REQ-DEV-38, REQ-DEV-43,
-# REQ-DEV-57, REQ-SAFE-33, REQ-SAFE-49:
+# REQ-DEV-62, REQ-SAFE-33, REQ-SAFE-49:
 # live full-stack acceptance suite exercising Studio endpoints, Virtual DS
 # driving, Coral+Algae interaction, teleop Coral L4 & Algae Processor scoring,
 # and Studio `/api/auto` selector + all 5 autonomous routines across T0 & T1.

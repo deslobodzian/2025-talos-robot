@@ -1,5 +1,7 @@
 #include "autonomous/autonomous_test_support.h"
 
+#include "drivetrain/topics.h"
+
 namespace autonomous {
 namespace {
 
@@ -23,6 +25,13 @@ void PublishPose(talos::testing::Sim& sim, double x, double y, double yaw,
           valid, localized, 0, 0});
 }
 
+void PublishAttitude(talos::testing::Sim& sim, double pitch_rad) {
+  sim.publish(
+      drivetrain::topics::kAttitude,
+      world::ChassisAttitude{static_cast<std::uint64_t>(sim.now().nanos()),
+                             /*roll_rad=*/0.0, pitch_rad, /*valid=*/true});
+}
+
 void PublishSuperstructure(talos::testing::Sim& sim,
                            superstructure::SuperstructureGoal goal,
                            bool at_goal, bool has_coral, bool has_algae,
@@ -37,6 +46,7 @@ void PublishSuperstructure(talos::testing::Sim& sim,
                   has_algae,
                   true,
                   enabled,
+                  /*has_coral_horizontal=*/false,
               });
 }
 
@@ -65,7 +75,7 @@ std::uint8_t AutonomousTest::Routine() {
 }
 
 void AutonomousTest::Select(unsigned index) {
-  constexpr unsigned kRoutineCount = 5;
+  constexpr unsigned kRoutineCount = 6;
   Pov(-1);
   const unsigned steps = (index + kRoutineCount - Routine()) % kRoutineCount;
   for (unsigned i = 0; i < steps; ++i) {
@@ -79,11 +89,12 @@ void AutonomousTest::Pose(double x, double y, double yaw, bool valid,
                           bool localized, double vx_mps,
                           std::optional<talos::Time> sample) {
   PublishPose(sim, x, y, yaw, valid, localized, vx_mps, sample);
+  PublishAttitude(sim, pitch_rad_);
 }
 
 void AutonomousTest::StartPose(bool red, double yaw_offset) {
   if (red) {
-    Pose(kFieldLengthM - kStartXM, kFieldWidthM - kStartYM, yaw_offset);
+    Pose(-kStartXM, -kStartYM, kStartYawRad - std::numbers::pi + yaw_offset);
   } else {
     Pose(kStartXM, kStartYM, kStartYawRad + yaw_offset);
   }
@@ -142,6 +153,7 @@ void Life::Step(talos::Duration dt) { sim_.step(dt); }
 
 void Life::Pose(double x, double y, double yaw) {
   PublishPose(sim_, x, y, yaw);
+  PublishAttitude(sim_, /*pitch_rad=*/0.0);
 }
 
 void Life::Super(superstructure::SuperstructureGoal goal, bool at_goal,

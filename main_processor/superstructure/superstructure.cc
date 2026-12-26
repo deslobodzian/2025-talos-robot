@@ -20,43 +20,66 @@ namespace {
 constexpr std::string_view kDefaultTargetSource = "super";
 constexpr std::size_t kMaxTargetSourceBytes = 10;
 
+constexpr double kDegreesPerHalfTurn = 180.0;
+constexpr double kMetersPerInch = 0.0254;
+
+constexpr double DegToRad(double deg) {
+  return deg * std::numbers::pi / kDegreesPerHalfTurn;
+}
+
+// Team 2910 ArmPoseConstants.java gives poses as extension (in), shoulder
+// (deg) and wrist (deg).
+constexpr PoseSetpoint Pose2910(double extension_in, double shoulder_deg,
+                                double wrist_deg) {
+  return {DegToRad(shoulder_deg), extension_in * kMetersPerInch,
+          DegToRad(wrist_deg)};
+}
+
 // Team 2910 ArmSubsystem.java interlock defaults: retract extension near zero
 // whenever the shoulder target is > 40 deg away from current shoulder angle.
-constexpr double kDegreesPerHalfTurn = 180.0;
-constexpr double kDefaultShoulderRetractThresholdRad =
-    40.0 * std::numbers::pi / kDegreesPerHalfTurn;
+constexpr double kDefaultShoulderRetractThresholdRad = DegToRad(40.0);
 constexpr double kDefaultSafeRetractExtensionM = 0.05;
 constexpr double kDefaultMaxSlewExtensionM = 0.12;
-constexpr double kDefaultSafeSlewWristMinRad = -1.20;
-constexpr double kDefaultSafeSlewWristMaxRad = 1.60;
+constexpr double kDefaultSafeSlewWristMinRad = DegToRad(-90.0);
+constexpr double kDefaultSafeSlewWristMaxRad = DegToRad(130.0);
+// Coming down from L4 the claw still straddles the branch: 2910 swings the
+// shoulder inboard, to 75 deg (or 91 deg when scoring over the back), before
+// it retracts from beyond 35 in by more than 5 in.
+constexpr double kDefaultBranchClearMinExtensionM = 35.0 * kMetersPerInch;
+constexpr double kDefaultBranchClearMinRetractM = 5.0 * kMetersPerInch;
+constexpr double kDefaultBranchClearFrontRad = DegToRad(75.0);
+constexpr double kDefaultBranchClearBackRad = DegToRad(91.0);
+constexpr double kDefaultBranchClearToleranceRad = DegToRad(2.0);
+constexpr double kDefaultAlgaeWristFollowRad = DegToRad(10.0);
+// 2910 starts the Coral rollers only once the extension is inside 10 in.
+constexpr double kDefaultMaxCollectExtensionM = 10.0 * kMetersPerInch;
 constexpr double kDefaultTransitExtensionToleranceM = 0.03;
 constexpr double kDefaultPoseMatchShoulderToleranceRad = 0.04;
 constexpr double kDefaultPoseMatchExtensionToleranceM = 0.025;
 constexpr double kDefaultPoseMatchWristToleranceRad = 0.04;
 
-constexpr double kDefaultCoralIntakeVelocityRps = 12.0;
-constexpr double kDefaultCoralEjectVelocityRps = -16.0;
-constexpr double kDefaultCoralHoldVelocityRps = 0.0;
-constexpr double kDefaultAlgaeIntakeVelocityRps = 14.0;
-constexpr double kDefaultAlgaeEjectVelocityRps = -20.0;
-constexpr double kDefaultAlgaeHoldVelocityRps = 0.0;
 constexpr double kDefaultPieceDebounceS = 0.0;
 constexpr double kNsPerS = 1.0e9;
 
-// Verified Team 2910 Spectre 3-DOF poses (shoulder_rad, extension_m,
-// wrist_rad).
-constexpr PoseSetpoint kDefaultStowPose{0.785, 0.000, 1.350};
-constexpr PoseSetpoint kDefaultCoralGroundIntakePose{-0.030, 0.080, -0.950};
-constexpr PoseSetpoint kDefaultCoralStationPose{0.750, 0.168, 0.210};
-constexpr PoseSetpoint kDefaultCoralL1Pose{0.283, 0.204, 0.066};
-constexpr PoseSetpoint kDefaultCoralL2Pose{0.579, 0.119, 0.381};
-constexpr PoseSetpoint kDefaultCoralL3Pose{0.908, 0.396, 0.052};
-constexpr PoseSetpoint kDefaultCoralL4Pose{1.167, 1.159, -1.167};
-constexpr PoseSetpoint kDefaultAlgaeGroundPose{-0.030, 0.070, -0.400};
-constexpr PoseSetpoint kDefaultAlgaeReefL2Pose{0.672, 0.271, -0.672};
-constexpr PoseSetpoint kDefaultAlgaeReefL3Pose{0.934, 0.561, -0.934};
-constexpr PoseSetpoint kDefaultAlgaeProcessorPose{-0.030, 0.020, 0.030};
-constexpr PoseSetpoint kDefaultAlgaeBargePose{1.197, 0.922, -0.237};
+// Team 2910 Spectre's published poses, reef-facing ("front") for the Reef. The
+// claw's pitch is shoulder + wrist.
+constexpr PoseSetpoint kDefaultStowPose = Pose2910(0.0, 0.0, 125.0);
+constexpr PoseSetpoint kDefaultCoralGroundIntakePose = Pose2910(0.0, 0.0, -2.0);
+constexpr PoseSetpoint kDefaultCoralGroundHorizontalPose =
+    Pose2910(0.0, 3.0, -10.0);
+constexpr PoseSetpoint kDefaultMarkPunchPose = Pose2910(0.0, 0.0, 20.0);
+constexpr PoseSetpoint kDefaultCoralStationPose = Pose2910(5.6, 69.0, -31.0);
+constexpr PoseSetpoint kDefaultCoralL1Pose = Pose2910(0.0, 35.0, -8.0);
+constexpr PoseSetpoint kDefaultCoralL2Pose = Pose2910(9.45, 38.0, 118.0);
+constexpr PoseSetpoint kDefaultCoralL3Pose = Pose2910(19.0, 56.0, 95.0);
+constexpr PoseSetpoint kDefaultCoralL4Pose = Pose2910(39.75, 70.5, 40.0);
+constexpr PoseSetpoint kDefaultAlgaeGroundPose = Pose2910(0.0, 32.0, -85.0);
+constexpr PoseSetpoint kDefaultAlgaeReefL2Pose = Pose2910(11.0, 57.6, -65.0);
+constexpr PoseSetpoint kDefaultAlgaeReefL3Pose = Pose2910(24.0, 65.2, -70.0);
+constexpr PoseSetpoint kDefaultAlgaeProcessorPose = Pose2910(0.0, 0.0, 25.0);
+constexpr PoseSetpoint kDefaultAlgaeBargePose = Pose2910(40.5, 90.0, -20.0);
+constexpr PoseSetpoint kDefaultHoldCoralPose = Pose2910(0.0, 70.5, 80.0);
+constexpr PoseSetpoint kDefaultHoldAlgaePose = Pose2910(0.0, 90.0, -20.0);
 
 std::string ReadTargetSource(const talos::Node& node) {
   const std::string source = node.param<std::string>(
@@ -83,6 +106,8 @@ SuperstructureGoal NormalizeGoal(SuperstructureGoal goal) noexcept {
     case SuperstructureGoal::ALGAE_REEF_L3:
     case SuperstructureGoal::ALGAE_PROCESSOR:
     case SuperstructureGoal::ALGAE_BARGE:
+    case SuperstructureGoal::CORAL_GROUND_HORIZONTAL:
+    case SuperstructureGoal::MARK_PUNCH:
       return goal;
   }
   return SuperstructureGoal::STOW;
@@ -113,8 +138,28 @@ bool WristFinite(const wrist::WristState& s) noexcept {
 }
 
 bool EndEffectorFinite(const end_effector::EndEffectorState& s) noexcept {
-  return std::isfinite(s.coral_velocity_rps()) &&
-         std::isfinite(s.algae_velocity_rps());
+  return std::isfinite(s.top_velocity_rps()) &&
+         std::isfinite(s.left_velocity_rps()) &&
+         std::isfinite(s.right_velocity_rps());
+}
+
+bool IsAlgaeGoal(SuperstructureGoal goal) noexcept {
+  switch (goal) {
+    case SuperstructureGoal::ALGAE_GROUND:
+    case SuperstructureGoal::ALGAE_REEF_L2:
+    case SuperstructureGoal::ALGAE_REEF_L3:
+    case SuperstructureGoal::ALGAE_PROCESSOR:
+    case SuperstructureGoal::ALGAE_BARGE:
+      return true;
+    default:
+      return false;
+  }
+}
+
+bool IsBranchGoal(SuperstructureGoal goal) noexcept {
+  return goal == SuperstructureGoal::CORAL_L2 ||
+         goal == SuperstructureGoal::CORAL_L3 ||
+         goal == SuperstructureGoal::CORAL_L4;
 }
 
 }  // namespace
@@ -158,18 +203,21 @@ Superstructure::Superstructure(talos::Node& node)
       pose_match_wrist_tolerance_rad_{
           ReadPositive(node, "pose_match_wrist_tolerance_rad",
                        kDefaultPoseMatchWristToleranceRad)},
-      coral_intake_velocity_rps_{ReadFinite(node, "coral_intake_velocity_rps",
-                                            kDefaultCoralIntakeVelocityRps)},
-      coral_eject_velocity_rps_{ReadFinite(node, "coral_eject_velocity_rps",
-                                           kDefaultCoralEjectVelocityRps)},
-      coral_hold_velocity_rps_{ReadFinite(node, "coral_hold_velocity_rps",
-                                          kDefaultCoralHoldVelocityRps)},
-      algae_intake_velocity_rps_{ReadFinite(node, "algae_intake_velocity_rps",
-                                            kDefaultAlgaeIntakeVelocityRps)},
-      algae_eject_velocity_rps_{ReadFinite(node, "algae_eject_velocity_rps",
-                                           kDefaultAlgaeEjectVelocityRps)},
-      algae_hold_velocity_rps_{ReadFinite(node, "algae_hold_velocity_rps",
-                                          kDefaultAlgaeHoldVelocityRps)},
+      branch_clear_min_extension_m_{
+          ReadPositive(node, "branch_clear_min_extension_m",
+                       kDefaultBranchClearMinExtensionM)},
+      branch_clear_min_retract_m_{ReadPositive(
+          node, "branch_clear_min_retract_m", kDefaultBranchClearMinRetractM)},
+      branch_clear_front_rad_{ReadFinite(node, "branch_clear_front_rad",
+                                         kDefaultBranchClearFrontRad)},
+      branch_clear_back_rad_{ReadFinite(node, "branch_clear_back_rad",
+                                        kDefaultBranchClearBackRad)},
+      branch_clear_tolerance_rad_{ReadPositive(
+          node, "branch_clear_tolerance_rad", kDefaultBranchClearToleranceRad)},
+      algae_wrist_follow_rad_{ReadPositive(node, "algae_wrist_follow_rad",
+                                           kDefaultAlgaeWristFollowRad)},
+      max_collect_extension_m_{ReadPositive(node, "max_collect_extension_m",
+                                            kDefaultMaxCollectExtensionM)},
       piece_debounce_ns_{static_cast<std::uint64_t>(std::llround(
           ReadNonNegative(node, "piece_debounce_s", kDefaultPieceDebounceS) *
           kNsPerS))},
@@ -191,7 +239,16 @@ Superstructure::Superstructure(talos::Node& node)
       algae_processor_pose_{
           ReadPose(node, "poses.algae_processor", kDefaultAlgaeProcessorPose)},
       algae_barge_pose_{
-          ReadPose(node, "poses.algae_barge", kDefaultAlgaeBargePose)} {
+          ReadPose(node, "poses.algae_barge", kDefaultAlgaeBargePose)},
+      coral_ground_horizontal_pose_{
+          ReadPose(node, "poses.coral_ground_horizontal",
+                   kDefaultCoralGroundHorizontalPose)},
+      mark_punch_pose_{
+          ReadPose(node, "poses.mark_punch", kDefaultMarkPunchPose)},
+      hold_coral_pose_{
+          ReadPose(node, "poses.hold_coral", kDefaultHoldCoralPose)},
+      hold_algae_pose_{
+          ReadPose(node, "poses.hold_algae", kDefaultHoldAlgaePose)} {
   if (max_slew_extension_m_ < safe_retract_extension_m_) {
     throw std::invalid_argument(
         std::string{node.name()} +
@@ -201,6 +258,11 @@ Superstructure::Superstructure(talos::Node& node)
     throw std::invalid_argument(
         std::string{node.name()} +
         ": safe_slew_wrist_max_rad must be >= safe_slew_wrist_min_rad");
+  }
+  if (branch_clear_back_rad_ < branch_clear_front_rad_) {
+    throw std::invalid_argument(
+        std::string{node.name()} +
+        ": branch_clear_back_rad must be >= branch_clear_front_rad");
   }
   // Attach HardwareLink during construction so update() never allocates.
   static_cast<void>(talos::robot_enabled(node_));
@@ -224,19 +286,28 @@ void Superstructure::update() {
   const bool wrist_fresh = wrist_.fresh();
   const bool ee_fresh = end_effector_.fresh();
 
-  const bool raw_algae = ee_fresh && end_effector_->algae_beam_valid() &&
-                         end_effector_->has_algae();
-  // Spectre's shared claw mouth holds either Coral or Algae: gate Coral on
-  // !raw_algae and debounce rising edges by piece_debounce_ns_ so intake
-  // rollers keep pulling a 30 cm Coral or 40 cm Algae fully into the jaw
-  // before stopping or advancing autonomous steps.
-  const bool raw_coral = ee_fresh && end_effector_->coral_beam_valid() &&
-                         end_effector_->has_coral() && !raw_algae;
+  const bool raw_algae = ee_fresh && end_effector_->has_algae();
+  // The claw holds one piece, and an Algae in it also covers the CANranges.
+  const bool coral_seen = ee_fresh && end_effector_->ranges_valid() &&
+                          end_effector_->has_coral() && !raw_algae;
+  const bool horizontal = coral_seen && end_effector_->has_coral_horizontal();
+  // A Coral at the mouth trips the front CANrange well before the rollers have
+  // it: only the rear one, or all three front ones, says it is in. With one
+  // front corner as well it lies diagonally, and the rollers are still
+  // straightening it.
+  const bool skewed = end_effector_->front_left_detected() !=
+                      end_effector_->front_right_detected();
+  const bool seated_now =
+      coral_seen && ((end_effector_->back_detected() && !skewed) || horizontal);
+  if (UpdateBeamDebounce(seated_now, now_ns, coral_beam_since_ns_)) {
+    coral_seated_ = true;
+  } else if (!coral_seen) {
+    coral_seated_ = false;
+  }
   const bool has_algae =
       UpdateBeamDebounce(raw_algae, now_ns, algae_beam_since_ns_);
-  const bool has_coral =
-      !has_algae &&
-      UpdateBeamDebounce(raw_coral, now_ns, coral_beam_since_ns_);
+  const bool has_coral = coral_seated_ && !has_algae;
+  const bool has_coral_horizontal = has_coral && horizontal;
 
   const bool subsystems_healthy =
       talos::robot_enabled(node_) && shoulder_fresh && ext_fresh &&
@@ -248,6 +319,10 @@ void Superstructure::update() {
 
   if (!subsystems_healthy) {
     ReleaseAllLanes();
+    ejecting_ = false;
+    arrived_goal_.reset();
+    shoulder_hold_rad_.reset();
+    algae_wrist_hold_rad_.reset();
     state_.send(SuperstructureState{
         now_ns,
         goal,
@@ -257,11 +332,13 @@ void Superstructure::update() {
         has_algae,
         false,
         false,
+        has_coral_horizontal,
     });
     return;
   }
 
-  const PoseSetpoint& desired = PoseForGoal(goal);
+  const PoseSetpoint& desired = PoseWithPiece(goal, coral_cmd, has_coral,
+                                              has_coral_horizontal, has_algae);
   const double shoulder_rad = shoulder_->angle_rad();
   const double ext_m = extension_->length_m();
 
@@ -269,66 +346,68 @@ void Superstructure::update() {
   double cmd_ext_m = desired.extension_length_m;
   double cmd_wrist_rad = desired.wrist_angle_rad;
 
+  // Still around an L4 branch: swing the shoulder inboard of it at the present
+  // extension, then retract there.
+  const bool leaving_branch =
+      ext_m >= branch_clear_min_extension_m_ &&
+      ext_m - desired.extension_length_m > branch_clear_min_retract_m_;
+  bool clearing_branch = false;
+  if (leaving_branch) {
+    if (shoulder_rad < branch_clear_front_rad_ - branch_clear_tolerance_rad_) {
+      cmd_shoulder_rad = branch_clear_front_rad_;
+      clearing_branch = true;
+    } else if (shoulder_rad >
+               branch_clear_back_rad_ + branch_clear_tolerance_rad_) {
+      cmd_shoulder_rad = branch_clear_back_rad_;
+      clearing_branch = true;
+    }
+  }
+
   // Team 2910 Spectre ArmSubsystem interlock: when shoulder is > 40 deg from
   // target, retract extension near zero and clamp wrist to compact slew bounds;
   // hold shoulder stationary until extension is inside max_slew_extension_m_,
-  // then slew shoulder before extending and orienting the wrist.
+  // then slew shoulder before extending and orienting the wrist. (2910 lets the
+  // shoulder go below 35 in; holding it longer costs time, not clearance.)
   const bool large_shoulder_slew =
       std::abs(desired.shoulder_angle_rad - shoulder_rad) >
       shoulder_retract_threshold_rad_;
   const bool extension_retracted_for_slew =
       ext_m <= max_slew_extension_m_ + transit_extension_tolerance_m_;
-  bool shoulder_held_for_retract = false;
-  if (large_shoulder_slew) {
+  const bool shoulder_held_for_retract =
+      !clearing_branch && (leaving_branch || (large_shoulder_slew &&
+                                              !extension_retracted_for_slew));
+  if (clearing_branch) {
+    cmd_ext_m = ext_m;
+  } else if (large_shoulder_slew) {
     cmd_ext_m = std::min(cmd_ext_m, safe_retract_extension_m_);
     cmd_wrist_rad = std::clamp(cmd_wrist_rad, safe_slew_wrist_min_rad_,
                                safe_slew_wrist_max_rad_);
-    if (!extension_retracted_for_slew) {
-      shoulder_held_for_retract = true;
-      cmd_shoulder_rad = shoulder_rad;
+  }
+  if (shoulder_held_for_retract) {
+    // Latched: re-reading the angle every tick would let the arm sag with it.
+    if (!shoulder_hold_rad_.has_value()) {
+      shoulder_hold_rad_ =
+          leaving_branch ? std::clamp(shoulder_rad, branch_clear_front_rad_,
+                                      branch_clear_back_rad_)
+                         : shoulder_rad;
     }
+    cmd_shoulder_rad = *shoulder_hold_rad_;
+  } else {
+    shoulder_hold_rad_.reset();
   }
-  const bool transit_safe = !shoulder_held_for_retract;
+  const bool transit_safe = !shoulder_held_for_retract && !clearing_branch;
 
-  double coral_rps = 0.0;
-  switch (coral_cmd) {
-    case ManipulatorCmd::EJECT:
-      coral_rps = coral_eject_velocity_rps_;
-      break;
-    case ManipulatorCmd::INTAKE:
-      coral_rps = (end_effector_->coral_beam_valid() && has_coral)
-                      ? coral_hold_velocity_rps_
-                      : coral_intake_velocity_rps_;
-      break;
-    case ManipulatorCmd::IDLE:
-      coral_rps = (end_effector_->coral_beam_valid() && has_coral)
-                      ? coral_hold_velocity_rps_
-                      : 0.0;
-      break;
+  // Lifting an Algae, the shoulder goes first: the rollers grip it by a narrow
+  // margin, and shoulder and wrist accelerating together throw it out.
+  if (has_algae &&
+      desired.shoulder_angle_rad - shoulder_rad > algae_wrist_follow_rad_) {
+    if (!algae_wrist_hold_rad_.has_value()) {
+      algae_wrist_hold_rad_ = wrist_->angle_rad();
+    }
+    cmd_wrist_rad = *algae_wrist_hold_rad_;
+  } else {
+    algae_wrist_hold_rad_.reset();
   }
-
-  double algae_rps = 0.0;
-  switch (algae_cmd) {
-    case ManipulatorCmd::EJECT:
-      algae_rps = algae_eject_velocity_rps_;
-      break;
-    case ManipulatorCmd::INTAKE:
-      algae_rps = (end_effector_->algae_beam_valid() && has_algae)
-                      ? algae_hold_velocity_rps_
-                      : algae_intake_velocity_rps_;
-      break;
-    case ManipulatorCmd::IDLE:
-      algae_rps = (end_effector_->algae_beam_valid() && has_algae)
-                      ? algae_hold_velocity_rps_
-                      : 0.0;
-      break;
-  }
-
-  shoulder_lane_.send(shoulder::ShoulderTarget{cmd_shoulder_rad});
-  extension_lane_.send(extension::ExtensionTarget{cmd_ext_m});
-  wrist_lane_.send(wrist::WristTarget{cmd_wrist_rad});
-  end_effector_lane_.send(
-      end_effector::EndEffectorTarget{coral_rps, algae_rps});
 
   const bool at_goal =
       transit_safe && !large_shoulder_slew && shoulder_->enabled() &&
@@ -341,6 +420,26 @@ void Superstructure::update() {
       wrist_->enabled() && wrist_->at_goal() &&
       std::abs(wrist_->target_angle_rad() - desired.wrist_angle_rad) <=
           pose_match_wrist_tolerance_rad_;
+  // Latched, so that a knock to the arm does not draw the Coral back in.
+  if (at_goal) {
+    arrived_goal_ = goal;
+  } else if (arrived_goal_ != goal) {
+    arrived_goal_.reset();
+  }
+
+  end_effector::IntakeMode mode =
+      ModeFor(goal, coral_cmd, algae_cmd, has_algae, arrived_goal_ == goal);
+  if ((mode == end_effector::IntakeMode::COLLECT_CORAL_STRAIGHT ||
+       mode == end_effector::IntakeMode::COLLECT_CORAL_STATION) &&
+      ext_m >= max_collect_extension_m_) {
+    mode = end_effector::IntakeMode::OFF;
+  }
+
+  shoulder_lane_.send(shoulder::ShoulderTarget{cmd_shoulder_rad});
+  extension_lane_.send(extension::ExtensionTarget{cmd_ext_m});
+  wrist_lane_.send(wrist::WristTarget{cmd_wrist_rad});
+  end_effector_lane_.send(end_effector::EndEffectorTarget{mode});
+
   const SuperstructureGoal achieved_goal =
       at_goal ? goal : SuperstructureGoal::STOW;
 
@@ -353,6 +452,7 @@ void Superstructure::update() {
       has_algae,
       transit_safe,
       true,
+      has_coral_horizontal,
   });
 }
 
@@ -367,6 +467,99 @@ bool Superstructure::UpdateBeamDebounce(
     since_ns = now_ns;
   }
   return now_ns >= *since_ns && (now_ns - *since_ns) >= piece_debounce_ns_;
+}
+
+const PoseSetpoint& Superstructure::PoseWithPiece(
+    SuperstructureGoal goal, ManipulatorCmd coral_cmd, bool has_coral,
+    bool has_coral_horizontal, bool has_algae) const noexcept {
+  switch (goal) {
+    case SuperstructureGoal::STOW:
+      if (has_algae) return hold_algae_pose_;
+      break;
+    case SuperstructureGoal::ALGAE_GROUND:
+      return has_algae ? hold_algae_pose_ : algae_ground_pose_;
+    case SuperstructureGoal::CORAL_GROUND_HORIZONTAL:
+      // 2910 carries a transverse Coral at the L1 pose.
+      if (has_coral_horizontal) return coral_l1_pose_;
+      break;
+    case SuperstructureGoal::CORAL_GROUND_INTAKE:
+      // Only an intake lifts what it has caught. Without one the claw stays
+      // down, for a routine to back clear of what lies around the Coral first.
+      if (coral_cmd == ManipulatorCmd::IDLE) return PoseForGoal(goal);
+      break;
+    case SuperstructureGoal::CORAL_STATION:
+      break;
+    default:
+      return PoseForGoal(goal);
+  }
+  return has_coral && coral_cmd != ManipulatorCmd::EJECT ? hold_coral_pose_
+                                                         : PoseForGoal(goal);
+}
+
+end_effector::IntakeMode Superstructure::ModeFor(SuperstructureGoal goal,
+                                                 ManipulatorCmd coral_cmd,
+                                                 ManipulatorCmd algae_cmd,
+                                                 bool has_algae,
+                                                 bool arm_arrived) noexcept {
+  using end_effector::IntakeMode;
+  const bool eject_coral = coral_cmd == ManipulatorCmd::EJECT;
+  const bool eject_algae = algae_cmd == ManipulatorCmd::EJECT;
+  const bool horizontal = end_effector_->has_coral_horizontal();
+  if (eject_coral || eject_algae) {
+    if (eject_coral != eject_algae) {
+      ejecting_algae_ = eject_algae;
+    } else if (!ejecting_) {
+      // The drivers' one eject button asks for both.
+      ejecting_algae_ = has_algae || IsAlgaeGoal(goal);
+    }
+    ejecting_ = true;
+    if (ejecting_algae_) {
+      return goal == SuperstructureGoal::ALGAE_BARGE
+                 ? IntakeMode::EJECT_ALGAE_NET
+                 : IntakeMode::EJECT_ALGAE_PROCESSOR;
+    }
+    // The vertical wheels cannot pass a transverse Coral out of the rear.
+    if (goal == SuperstructureGoal::CORAL_L1 || horizontal) {
+      return IntakeMode::EJECT_CORAL_L1;
+    }
+    return IsBranchGoal(goal) ? IntakeMode::EJECT_CORAL_BACKWARD
+                              : IntakeMode::EJECT_CORAL_FORWARD;
+  }
+  ejecting_ = false;
+
+  if (algae_cmd == ManipulatorCmd::INTAKE || has_algae) {
+    return IntakeMode::COLLECT_ALGAE;
+  }
+  // 2910 commands collecting through the lift; here a seated Coral is held, as
+  // a CANrange lost for a tick would otherwise throw it at 12 V.
+  if (coral_cmd == ManipulatorCmd::INTAKE && !coral_seated_) {
+    switch (goal) {
+      case SuperstructureGoal::CORAL_GROUND_HORIZONTAL:
+        return IntakeMode::COLLECT_CORAL_HORIZONTAL;
+      case SuperstructureGoal::CORAL_STATION:
+        return IntakeMode::COLLECT_CORAL_STATION;
+      default:
+        return IntakeMode::COLLECT_CORAL_STRAIGHT;
+    }
+  }
+  if (!end_effector_->has_coral()) return IntakeMode::OFF;
+  if (goal == SuperstructureGoal::CORAL_GROUND_HORIZONTAL &&
+      coral_cmd == ManipulatorCmd::INTAKE && !horizontal) {
+    // Drawn in lengthwise: turn it across.
+    return IntakeMode::COLLECT_CORAL_HORIZONTAL;
+  }
+  if (horizontal) return IntakeMode::HOLD_CORAL_HORIZONTAL;
+  // Bring the Coral to the end it will leave from. For a branch that is out at
+  // the claw's mouth, where the wheels hold it by one end: 2910 waits for the
+  // arm to arrive, as the swing would shake it loose.
+  if (IsBranchGoal(goal)) {
+    return arm_arrived ? IntakeMode::INDEX_CORAL_FORWARD
+                       : IntakeMode::HOLD_CORAL_STRAIGHT;
+  }
+  if (goal == SuperstructureGoal::CORAL_L1) {
+    return IntakeMode::INDEX_CORAL_BACKWARD;
+  }
+  return IntakeMode::HOLD_CORAL_STRAIGHT;
 }
 
 void Superstructure::ReleaseAllLanes() noexcept {
@@ -403,6 +596,10 @@ const PoseSetpoint& Superstructure::PoseForGoal(
       return algae_processor_pose_;
     case SuperstructureGoal::ALGAE_BARGE:
       return algae_barge_pose_;
+    case SuperstructureGoal::CORAL_GROUND_HORIZONTAL:
+      return coral_ground_horizontal_pose_;
+    case SuperstructureGoal::MARK_PUNCH:
+      return mark_punch_pose_;
   }
   return stow_pose_;
 }

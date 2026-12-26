@@ -14,19 +14,24 @@ coral_radius_m = 0.05715
 coral_half_length_m = 0.1508125
 algae_radius_m = 0.2032
 
-# 29" x 29" (0.7366 m x 0.7366 m) frame with 3.25" (0.08255 m) bumpers ->
-# 35.5" x 35.5" (0.9017 m x 0.9017 m) total footprint.
+# Measured on the public Spectre CAD: 33.6" x 31.6" over bumpers, 2.25" thick,
+# 0.53" to 6.14" off the carpet. The claw reaches the carpet ahead of them.
 [frame]
-length_m = 0.7366
-width_m = 0.7366
+length_m = 0.73914
+width_m = 0.68834
 belly_clearance_m = 0.035
 rail_height_m = 0.0508
 rail_width_m = 0.0254
 
 [bumpers]
-bottom_m = 0.0635
-height_m = 0.127
-thickness_m = 0.08255
+bottom_m = 0.0135
+height_m = 0.1425
+thickness_m = 0.05715
+# The front one is in three: under the claw a lower "Mini Bumper", which the claw's
+# rear CANrange looks past.
+front_middle_height_m = 0.1325
+front_middle_half_width_m = 0.1430
+front_side_inner_m = 0.1680
 
 # Leader and coupled/dual motors. Rotor inertias match CTRE Kraken specs:
 # X60 = 4.8e-5 kg*m^2, X44 = 2.5e-5 kg*m^2.
@@ -84,63 +89,75 @@ rotor_inertia_kg_m2 = 4.8e-5
 # Team 2910 Spectre wrist: (50/9)*(38/12)*(38/12) = 55.709877.
 [motors.wrist_motor]
 gear = 55.709877
+rotor_inertia_kg_m2 = 2.5e-5  # an X44 in the CAD
+
+# Rollers, by the gears in 2910's CAD: (40/9)*(16/10) on an X60, turning the lower
+# roller, and (40/12)*(40/14) on an X44 a side.
+[motors.intake_top]
+gear = 7.111111
 rotor_inertia_kg_m2 = 4.8e-5
 
-[motors.coral_roller]
-gear = 2.0
+[motors.intake_left]
+gear = 9.523810
 rotor_inertia_kg_m2 = 2.5e-5
 
-[motors.algae_roller]
-gear = 2.0
+[motors.intake_right]
+gear = 9.523810
 rotor_inertia_kg_m2 = 2.5e-5
 
-# SDS MK5 swerve: 1.95" (0.04953 m) wheel radius, mu = 1.2, couple_ratio = 2.0.
+# SDS MK5 swerve: 1.95" (0.04953 m) wheel radius, mu = 1.2, couple_ratio = 4.5.
 [swerve]
 wheel_radius_m = 0.04953
 wheel_mass_kg = 0.25
 module_mass_kg = 1.5
 friction = 1.2
-couple_ratio = 2.0
+couple_ratio = 4.5
 
 # Order matches drivetrain geometry: back_left(0), back_right(1), front_left(2), front_right(3).
 [[swerve.modules]]
 name = "back_left"
-x_m = -0.295
-y_m = 0.295
+x_m = -0.288925
+y_m = 0.263525
 drive_motor = "back_left_drive"
 steer_motor = "back_left_steer"
 
 [[swerve.modules]]
 name = "back_right"
-x_m = -0.295
-y_m = -0.295
+x_m = -0.288925
+y_m = -0.263525
 drive_motor = "back_right_drive"
 steer_motor = "back_right_steer"
 
 [[swerve.modules]]
 name = "front_left"
-x_m = 0.295
-y_m = 0.295
+x_m = 0.288925
+y_m = 0.263525
 drive_motor = "front_left_drive"
 steer_motor = "front_left_steer"
 
 [[swerve.modules]]
 name = "front_right"
-x_m = 0.295
-y_m = -0.295
+x_m = 0.288925
+y_m = -0.263525
 drive_motor = "front_right_drive"
 steer_motor = "front_right_steer"
 
-# 1-DOF arm shoulder pivot mounted on twin A-frame towers at ORIGIN_PIVOT_OFFSET
-# (-10.25", 0, +13.25") = (-0.26035, 0.0, 0.33655) m. Joint axis = (0, -1, 0)
-# so q = 0 points horizontal forward (+X) and q = +pi/2 points straight up (+Z).
+# Arm geometry. Lengths were measured on views of the public Spectre CAD and then
+# adjusted, by at most 0.5 in, together with the two encoder-zero angles so that
+# 2910's published poses line the Coral up with the L2-L4 branches from both
+# sides of the robot at their 22 in standoff, while the ground pose keeps it at
+# carpet height. Their code gives the pivot as (-10.25", 13.25").
+#
+# Joint axis (0, -1, 0): positive raises the arm. A joint reading of 0 is
+# zero_offset_rad above horizontal.
 [shoulder]
 leader_motor = "shoulder_leader"
 followers = [
   { name = "shoulder_follower", oppose = false },
 ]
-pivot_x_m = -0.26035
-pivot_z_m = 0.33655
+pivot_x_m = -0.257658
+pivot_z_m = 0.338658
+zero_offset_rad = -0.029287
 min_angle_rad = -0.04
 max_angle_rad = 2.05
 outer_rail_min_x_m = -0.06
@@ -156,143 +173,259 @@ leader_motor = "extension_leader"
 followers = [
   { name = "extension_follower", oppose = false },
 ]
-base_length_m = 0.650
+base_length_m = 0.621436
 stroke_m = 1.18
 spool_radius_m = 0.025464790894703255
 stage1_mass_kg = 1.6
 carriage_mass_kg = 2.0
 
-# Articulated wrist mounted at extension_carriage tip (x = base_length_m = 0.650 m).
-# Joint axis = (0, -1, 0) so world claw angle alpha = shoulder_rad + wrist_rad.
+# Articulated wrist at the carriage's tip, below the arm's line. Joint axis
+# (0, -1, 0): claw pitch = shoulder + wrist readings.
 [wrist]
 motor = "wrist_motor"
+drop_m = 0.124003
+zero_offset_rad = 0.016057
 min_angle_rad = -1.85
-max_angle_rad = 2.65
-coral_hold_pos_m = [0.160, 0.0, 0.0]
-algae_hold_pos_m = [0.220, 0.0, 0.020]
-mass_kg = 1.9
+# Where the claw meets its own bracket in the CAD, short of 2.61.
+max_angle_rad = 2.60
+# With the arm in, the claw's upper shaft folds down onto the fixed rails first: at
+# 136 deg in the CAD, which is also the hard stop 2910 zero the wrist on. A straight
+# line in the extension that clears the CAD everywhere and still allows their L4 pose
+# over the back, 146 deg at 40.5 in.
+retracted_max_angle_rad = 2.36
+retracted_max_slope_rad_per_m = 0.2
+mass_kg = 2.2
+com_m = [0.14, 0.0, -0.03]
 
-# Multi-tool 3-roller Coral pass-through tunnel & top-roller Algae jaw.
+# The claw, in the wrist's frame (claw_2025.py). Positions, sizes and gearing are
+# from 2910's CAD; masses, stiffnesses and friction are estimates, the last two
+# chosen so that Coral and Algae behave as in 2910's match video.
 [end_effector]
-coral_motor = "coral_roller"
-algae_motor = "algae_roller"
-coral_roller_radius_m = 0.020
-algae_roller_radius_m = 0.024
-roller_width_m = 0.20
-roller_mass_kg = 0.25
+shaft_x_m = 0.1397
+shaft_y_m = 0.09525
+wheel_heights_m = [-0.0873, -0.1718]
+wheel_radius_m = 0.0508
+wheel_half_width_m = 0.0127
+wheel_mass_kg = 0.12
+wheel_stiffness_n_per_m = 8000.0
+wheel_flex_mass_kg = 0.15
+lower_roller_xz_m = [0.2508, -0.0556]
+upper_roller_xz_m = [0.2774, 0.1251]
+# Lower roller turns per upper one: (28/24)*(24/15)/(16/10).
+upper_roller_reduction = 1.166667
+horizontal_radius_m = 0.0254
+horizontal_half_length_m = 0.1238
+horizontal_mass_kg = 0.35
+horizontal_stiffness_n_per_m = 12000.0
+horizontal_flex_mass_kg = 0.1
+flex_travel_m = 0.02
+flex_moving_mass_kg = 0.45
+# 2910's code takes the top rollers to be spinning freely below 9 A of supply
+# current. With the breakaway friction below, this has them draw some 6 A.
+bearing_damping_nms_per_rad = 0.0003
+# Breakaway friction at the wheel shaft, an estimate: 0.15 V of a stalled X44
+# (12 V, 275 A, 4.05 N m) through 9.52:1. It keeps a held Coral from creeping out
+# past motors that are only braked.
+breakaway_friction_nm = 0.482
+# Soft wheels on PVC, an estimate; ground pickups behave alike from 1.0 to 1.2.
+coral_friction = 1.2
+# An Algae against the rollers, estimates. 1500 N/m a roller seats the ball where
+# the CAD has it, some 30 mm into the rollers; 1200 to 1800 behave alike. Stalled
+# rollers then resist some 60 N of pull. Friction stands in for the ball wrapping
+# round a roller, and rolling friction for its hysteresis.
+algae_stiffness_n_per_m = 1500.0
+algae_damping_ns_per_m = 5.0
+algae_travel_m = 0.06
+algae_surface_mass_kg = 0.05
+algae_surface_inertia_kgm2 = 0.0001
+algae_friction = 5.0
+algae_rolling_friction_m = 0.003
+coral_hold_m = [0.21844, 0.0, -0.12992]
+algae_hold_m = [0.43340, 0.0, 0.01270]  # where a pulled-in ball settles
 
-# 4x Limelight cameras in robot NWU (+X forward, +Y left, +Z up; intrinsic Z-Y'-X'').
-# Negative pitch_rad tilts optical +X upward (+Z).
+# 2910's lower guide plates (part 53-01-08), one a side below the wheels, by the
+# rounded edges a Coral can meet: along the tongue, out past the wheel, across the
+# front. Edge points (x, y) of the left one; the right one mirrors it.
+[end_effector.guide]
+z_m = -0.1540
+half_thickness_m = 0.003175
+edge_m = [
+  [0.0650, 0.0570],
+  [0.0696, 0.0543],
+  [0.0970, 0.0546],
+  [0.1508, 0.0724],
+  [0.1651, 0.0926],
+  [0.1651, 0.1524],
+]
+
+[[end_effector.plates]]
+name = "claw_roof"  # 53-01-07
+pos_m = [0.1410, 0.0, -0.0667]
+half_m = [0.0778, 0.1524, 0.003175]
+
+[[end_effector.plates]]
+name = "claw_side_lower"  # 53-01-26 and -28, beside the wheels
+mirrored = true
+pos_m = [0.1365, 0.1556, -0.1006]
+half_m = [0.0286, 0.003175, 0.0502]
+
+[[end_effector.plates]]
+name = "claw_side_roller"  # the same plates, out to the lower roller
+mirrored = true
+pos_m = [0.1935, 0.1556, -0.0540]
+half_m = [0.0730, 0.003175, 0.0160]
+
+[[end_effector.plates]]
+name = "claw_post"  # 51-01-09: stands beside a Coral's inner end
+kind = "cylinder"
+mirrored = true
+pos_m = [0.0696, 0.0698, -0.1103]
+half_m = [0.0048, 0.0405]
+
+# Four Limelight 4s on the arm's tower: positions from 2910's Spectre.java, whose
+# offsets are measured rearward from the robot's centre; tilted up 25 degrees in
+# their CAD. Robot frame: +X forward, +Y left, +Z up; intrinsic Z-Y'-X''.
 [[cameras]]
 name = "front_left"
-pos_m = [0.31, 0.22, 0.26]
-pitch_rad = -0.2617993877991494  # -15 deg
-yaw_rad = 0.5235987755982988     # +30 deg
+pos_m = [-0.06985, 0.17145, 0.215367]
+pitch_rad = -0.436332
+yaw_rad = 0.0
 
 [[cameras]]
 name = "front_right"
-pos_m = [0.31, -0.22, 0.26]
-pitch_rad = -0.2617993877991494  # -15 deg
-yaw_rad = -0.5235987755982988    # -30 deg
+pos_m = [-0.06985, -0.17145, 0.215367]
+pitch_rad = -0.436332
+yaw_rad = 0.0
 
 [[cameras]]
 name = "rear_left"
-pos_m = [-0.28, 0.29, 0.26]
-pitch_rad = -0.2617993877991494  # -15 deg
-yaw_rad = 2.356194490192345      # +135 deg
+pos_m = [-0.284455, 0.17145, 0.214376]
+pitch_rad = -0.436332
+yaw_rad = 3.141592653589793
 
 [[cameras]]
 name = "rear_right"
-pos_m = [-0.28, -0.29, 0.26]
-pitch_rad = -0.2617993877991494  # -15 deg
-yaw_rad = -2.356194490192345     # -135 deg
+pos_m = [-0.284455, -0.17145, 0.214376]
+pitch_rad = -0.436332
+yaw_rad = 3.141592653589793
 
-# Coral tunnel beam break across coral_hold (0.160, 0, 0) starting at y = -0.175 m
-# (outside both coaxial ±0.057 m and sideways-entering ±0.151 m Coral so the ray
-# origin is never swallowed) and offset vertical Algae beam break at y = +0.130 m
-# (stops at z = +0.070 m, clear of both coaxial and sideways Coral, hits Algae at 3.5 cm).
-[[beam_breaks]]
-name = "coral_beam"
+# Four CANranges in the claw's roof, looking down at the Coral. The rays are the
+# sensors' centre lines.
+[[range_sensors]]
+name = "coral_back"
 body = "wrist"
-position_m = [0.160, -0.175, 0.0]
-direction = [0.0, 1.0, 0.0]
-cutoff_m = 0.35
-
-[[beam_breaks]]
-name = "algae_beam"
-body = "wrist"
-position_m = [0.200, 0.130, 0.210]
+position_m = [0.0805, 0.0, -0.0667]
 direction = [0.0, 0.0, -1.0]
-cutoff_m = 0.14
+cutoff_m = 0.5
 
-# One preloaded Coral mounted on wrist at coral_hold (0.160, 0, 0) so at t=0
-# (q=0) it is coaxial with the 3-roller tunnel and claimed by coral_roller
-# (preload_capture=1).
+[[range_sensors]]
+name = "coral_front"
+body = "wrist"
+position_m = [0.2015, 0.0, -0.0667]
+direction = [0.0, 0.0, -1.0]
+cutoff_m = 0.5
+
+[[range_sensors]]
+name = "coral_front_left"
+body = "wrist"
+position_m = [0.2015, 0.1020, -0.0667]
+direction = [0.0, 0.0, -1.0]
+cutoff_m = 0.5
+
+[[range_sensors]]
+name = "coral_front_right"
+body = "wrist"
+position_m = [0.2015, -0.1020, -0.0667]
+direction = [0.0, 0.0, -1.0]
+cutoff_m = 0.5
+
+# One preloaded Coral lying between the vertical wheels, its rear end just past
+# the rear CANrange, gripped as one picked up is.
 [preload]
 body = "wrist"
+axis = [1.0, 0.0, 0.0]
 positions_m = [
-  [0.160, 0.0, 0.0],
+  [0.21844, 0.0, -0.12992],
 ]
 
-# Reference 3-DOF kinematic poses (shoulder_rad, extension_m, wrist_rad) for
-# Team 2910 Spectre at 22 in (0.5588 m) Reef face standoff, verified for zero
-# floor/chassis collision and joint-limit compliance.
+# Team 2910's published arm poses, as in subsystems/superstructure.toml, checked
+# here for joint range and chassis clearance.
 [kinematics.poses.STOW]
-shoulder_rad = 0.785
-extension_m = 0.000
-wrist_rad = 1.350
+shoulder_rad = 0.000000
+extension_m = 0.000000
+wrist_rad = 2.181662
 
 [kinematics.poses.CORAL_GROUND_INTAKE]
-shoulder_rad = -0.030
-extension_m = 0.080
-wrist_rad = -0.950
+shoulder_rad = 0.000000
+extension_m = 0.000000
+wrist_rad = -0.034907
+
+[kinematics.poses.MARK_PUNCH]
+shoulder_rad = 0.000000
+extension_m = 0.000000
+wrist_rad = 0.349066
+
+[kinematics.poses.CORAL_GROUND_HORIZONTAL]
+shoulder_rad = 0.052360
+extension_m = 0.000000
+wrist_rad = -0.174533
 
 [kinematics.poses.CORAL_STATION]
-shoulder_rad = 0.750
-extension_m = 0.168
-wrist_rad = 0.210
+shoulder_rad = 1.204277
+extension_m = 0.142240
+wrist_rad = -0.541052
 
 [kinematics.poses.CORAL_L1]
-shoulder_rad = 0.283
-extension_m = 0.204
-wrist_rad = 0.066
+shoulder_rad = 0.610865
+extension_m = 0.000000
+wrist_rad = -0.139626
 
 [kinematics.poses.CORAL_L2]
-shoulder_rad = 0.579
-extension_m = 0.119
-wrist_rad = 0.381
+shoulder_rad = 0.663225
+extension_m = 0.240030
+wrist_rad = 2.059489
 
 [kinematics.poses.CORAL_L3]
-shoulder_rad = 0.908
-extension_m = 0.396
-wrist_rad = 0.052
+shoulder_rad = 0.977384
+extension_m = 0.482600
+wrist_rad = 1.658063
 
 [kinematics.poses.CORAL_L4]
-shoulder_rad = 1.167
-extension_m = 1.159
-wrist_rad = -1.167
+shoulder_rad = 1.230457
+extension_m = 1.009650
+wrist_rad = 0.698132
 
 [kinematics.poses.ALGAE_GROUND]
-shoulder_rad = -0.030
-extension_m = 0.070
-wrist_rad = -0.400
+shoulder_rad = 0.558505
+extension_m = 0.000000
+wrist_rad = -1.483530
 
 [kinematics.poses.ALGAE_REEF_L2]
-shoulder_rad = 0.672
-extension_m = 0.271
-wrist_rad = -0.672
+shoulder_rad = 1.005310
+extension_m = 0.279400
+wrist_rad = -1.134464
 
 [kinematics.poses.ALGAE_REEF_L3]
-shoulder_rad = 0.934
-extension_m = 0.561
-wrist_rad = -0.934
+shoulder_rad = 1.137955
+extension_m = 0.609600
+wrist_rad = -1.221730
 
 [kinematics.poses.ALGAE_PROCESSOR]
-shoulder_rad = -0.030
-extension_m = 0.020
-wrist_rad = 0.030
+shoulder_rad = 0.000000
+extension_m = 0.000000
+wrist_rad = 0.436332
 
 [kinematics.poses.ALGAE_BARGE]
-shoulder_rad = 1.197
-extension_m = 0.922
-wrist_rad = -0.237
+shoulder_rad = 1.570796
+extension_m = 1.028700
+wrist_rad = -0.349066
+
+[kinematics.poses.HOLD_CORAL]
+shoulder_rad = 1.230457
+extension_m = 0.000000
+wrist_rad = 1.396263
+
+[kinematics.poses.HOLD_ALGAE]
+shoulder_rad = 1.570796
+extension_m = 0.000000
+wrist_rad = -0.349066

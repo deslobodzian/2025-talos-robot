@@ -1,7 +1,7 @@
 #pragma once
 
 // The 2025 game (REEFSCAPE) on the reefscape_2025 field model, as GameRules
-// (REQ-DEV-57, REQ-R2): Coral L1-L4 scoring on Blue/Red Reefs (keeping scored
+// (REQ-DEV-62, REQ-R2): Coral L1-L4 scoring on Blue/Red Reefs (keeping scored
 // Coral visible in play unless bumped), Reef Algae strip detection, Processor
 // (6 pts) and Barge Net (4 pts) Algae scoring (parking scored Algae out of
 // play), robot preload_0 placement, Coral Station reserve feed, out-of-bounds

@@ -40,6 +40,16 @@ class Superstructure {
                                 double fallback);
 
   const PoseSetpoint& PoseForGoal(SuperstructureGoal goal) const noexcept;
+  // The goal's pose, or the hold pose when a piece is already in the claw and
+  // the goal is to fetch one or to stow.
+  const PoseSetpoint& PoseWithPiece(SuperstructureGoal goal,
+                                    ManipulatorCmd coral_cmd, bool has_coral,
+                                    bool has_coral_horizontal,
+                                    bool has_algae) const noexcept;
+  end_effector::IntakeMode ModeFor(SuperstructureGoal goal,
+                                   ManipulatorCmd coral_cmd,
+                                   ManipulatorCmd algae_cmd, bool has_algae,
+                                   bool arm_arrived) noexcept;
   bool UpdateBeamDebounce(
       bool raw, std::uint64_t now_ns,
       std::optional<std::uint64_t>& since_ns) const noexcept;
@@ -68,15 +78,28 @@ class Superstructure {
   double pose_match_extension_tolerance_m_{0.0};
   double pose_match_wrist_tolerance_rad_{0.0};
 
-  double coral_intake_velocity_rps_{0.0};
-  double coral_eject_velocity_rps_{0.0};
-  double coral_hold_velocity_rps_{0.0};
-  double algae_intake_velocity_rps_{0.0};
-  double algae_eject_velocity_rps_{0.0};
-  double algae_hold_velocity_rps_{0.0};
+  double branch_clear_min_extension_m_{0.0};
+  double branch_clear_min_retract_m_{0.0};
+  double branch_clear_front_rad_{0.0};
+  double branch_clear_back_rad_{0.0};
+  double branch_clear_tolerance_rad_{0.0};
+  double algae_wrist_follow_rad_{0.0};
+  double max_collect_extension_m_{0.0};
+
   std::uint64_t piece_debounce_ns_{0};
   std::optional<std::uint64_t> coral_beam_since_ns_{};
   std::optional<std::uint64_t> algae_beam_since_ns_{};
+  // A Coral counts as held once seated, and until every CANrange loses it.
+  bool coral_seated_{false};
+  // The goal the arm has reached since it was set.
+  std::optional<SuperstructureGoal> arrived_goal_{};
+  // Which piece the present EJECT is for, so that losing sight of it partway
+  // out does not turn the rollers to the other piece's direction.
+  bool ejecting_{false};
+  bool ejecting_algae_{false};
+  // Shoulder angle kept while the extension retracts.
+  std::optional<double> shoulder_hold_rad_{};
+  std::optional<double> algae_wrist_hold_rad_{};
 
   PoseSetpoint stow_pose_{};
   PoseSetpoint coral_ground_intake_pose_{};
@@ -90,6 +113,10 @@ class Superstructure {
   PoseSetpoint algae_reef_l3_pose_{};
   PoseSetpoint algae_processor_pose_{};
   PoseSetpoint algae_barge_pose_{};
+  PoseSetpoint coral_ground_horizontal_pose_{};
+  PoseSetpoint mark_punch_pose_{};
+  PoseSetpoint hold_coral_pose_{};
+  PoseSetpoint hold_algae_pose_{};
 };
 
 }  // namespace superstructure

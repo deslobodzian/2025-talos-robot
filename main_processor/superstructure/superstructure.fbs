@@ -12,7 +12,10 @@ enum SuperstructureGoal : ubyte {
   ALGAE_REEF_L2 = 8,
   ALGAE_REEF_L3 = 9,
   ALGAE_PROCESSOR = 10,
-  ALGAE_BARGE = 11
+  ALGAE_BARGE = 11,
+  CORAL_GROUND_HORIZONTAL = 12,
+  // Claw raised to knock over a Coral standing on a floor mark.
+  MARK_PUNCH = 13
 }
 
 enum ManipulatorCmd : ubyte {
@@ -22,7 +25,8 @@ enum ManipulatorCmd : ubyte {
 }
 
 // Desired superstructure pose and Coral/Algae manipulator actions on
-// /superstructure/target/<source>.
+// /superstructure/target/<source>. The node picks the intake mode from these,
+// the goal and the piece it holds.
 struct SuperstructureTarget {
   goal:SuperstructureGoal;
   coral_cmd:ManipulatorCmd;
@@ -30,6 +34,8 @@ struct SuperstructureTarget {
 }
 
 // Coordinated superstructure state published every tick on /superstructure/state.
+// has_coral is a Coral fully drawn in (the rear CANrange saw it, or it lies
+// across the claw), not one still entering the mouth.
 struct SuperstructureState {
   timestamp_ns:ulong;
   goal:SuperstructureGoal;
@@ -39,4 +45,5 @@ struct SuperstructureState {
   has_algae:bool;
   transit_safe:bool;
   enabled:bool;
+  has_coral_horizontal:bool;
 }

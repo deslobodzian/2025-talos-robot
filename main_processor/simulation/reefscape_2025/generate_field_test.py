@@ -33,6 +33,12 @@ class GenerateFieldTest(unittest.TestCase):
         self.assertEqual(first, generate_field.build_glb(tags))
         self.assertEqual(first[:4], b"glTF")
 
+    def test_checked_in_glb_is_what_the_generator_writes(self):
+        resolver = runfiles.Create()
+        tags = resolver.Rlocation(os.environ["TAGS_JSON"])
+        with open(resolver.Rlocation(os.environ["FIELD_GLB"]), "rb") as handle:
+            self.assertEqual(handle.read(), generate_field.build_glb(tags))
+
     def test_reordered_tags_produce_identical_xml_and_glb(self):
         tags = runfiles.Create().Rlocation(os.environ["TAGS_JSON"])
         with open(tags, encoding="utf-8") as handle:
@@ -69,20 +75,27 @@ class GenerateFieldTest(unittest.TestCase):
                 any(forbidden in n for n in geom_names),
                 f"unexpected fake reef geometry matching {forbidden!r}",
             )
-        # Coral 00 has 1 visual cylinder geom + 12 colliding wall staves.
+        # Coral 00 has 1 visual cylinder, 12 colliding wall staves, and the smooth
+        # cylinder a robot's grip surfaces push on.
         coral0 = worldbody.find("body[@name='coral_00']")
         self.assertIsNotNone(coral0)
         coral_geoms = coral0.findall("geom")
-        self.assertEqual(len(coral_geoms), 13)
+        self.assertEqual(len(coral_geoms), 14)
         self.assertEqual(coral_geoms[0].attrib["name"], "coral_00_geom")
         self.assertEqual(coral_geoms[0].attrib["type"], "cylinder")
         self.assertEqual(coral_geoms[0].attrib["contype"], "0")
         self.assertEqual(coral_geoms[0].attrib["conaffinity"], "0")
-        for idx, wall in enumerate(coral_geoms[1:]):
+        for idx, wall in enumerate(coral_geoms[1:13]):
             self.assertEqual(wall.attrib["name"], f"coral_00_wall_{idx:02d}")
             self.assertEqual(wall.attrib["type"], "box")
             self.assertEqual(wall.attrib["contype"], "2")
             self.assertEqual(wall.attrib["conaffinity"], "15")
+        grip = coral_geoms[13]
+        self.assertEqual(grip.attrib["name"], "coral_00_grip")
+        self.assertEqual(grip.attrib["type"], "cylinder")
+        self.assertEqual(grip.attrib["contype"], "32")
+        self.assertEqual(grip.attrib["conaffinity"], "0")
+        self.assertEqual(grip.attrib["mass"], "0")
 
     def test_rejects_non_finite_tag_inputs(self):
         with tempfile.TemporaryDirectory() as tmp:

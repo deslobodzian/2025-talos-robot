@@ -17,7 +17,7 @@ autonomous = ["super", "auto"]
 # Team 2910 Spectre 2-stage cascade telescoping extension: gear = 2.507.
 [motors.extension_leader]
 type = "TalonFX"
-bus = "rio"
+bus = "can_s2"
 can_id = 11
 motor_type = "kraken_x60"
 foc = true
@@ -35,7 +35,7 @@ slot0 = { p = 18.0, i = 0.0, d = 0.4, s = 0.05, v = 0.31, a = 0.01, g = 0.0 }
 
 [motors.extension_follower]
 type = "TalonFX"
-bus = "rio"
+bus = "can_s2"
 can_id = 12
 follow = "extension_leader"
 oppose_master = false

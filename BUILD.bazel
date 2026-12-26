@@ -20,8 +20,6 @@ talos_sim(
     config = "//main_processor/configuration:robot_physics_sim.toml",
     data = CONFIG_FILES + [
         ":studio_webroot",
-        "//main_processor/configuration:robot_glb",
-        "//main_processor/simulation/reefscape_2025:reefscape_2025_glb",
         "//main_processor/simulation/reefscape_2025:sim_gateway",
         "@talos//studio/bridge:studio_bridge",
     ],

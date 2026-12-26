@@ -27,6 +27,7 @@ cc_library(
         "@talos//talOS/configuration:field_config",
         "@talos//talOS/devices",
         "@talos//talOS/msgs:geometry",
+        "@talos//talOS/msgs:world",
         "@talos//talOS/node",
     ],
 )

@@ -1,4 +1,4 @@
-// Drivetrain node tests: actuator node test matrix (docs/TESTING.md §7),
+// Drivetrain node tests: actuator node test matrix (check_node_matrix.py),
 // target-lane and feedback-gate wiring, and binary --describe/--sim/--replay.
 // Deep kinematics, slew, and continuity-anchor tests live in
 // @talos//frc/drivetrain:swerve_drivetrain_test.
@@ -29,6 +29,7 @@
 #include "frc/kinematics/geometry.h"
 #include "main_processor/testing/node_binary_test_support.h"
 #include "talOS/configuration/config_parser.h"
+#include "talOS/configuration/config_toml.h"
 #include "talOS/devices/testing.h"
 #include "talOS/introspection/describe.h"
 #include "talOS/node/allocation_probe.h"
@@ -48,7 +49,7 @@ constexpr double kTauRad = 2.0 * std::numbers::pi;
 constexpr double kTestVxMps = 1.0;
 constexpr double kDemandTolRps = 1e-9;
 
-std::string Runfile(const char *env) {
+std::string Runfile(const char* env) {
   return talos::testing::RunfileFromEnv(env);
 }
 
@@ -64,15 +65,15 @@ SwerveGeometry Geometry() {
 
 using Result = robot_testing::NodeRunResult;
 
-Result RunNode(const std::string &args) {
+Result RunNode(const std::string& args) {
   return robot_testing::RunNodeFromEnv(args);
 }
 
 // Writes a scratch copy of testdata/robot.toml with the first `find` in
 // drivetrain.toml replaced by `replace`, under TEST_TMPDIR.
-std::string ConfigEdited(const std::string &find, const std::string &replace) {
+std::string ConfigEdited(const std::string& find, const std::string& replace) {
   const std::filesystem::path source = ConfigPath();
-  const char *tmp = std::getenv("TEST_TMPDIR");
+  const char* tmp = std::getenv("TEST_TMPDIR");
   const std::filesystem::path dir =
       std::filesystem::path{tmp != nullptr ? tmp : "/tmp"} /
       "drivetrain_node_config";
@@ -91,7 +92,7 @@ std::string ConfigEdited(const std::string &find, const std::string &replace) {
   return (dir / "robot.toml").string();
 }
 
-geometry::SwerveModulePosition Module(const DrivetrainState &state,
+geometry::SwerveModulePosition Module(const DrivetrainState& state,
                                       std::size_t i) {
   switch (i) {
     case 0:
@@ -116,8 +117,8 @@ class DrivetrainTest : public ::testing::Test {
     sim.step(10ms);
   }
 
-  void Hold(const ChassisTarget &target, std::chrono::milliseconds duration,
-            const char *source = "teleop") {
+  void Hold(const ChassisTarget& target, std::chrono::milliseconds duration,
+            const char* source = "teleop") {
     for (auto t = 0ms; t < duration; t += 20ms) {
       talos::testing::PublishTarget(sim, "drivetrain", source, target);
       sim.step(20ms);
@@ -130,19 +131,19 @@ class DrivetrainTest : public ::testing::Test {
     return state.value_or(DrivetrainState{});
   }
 
-  talos::hardware::MotorRequest Request(const std::string &device) const {
+  talos::hardware::MotorRequest Request(const std::string& device) const {
     return hw.motor_request("drivetrain", device);
   }
 
   void ExpectNeutral() const {
-    for (const SwerveModule &module : geometry.modules) {
+    for (const SwerveModule& module : geometry.modules) {
       EXPECT_EQ(Request(module.drive).mode, Mode::kNeutral) << module.name;
       EXPECT_EQ(Request(module.steer).mode, Mode::kNeutral) << module.name;
     }
   }
 
   void ExpectAppliedNeutral() const {
-    for (const SwerveModule &module : geometry.modules) {
+    for (const SwerveModule& module : geometry.modules) {
       EXPECT_EQ(hw.applied_motor("drivetrain", module.drive).mode,
                 Mode::kNeutral)
           << module.name;
@@ -164,7 +165,7 @@ class DrivetrainTest : public ::testing::Test {
   }
 
   Sim sim;
-  Drivetrain &drivetrain = sim.add<Drivetrain>("drivetrain");
+  Drivetrain& drivetrain = sim.add<Drivetrain>("drivetrain");
   SimHardware hw{sim};
   const SwerveGeometry geometry = Geometry();
 };
@@ -175,7 +176,7 @@ TEST_F(DrivetrainTest, DrivesAtALiveLane) {
   Hold(ChassisTarget{kTestVxMps, 0.0, 0.0}, 40ms);
   const double expected_rps =
       kTestVxMps / (kTauRad * geometry.modules[0].wheel_radius_m);
-  for (const SwerveModule &module : geometry.modules) {
+  for (const SwerveModule& module : geometry.modules) {
     EXPECT_EQ(Request(module.drive).mode, Mode::kVelocity) << module.name;
     EXPECT_NEAR(Request(module.drive).demand, expected_rps, kDemandTolRps)
         << module.name;
@@ -205,7 +206,7 @@ TEST_F(DrivetrainTest, StaleLaneGoesNeutral) {
   Teleop();
   Hold(ChassisTarget{kTestVxMps, 0.0, 0.0}, 40ms);
   sim.step(75ms);  // last publication is 95 ms old: still fresh
-  for (const SwerveModule &module : geometry.modules) {
+  for (const SwerveModule& module : geometry.modules) {
     ASSERT_EQ(Request(module.drive).mode, Mode::kVelocity) << module.name;
   }
   sim.step(5ms);  // exactly command_timeout_us
@@ -299,7 +300,7 @@ TEST_F(DrivetrainTest, NonFiniteDemandGoesNeutral) {
   constexpr double kNaN = std::numeric_limits<double>::quiet_NaN();
   constexpr double kInf = std::numeric_limits<double>::infinity();
   Teleop();
-  for (const ChassisTarget &bad :
+  for (const ChassisTarget& bad :
        {ChassisTarget{kNaN, 0.0, 0.0}, ChassisTarget{0.0, kNaN, 0.0},
         ChassisTarget{0.0, 0.0, kNaN}, ChassisTarget{kInf, 0.0, 0.0},
         ChassisTarget{0.0, -kInf, 0.0}, ChassisTarget{0.0, 0.0, kInf}}) {
@@ -378,11 +379,11 @@ TEST_F(DrivetrainTest, UpdateDoesNotAllocate) {
 // REQ-CONTRACT-18
 TEST(DrivetrainParameters, BadParameterFailsConstruction) {
   struct Row {
-    const char *find;
-    const char *replace;
-    const char *key;
+    const char* find;
+    const char* replace;
+    const char* key;
   };
-  for (const Row &row : {
+  for (const Row& row : {
            Row{"wheel_radius_m = 0.0508\n", "", "wheel_radius_m"},
            Row{"wheel_radius_m = 0.0508", "wheel_radius_m = 0",
                "wheel_radius_m"},
@@ -399,7 +400,7 @@ TEST(DrivetrainParameters, BadParameterFailsConstruction) {
     try {
       sim.add<Drivetrain>("drivetrain");
       ADD_FAILURE() << "accepted";
-    } catch (const std::invalid_argument &error) {
+    } catch (const std::invalid_argument& error) {
       EXPECT_NE(std::string{error.what()}.find(row.key), std::string::npos)
           << error.what();
     }
@@ -417,13 +418,14 @@ TEST(DrivetrainBinary, DescribeDeclaresGeometryKeysAndStateEndpoint) {
       << describe.output;
   ASSERT_TRUE(description.params.has_value()) << describe.output;
   std::vector<std::string> declared;
-  for (const auto &read : *description.params) {
+  for (const auto& read : *description.params) {
     if (read.subsystem == "drivetrain") declared.push_back(read.key);
   }
   const auto config = Config();
-  const toml::table *table = config.GetSubsystemTable("drivetrain", "geometry");
+  const toml::table* table =
+      talos::config::GetSubsystemTable(config, "drivetrain", "geometry");
   ASSERT_NE(table, nullptr);
-  for (const auto &[key, value] : *table) {
+  for (const auto& [key, value] : *table) {
     if (key.str() != "modules") {
       const std::string full = "geometry." + std::string{key.str()};
       EXPECT_NE(std::find(declared.begin(), declared.end(), full),
@@ -431,9 +433,9 @@ TEST(DrivetrainBinary, DescribeDeclaresGeometryKeysAndStateEndpoint) {
           << full;
       continue;
     }
-    const toml::array &modules = *value.as_array();
+    const toml::array& modules = *value.as_array();
     for (std::size_t i = 0; i < modules.size(); ++i) {
-      for (const auto &[field, _] : *modules[i].as_table()) {
+      for (const auto& [field, _] : *modules[i].as_table()) {
         const std::string full = "geometry.modules[" + std::to_string(i) +
                                  "]." + std::string{field.str()};
         EXPECT_NE(std::find(declared.begin(), declared.end(), full),
@@ -444,7 +446,7 @@ TEST(DrivetrainBinary, DescribeDeclaresGeometryKeysAndStateEndpoint) {
   }
   const bool publishes_state =
       std::any_of(description.sources.begin(), description.sources.end(),
-                  [](const auto &src) {
+                  [](const auto& src) {
                     return src.kind == talos::event::SourceKind::SENDER &&
                            src.name == topics::kState;
                   });
@@ -452,7 +454,7 @@ TEST(DrivetrainBinary, DescribeDeclaresGeometryKeysAndStateEndpoint) {
 }
 
 TEST(DrivetrainBinary, LoggedSimRunReplaysWithoutDivergence) {
-  const char *tmp = std::getenv("TEST_TMPDIR");
+  const char* tmp = std::getenv("TEST_TMPDIR");
   const std::string log =
       std::string{tmp != nullptr ? tmp : "/tmp"} + "/drivetrain_node_test.tlog";
   const Result run = RunNode("--sim --duration-s 1 --log '" + log + "'");

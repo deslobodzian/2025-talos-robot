@@ -65,17 +65,23 @@ constexpr double kAlgaeStripDisplacementM = 0.25;
 
 // Coral Station reserve feed timing, clearance, and robot proximity gate.
 // Human player feeds once the robot docks within 1.05 m of the chute site
-// (dock pose is ~0.76 m) rather than dropping early into empty air during approach.
+// (dock pose is ~0.76 m) rather than dropping early into empty air during
+// approach.
 constexpr double kStationFeedIntervalS = 1.5;
 constexpr double kStationClearanceRadiusM = 0.45;
 constexpr double kStationFeedRangeM = 1.05;
+// The player lets go once the robot has all but stopped: a Coral takes about a
+// second to slide down, and would land beside a robot still on its way in.
+constexpr double kStationFeedMaxRobotSpeedMps = 0.25;
+// How far along the opening from its middle a Coral still clears both posts.
+constexpr double kStationFeedHalfSpanM = 0.80;
 
 // Out-of-bounds return lift above floor plane.
 constexpr double kReturnLiftM = 0.001;
 
-// Off-field parking row for scored Algae & reserve Coral.
-constexpr double kParkBaseXM = -2.0;
-constexpr double kParkBaseYM = -2.5;
+// Off-field parking row for scored Algae, beyond the Blue wall's corner.
+constexpr double kParkBeyondXM = 2.0;
+constexpr double kParkBeyondYM = 2.5;
 constexpr double kParkPitchM = 0.45;
 constexpr double kParkZM = 0.25;
 
@@ -84,6 +90,10 @@ constexpr std::array<std::string_view, 3> kCoralRanges = {
 constexpr std::array<std::string_view, 4> kAlgaeRanges = {
     "algae_blue_reef", "algae_red_reef", "algae_blue_mark", "algae_red_mark"};
 constexpr std::string_view kCoralReserveRange = "coral_reserve";
+
+// Contact bits of the pieces' `grip` geoms, which only a claw touches
+// (generate_field.py CORAL_GRIP_CONTYPE, ALGAE_GRIP_CONTYPE).
+constexpr int kGripContypes = 32 | 64;
 
 constexpr int kFreeJointQposSize = 7;
 constexpr int kFreeJointDofSize = 6;
@@ -130,9 +140,34 @@ class Reefscape2025RulesImpl final : public Reefscape2025Rules {
     }
     return true;
   }
+  bool IsBodyCarriedByRobot(int body_id) const noexcept override {
+    return body_id > 0 && static_cast<std::size_t>(body_id) < touch_.size() &&
+           touch_[static_cast<std::size_t>(body_id)].gripped;
+  }
 
  private:
-  bool IsPieceHeld(const mjModel& model, const mjData& data, int body_id) const;
+  // What a piece's contacts of the last step were with.
+  struct PieceTouch {
+    bool robot{false};    // any part of a robot
+    bool gripped{false};  // a robot's claw
+    bool field{false};    // carpet or field structure
+  };
+
+  bool IsPiece(int body_id) const {
+    return body_kind_idx_[static_cast<std::size_t>(body_id)].first !=
+           BodyKind::kNone;
+  }
+  void UpdateTouch(const mjModel& model, const mjData& data);
+  // Held off the field by the rollers.
+  bool IsPieceHeld(int body_id) const {
+    const PieceTouch& t = touch_[static_cast<std::size_t>(body_id)];
+    return t.gripped && !t.field;
+  }
+  // The manual scores no piece an alliance's robot still touches.
+  bool IsTouchedByRobot(int body_id) const {
+    return touch_[static_cast<std::size_t>(body_id)].robot;
+  }
+  void PlacePreload(mjData& data, std::size_t preload);
   void UnlatchCoral(std::size_t k);
   void LatchCoral(std::size_t k, int site_idx, bool is_auto);
   void ScoreAlgae(mjData& data, std::size_t k, std::size_t alliance,
@@ -141,7 +176,7 @@ class Reefscape2025RulesImpl final : public Reefscape2025Rules {
   void RecoverOutOfBounds(mjData& data);
   void ReturnPieceToField(mjData& data, int qpos, int dof, double z_m,
                           double clearance_r_m);
-  void RefreshCounts(const mjModel& model, const mjData& data);
+  void RefreshCounts();
 
   uint64_t seed_{0};
   FrcMatchClock clock_{MatchTimingConfig{kAutoDurationUs, kTeleopDurationUs}};
@@ -185,6 +220,8 @@ class Reefscape2025RulesImpl final : public Reefscape2025Rules {
   int robot_body_{-1};
   int robot_qpos_{-1};
   std::vector<RobotRef> robots_;
+  std::vector<uint8_t> is_robot_root_;  // by body id
+  std::vector<PieceTouch> touch_;       // by body id
   std::size_t oob_slot_cursor_{0};
 
   std::array<uint32_t, kAlliancesCount> points_{0, 0};
@@ -258,7 +295,7 @@ void Reefscape2025RulesImpl::Attach(const mjModel& model, mjData& data) {
 
   double field_length_m = kDefaultFieldLengthM;
   double field_width_m = kDefaultFieldWidthM;
-  ReadFieldExtents(model, data, field_length_m, field_width_m);
+  ReadFieldExtents(model, field_length_m, field_width_m);
 
   std::vector<SiteVolume> reef_sites;
   std::array<std::array<double, 2>, kAlliancesCount> reef_centres{};
@@ -371,6 +408,13 @@ void Reefscape2025RulesImpl::Attach(const mjModel& model, mjData& data) {
   robot_body_ = robot_body;
   robot_qpos_ = robot_qpos;
   robots_ = std::move(robots);
+  is_robot_root_.assign(static_cast<std::size_t>(model.nbody), 0);
+  for (const RobotRef& robot : robots_) {
+    is_robot_root_[static_cast<std::size_t>(model.body_rootid[robot.body_id])] =
+        1;
+  }
+  touch_.assign(static_cast<std::size_t>(model.nbody), PieceTouch{});
+  for (std::size_t i = 0; i < preload_count_; ++i) PlacePreload(data, i);
   oob_slot_cursor_ = 0;
 
   points_ = {0, 0};
@@ -381,33 +425,44 @@ void Reefscape2025RulesImpl::Attach(const mjModel& model, mjData& data) {
   algae_stripped_counts_ = {0, 0};
   oob_returned_count_ = 0;
   clock_.Reset();
-  RefreshCounts(model, data);
+  RefreshCounts();
 }
 
-bool Reefscape2025RulesImpl::IsPieceHeld(const mjModel& model,
-                                         const mjData& data,
-                                         int body_id) const {
-  if (body_id <= 0 || body_id >= model.nbody ||
-      model.body_geomnum[body_id] < 1) {
-    return false;
-  }
-  // Grasp-mode manipulators hold pieces via per-mjData body-pair contact
-  // ignores (e.g. Spectre's 3-roller Coral/Algae claw).
-  if (BodyHasAnyContactIgnore(data, body_id)) {
-    return true;
-  }
-  // Hollow Coral carries a visual-only cylinder at geom 0 (static contype == 0)
-  // followed by 12 colliding wall staves, so inspect colliding geoms only.
-  const int first_geom = model.body_geomadr[body_id];
-  const int end_geom = std::min(first_geom + model.body_geomnum[body_id],
-                                static_cast<int>(model.ngeom));
-  for (int g = first_geom; g < end_geom; ++g) {
-    if (model.geom_contype[g] == 0) continue;
-    if (GetEffectiveGeomContact(model, data, g).contype == 0) {
-      return true;
+void Reefscape2025RulesImpl::UpdateTouch(const mjModel& model,
+                                         const mjData& data) {
+  std::fill(touch_.begin(), touch_.end(), PieceTouch{});
+  for (int i = 0; i < data.ncon; ++i) {
+    const mjContact& contact = data.contact[i];
+    if (contact.exclude != 0) continue;
+    for (int side = 0; side < 2; ++side) {
+      const int piece_geom = contact.geom[side];
+      const int other_geom = contact.geom[1 - side];
+      if (piece_geom < 0 || other_geom < 0) continue;
+      const int piece = model.geom_bodyid[piece_geom];
+      if (!IsPiece(piece)) continue;
+      PieceTouch& touch = touch_[static_cast<std::size_t>(piece)];
+      const int root = model.body_rootid[model.geom_bodyid[other_geom]];
+      if (root == 0) {
+        touch.field = true;
+      } else if (is_robot_root_[static_cast<std::size_t>(root)] != 0) {
+        touch.robot = true;
+        touch.gripped |= (model.geom_contype[piece_geom] & kGripContypes) != 0;
+      }
     }
   }
-  return false;
+}
+
+// Lays the preloaded Coral along the site's z axis; PlacePreloads sets only its
+// position.
+void Reefscape2025RulesImpl::PlacePreload(mjData& data, std::size_t preload) {
+  const int site = preload_site_ids_[preload];
+  if (site < 0) return;
+  const PieceBody& coral =
+      corals_[static_cast<std::size_t>(coral_reserve_first_) + preload];
+  const mjtNum* pos = At(data.site_xpos, 3, site);
+  ParkPiece(data, coral.qpos, coral.dof, pos[0], pos[1], pos[2]);
+  mju_mat2Quat(data.qpos + coral.qpos + kQuatWOffset,
+               At(data.site_xmat, 9, site));
 }
 
 void Reefscape2025RulesImpl::UnlatchCoral(std::size_t k) {
@@ -467,8 +522,10 @@ void Reefscape2025RulesImpl::ScoreAlgae(mjData& data, std::size_t k,
   } else {
     ++barge_counts_[alliance];
   }
-  const double park_x = kParkBaseXM - static_cast<double>(k) * kParkPitchM;
-  ParkPiece(data, algae_[k].qpos, algae_[k].dof, park_x, kParkBaseYM, kParkZM);
+  ParkPiece(data, algae_[k].qpos, algae_[k].dof,
+            0.5 * field_length_m_ + kParkBeyondXM +
+                static_cast<double>(k) * kParkPitchM,
+            0.5 * field_width_m_ + kParkBeyondYM, kParkZM);
 }
 
 void Reefscape2025RulesImpl::FeedStations(mjData& data, uint64_t step) {
@@ -479,13 +536,25 @@ void Reefscape2025RulesImpl::FeedStations(mjData& data, uint64_t step) {
     StationSite& st = stations_[s];
     if (step < st.cooldown_until_step) continue;
 
+    // The human player feeds in front of the robot, anywhere along the opening.
+    std::array<double, 3> feed = st.pos;
     bool robot_in_range = false;
     for (const RobotRef& r : robots_) {
       const mjtNum* rp =
           (r.qpos >= 0) ? (data.qpos + r.qpos) : (data.xpos + 3 * r.body_id);
       if (!AllFinite(rp, 2)) continue;
-      const double dx = rp[0] - st.pos[0];
-      const double dy = rp[1] - st.pos[1];
+      if (r.dof >= 0 && !(std::hypot(data.qvel[r.dof], data.qvel[r.dof + 1]) <=
+                          kStationFeedMaxRobotSpeedMps)) {
+        continue;
+      }
+      const double along =
+          std::clamp((rp[0] - st.pos[0]) * st.lateral[0] +
+                         (rp[1] - st.pos[1]) * st.lateral[1],
+                     -kStationFeedHalfSpanM, kStationFeedHalfSpanM);
+      feed = {st.pos[0] + along * st.lateral[0],
+              st.pos[1] + along * st.lateral[1], st.pos[2]};
+      const double dx = rp[0] - feed[0];
+      const double dy = rp[1] - feed[1];
       if (dx * dx + dy * dy <= range_sq) {
         robot_in_range = true;
         break;
@@ -498,10 +567,13 @@ void Reefscape2025RulesImpl::FeedStations(mjData& data, uint64_t step) {
       if (coral_status_[k] != PieceStatus::kInPlay) continue;
       const mjtNum* p = data.qpos + corals_[k].qpos;
       if (!AllFinite(p, 3)) continue;
-      const double dx = p[0] - st.pos[0];
-      const double dy = p[1] - st.pos[1];
-      const double dz = p[2] - st.pos[2];
-      if (dx * dx + dy * dy + dz * dz < clear_sq) {
+      const double dx = p[0] - feed[0];
+      const double dy = p[1] - feed[1];
+      const double dz = p[2] - feed[2];
+      const double dist_sq = dx * dx + dy * dy + dz * dz;
+      // Nor does the player feed a robot that already has a Coral.
+      if (dist_sq < clear_sq ||
+          (dist_sq < range_sq && IsPieceHeld(corals_[k].body_id))) {
         occupied = true;
         break;
       }
@@ -520,9 +592,9 @@ void Reefscape2025RulesImpl::FeedStations(mjData& data, uint64_t step) {
 
     const auto idx = static_cast<std::size_t>(next_coral);
     mjtNum* q = data.qpos + corals_[idx].qpos;
-    q[0] = st.pos[0];
-    q[1] = st.pos[1];
-    q[2] = st.pos[2];
+    q[0] = feed[0];
+    q[1] = feed[1];
+    q[2] = feed[2];
     q[kQuatWOffset] = st.coral_quat[0];
     q[kQuatWOffset + 1] = st.coral_quat[1];
     q[kQuatWOffset + 2] = st.coral_quat[2];
@@ -538,10 +610,9 @@ void Reefscape2025RulesImpl::ReturnPieceToField(mjData& data, int qpos, int dof,
                                                 double clearance_r_m) {
   double target_x = 0.0;
   double target_y = 0.0;
-  SelectOobReturnSlot(data, field_length_m_, field_width_m_, robot_body_,
-                      robot_qpos_, reef_centres_, corals_, coral_status_,
-                      algae_, algae_status_, clearance_r_m, oob_slot_cursor_,
-                      target_x, target_y);
+  SelectOobReturnSlot(data, robot_body_, robot_qpos_, reef_centres_, corals_,
+                      coral_status_, algae_, algae_status_, clearance_r_m,
+                      oob_slot_cursor_, target_x, target_y);
   ParkPiece(data, qpos, dof, target_x, target_y, z_m + kReturnLiftM);
 }
 
@@ -565,18 +636,17 @@ void Reefscape2025RulesImpl::RecoverOutOfBounds(mjData& data) {
   }
 }
 
-void Reefscape2025RulesImpl::RefreshCounts(const mjModel& model,
-                                           const mjData& data) {
+void Reefscape2025RulesImpl::RefreshCounts() {
   uint32_t in_play = 0;
   uint16_t held_coral = 0;
   uint16_t held_algae = 0;
   for (std::size_t i = 0; i < corals_.size(); ++i) {
     if (coral_status_[i] == PieceStatus::kInPlay) ++in_play;
-    if (IsPieceHeld(model, data, corals_[i].body_id)) ++held_coral;
+    if (IsPieceHeld(corals_[i].body_id)) ++held_coral;
   }
   for (std::size_t i = 0; i < algae_.size(); ++i) {
     if (algae_status_[i] == PieceStatus::kInPlay) ++in_play;
-    if (IsPieceHeld(model, data, algae_[i].body_id)) ++held_algae;
+    if (IsPieceHeld(algae_[i].body_id)) ++held_algae;
   }
   in_play_count_ = in_play;
   held_coral_count_ = held_coral;
@@ -585,6 +655,7 @@ void Reefscape2025RulesImpl::RefreshCounts(const mjModel& model,
 
 bool Reefscape2025RulesImpl::AfterStep(mjModel& model, mjData& data,
                                        uint64_t step, const MatchInput& input) {
+  UpdateTouch(model, data);
   clock_.Advance(input);
   const MatchPhase phase = clock_.phase();
   const bool scoring_period =
@@ -604,7 +675,7 @@ bool Reefscape2025RulesImpl::AfterStep(mjModel& model, mjData& data,
       continue;
     }
     if (!scoring_period) continue;
-    if (IsPieceHeld(model, data, corals_[k].body_id)) continue;
+    if (IsTouchedByRobot(corals_[k].body_id)) continue;
     const mjtNum* vel = data.qvel + corals_[k].dof;
     if (!AllFinite(vel, 6)) continue;
     const double speed_sq = vel[0] * vel[0] + vel[1] * vel[1] + vel[2] * vel[2];
@@ -646,7 +717,7 @@ bool Reefscape2025RulesImpl::AfterStep(mjModel& model, mjData& data,
   if (scoring_period) {
     for (std::size_t k = 0; k < algae_.size(); ++k) {
       if (algae_status_[k] != PieceStatus::kInPlay) continue;
-      if (IsPieceHeld(model, data, algae_[k].body_id)) continue;
+      if (IsTouchedByRobot(algae_[k].body_id)) continue;
       const mjtNum* pos = data.qpos + algae_[k].qpos;
       for (std::size_t a = 0; a < kAlliancesCount; ++a) {
         if (PointInVolume(processor_sites_[a], pos, 0.0)) {
@@ -669,12 +740,12 @@ bool Reefscape2025RulesImpl::AfterStep(mjModel& model, mjData& data,
   // 5. Out-of-bounds piece recovery.
   RecoverOutOfBounds(data);
 
-  RefreshCounts(model, data);
+  RefreshCounts();
   return true;
 }
 
 #ifdef TALOS_WORLD_RULES_HAS_RESET
-void Reefscape2025RulesImpl::Reset(const mjModel& model, mjData& data,
+void Reefscape2025RulesImpl::Reset(const mjModel& /*model*/, mjData& data,
                                    uint64_t /*seed*/) {
   for (std::size_t i = 0; i < corals_.size(); ++i) {
     std::copy_n(coral_init_qpos_[i].begin(), kFreeJointQposSize,
@@ -699,15 +770,11 @@ void Reefscape2025RulesImpl::Reset(const mjModel& model, mjData& data,
   for (StationSite& st : stations_) st.cooldown_until_step = 0;
 
   for (std::size_t i = 0; i < preload_count_; ++i) {
-    const int sid = preload_site_ids_[i];
-    if (sid < 0) continue;
-    const mjtNum* pos = At(data.site_xpos, 3, sid);
-    const std::size_t c_idx =
-        static_cast<std::size_t>(coral_reserve_first_) + i;
-    ParkPiece(data, corals_[c_idx].qpos, corals_[c_idx].dof, pos[0], pos[1],
-              pos[2]);
-    coral_status_[c_idx] = PieceStatus::kInPlay;
+    PlacePreload(data, i);
+    coral_status_[static_cast<std::size_t>(coral_reserve_first_) + i] =
+        PieceStatus::kInPlay;
   }
+  std::fill(touch_.begin(), touch_.end(), PieceTouch{});
 
   points_ = {0, 0};
   auto_points_ = {0, 0};
@@ -718,7 +785,7 @@ void Reefscape2025RulesImpl::Reset(const mjModel& model, mjData& data,
   oob_slot_cursor_ = 0;
   oob_returned_count_ = 0;
   clock_.Reset();
-  RefreshCounts(model, data);
+  RefreshCounts();
 }
 #endif
 

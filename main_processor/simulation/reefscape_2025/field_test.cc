@@ -30,8 +30,6 @@ namespace {
 
 constexpr double kFieldLengthM = 17.548225;
 constexpr double kFieldWidthM = 8.0518;
-constexpr double kCentreXM = kFieldLengthM / 2.0;
-constexpr double kCentreYM = kFieldWidthM / 2.0;
 constexpr double kTimestepS = 0.0025;
 constexpr double kMaxInitialPenetrationM = 0.002;
 constexpr double kPoseTolM = 0.001;
@@ -40,7 +38,9 @@ constexpr int kTagCount = 22;
 constexpr int kCoralCount = 31;
 constexpr int kAlgaeCount = 18;
 constexpr int kCoralStaveCount = 12;
-constexpr int kCoralGeomCount = 1 + kCoralStaveCount;
+// The visual cylinder, the staves, and the smooth cylinder grips push on.
+constexpr int kCoralGeomCount = 1 + kCoralStaveCount + 1;
+constexpr int kCoralGripContype = 32;
 constexpr double kCoralOuterRadiusM = 0.05715;
 constexpr double kCoralHalfLenM = 0.1508125;
 constexpr double kCoralMassKg = 0.65;
@@ -128,8 +128,8 @@ TEST_F(ReefscapeFieldTest, CompiledModelPassesStaticAuditAndHygiene) {
 TEST_F(ReefscapeFieldTest, OfficialFe2025ReefBargeProcessorAndStations) {
   const mjModel* m = model();
   const int centre = Id(m, mjOBJ_SITE, "field_centre");
-  EXPECT_NEAR(m->site_pos[3 * centre + 0], kCentreXM, kPoseTolM);
-  EXPECT_NEAR(m->site_pos[3 * centre + 1], kCentreYM, kPoseTolM);
+  EXPECT_NEAR(m->site_pos[3 * centre + 0], 0.0, kPoseTolM);
+  EXPECT_NEAR(m->site_pos[3 * centre + 1], 0.0, kPoseTolM);
 
   // Reef inner hex platform stops at z = 0.518 m in world frame (open pipework
   // above). Transform compiled mesh vertices through blue_reef_core's world
@@ -200,7 +200,9 @@ TEST_F(ReefscapeFieldTest, OfficialFe2025ReefBargeProcessorAndStations) {
     }
   }
 
-  // Barge Nets are alliance-split along Y (Blue: y > centre, Red: y < centre).
+  // Barge Nets are alliance-split along Y: in the field frame (origin at the
+  // centre, +X toward the Blue wall, +Y toward the Blue Processor) Blue's is at
+  // y < 0.
   const int b_barge = Id(m, mjOBJ_SITE, "blue_barge_score");
   const int r_barge = Id(m, mjOBJ_SITE, "red_barge_score");
   const double b_y_min =
@@ -211,10 +213,10 @@ TEST_F(ReefscapeFieldTest, OfficialFe2025ReefBargeProcessorAndStations) {
       m->site_pos[3 * r_barge + 1] - m->site_size[3 * r_barge + 1];
   const double r_y_max =
       m->site_pos[3 * r_barge + 1] + m->site_size[3 * r_barge + 1];
-  EXPECT_GT(b_y_min, kCentreYM + 0.15);
-  EXPECT_LT(b_y_max, kFieldWidthM - 0.15);
+  EXPECT_LT(b_y_max, -0.15);
+  EXPECT_GT(b_y_min, -kFieldWidthM / 2.0 + 0.15);
   EXPECT_GT(r_y_min, 0.15);
-  EXPECT_LT(r_y_max, kCentreYM - 0.15);
+  EXPECT_LT(r_y_max, kFieldWidthM / 2.0 - 0.15);
 
   // Official Processor 2 in sill (0.0508 m) and 25 in opening up to 0.6858 m.
   const int proc_sill = Id(m, mjOBJ_GEOM, "blue_processor_sill");
@@ -229,21 +231,21 @@ TEST_F(ReefscapeFieldTest, OfficialFe2025ReefBargeProcessorAndStations) {
   // 180-deg Blue/Red symmetry of Reef centres, Processors, and Barge sites.
   const int b_reef = Id(m, mjOBJ_SITE, "blue_reef");
   const int r_reef = Id(m, mjOBJ_SITE, "red_reef");
-  EXPECT_NEAR(m->site_pos[3 * b_reef + 0] + m->site_pos[3 * r_reef + 0],
-              kFieldLengthM, kPoseTolM);
-  EXPECT_NEAR(m->site_pos[3 * b_reef + 1] + m->site_pos[3 * r_reef + 1],
-              kFieldWidthM, kPoseTolM);
+  EXPECT_NEAR(m->site_pos[3 * b_reef + 0] + m->site_pos[3 * r_reef + 0], 0.0,
+              kPoseTolM);
+  EXPECT_NEAR(m->site_pos[3 * b_reef + 1] + m->site_pos[3 * r_reef + 1], 0.0,
+              kPoseTolM);
 
   const int b_proc = Id(m, mjOBJ_SITE, "blue_processor_score");
   const int r_proc = Id(m, mjOBJ_SITE, "red_processor_score");
-  EXPECT_NEAR(m->site_pos[3 * b_proc + 0] + m->site_pos[3 * r_proc + 0],
-              kFieldLengthM, kPoseTolM);
-  EXPECT_NEAR(m->site_pos[3 * b_proc + 1] + m->site_pos[3 * r_proc + 1],
-              kFieldWidthM, kPoseTolM);
-  EXPECT_NEAR(m->site_pos[3 * b_barge + 0] + m->site_pos[3 * r_barge + 0],
-              kFieldLengthM, kPoseTolM);
-  EXPECT_NEAR(m->site_pos[3 * b_barge + 1] + m->site_pos[3 * r_barge + 1],
-              kFieldWidthM, kPoseTolM);
+  EXPECT_NEAR(m->site_pos[3 * b_proc + 0] + m->site_pos[3 * r_proc + 0], 0.0,
+              kPoseTolM);
+  EXPECT_NEAR(m->site_pos[3 * b_proc + 1] + m->site_pos[3 * r_proc + 1], 0.0,
+              kPoseTolM);
+  EXPECT_NEAR(m->site_pos[3 * b_barge + 0] + m->site_pos[3 * r_barge + 0], 0.0,
+              kPoseTolM);
+  EXPECT_NEAR(m->site_pos[3 * b_barge + 1] + m->site_pos[3 * r_barge + 1], 0.0,
+              kPoseTolM);
 }
 
 // REQ-DEV-38, REQ-R2
@@ -267,8 +269,10 @@ TEST_F(ReefscapeFieldTest, AprilTagsMatchJsonAndSymmetry) {
     ASSERT_LE(id, kTagCount);
     EXPECT_TRUE(ids.insert(id).second);
     const auto& tr = t.at("pose").at("translation");
-    const double x = tr.at("x").get<double>();
-    const double y = tr.at("y").get<double>();
+    // The JSON's origin is the Blue corner; the field frame is at the centre,
+    // turned 180 degrees (REQ-CONTRACT-03).
+    const double x = kFieldLengthM / 2.0 - tr.at("x").get<double>();
+    const double y = kFieldWidthM / 2.0 - tr.at("y").get<double>();
     const double z = tr.at("z").get<double>();
     tag_pos[static_cast<std::size_t>(id)] = {x, y, z};
 
@@ -298,8 +302,8 @@ TEST_F(ReefscapeFieldTest, AprilTagsMatchJsonAndSymmetry) {
   for (const auto& [red_id, blue_id] : pairs) {
     const auto& rp = tag_pos[static_cast<std::size_t>(red_id)];
     const auto& bp = tag_pos[static_cast<std::size_t>(blue_id)];
-    EXPECT_NEAR(rp[0] + bp[0], kFieldLengthM, kTagSymmetryTolM);
-    EXPECT_NEAR(rp[1] + bp[1], kFieldWidthM, kTagSymmetryTolM);
+    EXPECT_NEAR(rp[0] + bp[0], 0.0, kTagSymmetryTolM);
+    EXPECT_NEAR(rp[1] + bp[1], 0.0, kTagSymmetryTolM);
     EXPECT_NEAR(rp[2], bp[2], kTagSymmetryTolM);
   }
 }
@@ -332,6 +336,10 @@ TEST_F(ReefscapeFieldTest, HollowCoralAndAlgaeStagedStability) {
       EXPECT_EQ(m->geom_condim[w], 3);
       EXPECT_EQ(m->geom_group[w], 3);
     }
+    const int grip = vis + 1 + kCoralStaveCount;
+    EXPECT_EQ(m->geom_type[grip], mjGEOM_CYLINDER);
+    EXPECT_EQ(m->geom_contype[grip], kCoralGripContype);
+    EXPECT_EQ(m->geom_conaffinity[grip], 0);
   }
   for (int i = 0; i < kAlgaeCount; ++i) {
     std::array<char, 24> name{};
@@ -558,7 +566,7 @@ TEST_F(ReefscapeFieldTest, HollowCoralSleevesOntoL2L3L4PipesAndL1Trough) {
 }
 
 // REQ-DEV-38, REQ-R2: Reserve hollow Coral released at blue_coral_station_0
-// slides/rolls cleanly down the official 35-deg chute into the field.
+// slides endwise down the official 35-deg chute into the field.
 TEST_F(ReefscapeFieldTest, CoralSlidesDownStationChuteIntoField) {
   const mjModel* m = model();
   DataPtr d(mj_makeData(m));
@@ -574,8 +582,8 @@ TEST_F(ReefscapeFieldTest, CoralSlidesDownStationChuteIntoField) {
   const mjtNum* smat = d->site_xmat + 9 * site;
   std::array<mjtNum, 4> q_site{};
   mju_mat2Quat(q_site.data(), smat);
-  // Rotate +90 deg about +Y so hollow Coral aligns horizontally across chute,
-  // matching Reefscape2025Rules::FeedStations.
+  // Rotate +90 deg about +Y so the Coral lies along the chute and arrives
+  // endwise, matching Reefscape2025Rules::FeedStations.
   const double half_pi_4 = 0.25 * std::numbers::pi;
   const std::array<mjtNum, 4> q_y90 = {std::cos(half_pi_4), 0.0,
                                        std::sin(half_pi_4), 0.0};
@@ -587,8 +595,8 @@ TEST_F(ReefscapeFieldTest, CoralSlidesDownStationChuteIntoField) {
   mj_forward(m, d.get());
 
   constexpr double kSlideDurationS = 0.90;
-  constexpr double kMinFieldXM = 0.90;
-  constexpr double kMinFieldYM = 0.70;
+  constexpr double kMaxFieldXM = 7.874;
+  constexpr double kMaxFieldYM = 3.326;
   const int steps =
       static_cast<int>(std::lround(kSlideDurationS / m->opt.timestep));
   for (int s_idx = 0; s_idx < steps; ++s_idx) {
@@ -597,9 +605,9 @@ TEST_F(ReefscapeFieldTest, CoralSlidesDownStationChuteIntoField) {
   for (int w = 0; w < mjNWARNING; ++w) {
     EXPECT_EQ(d->warning[w].number, 0) << "MuJoCo warning #" << w;
   }
-  EXPECT_GT(d->qpos[qp + 0], kMinFieldXM)
+  EXPECT_LT(d->qpos[qp + 0], kMaxFieldXM)
       << "station Coral fell behind wall instead of into field";
-  EXPECT_GT(d->qpos[qp + 1], kMinFieldYM)
+  EXPECT_LT(d->qpos[qp + 1], kMaxFieldYM)
       << "station Coral fell behind wall instead of into field";
 }
 

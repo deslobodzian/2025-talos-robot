@@ -10,10 +10,12 @@ static element list (`field`). Dimensions match the official FIRST FE-2025
 Welded Field CAD (`Field3d_2025FRCFieldWeldedV3`). REQ-R2, REQ-DEV-38,
 REQ-DEV-58.
 
-Frame: WPILib Blue-origin NWU. Origin at the Blue alliance wall on the
-scoring-table side, +X toward Red, +Y away from scoring table, +Z up, metres.
-Every Red element is its Blue element rotated 180 degrees about the field
-centre (8.7741125, 4.0259, 0).
+Frame of the outputs: talOS's field frame (REQ-CONTRACT-03), origin at the field
+centre, +X toward the Blue alliance wall, +Z up, metres. The dimensions below are
+drawn in the frame of the official drawings and of the 2025 tag file, origin at
+the Blue wall's scoring-table corner with +X toward Red; `_to_field_frame` turns
+every finished item by the half turn between the two. Every Red element is its
+Blue element rotated 180 degrees about the field centre (8.7741125, 4.0259, 0).
 """
 
 import argparse
@@ -46,6 +48,9 @@ INCH_M = 0.0254
 FIELD_LENGTH_M = 690.875 * INCH_M  # 17.548225 m
 FIELD_WIDTH_M = 317.0 * INCH_M  # 8.0518 m
 CENTRE = (FIELD_LENGTH_M / 2.0, FIELD_WIDTH_M / 2.0, 0.0)
+# A half turn about this point takes the corner-origin frame to the field frame.
+_FRAME_PIVOT = (CENTRE[0] / 2.0, CENTRE[1] / 2.0, 0.0)
+FIELD_CENTRE_SITE_HALF_HEIGHT_M = 0.01
 LIGHT_HEIGHT_M = 10.0
 
 # Physics options & contact defaults (MuJoCo 3.17.0 hygiene).
@@ -78,6 +83,7 @@ STATION_CHUTE_EXIT_Z_M = 0.941
 STATION_CHUTE_EXIT_N_M = 0.010
 STATION_CHUTE_LEN_M = 0.520
 STATION_CHUTE_THICK_M = 0.025
+STATION_CHUTE_FRICTION = 0.25  # PVC on smooth plastic, an estimate: Coral slides
 STATION_RELEASE_UP_SLOPE_M = -0.060
 STATION_RELEASE_CLEARANCE_M = 0.025
 STATION_SITE_RADIUS_M = 0.06
@@ -139,6 +145,9 @@ REEF_BRANCH_SLOPE_DEG = 35.0
 REEF_L2_START_Z_M = 0.6161  # upper tip edge 0.809 m (31.875 in), tangent to L2 Algae
 REEF_L3_START_Z_M = 1.0200  # upper tip edge 1.213 m (47.625 in), tangent to L3 Algae
 REEF_L23_TIP_R_M = 0.7780
+# Smooth PVC. MuJoCo takes the larger friction of a pair, so the structure's own 1.0
+# would stand in for each piece's: an Algae pressed in then wedged between the pipes.
+REEF_PIPE_FRICTION = 0.4
 REEF_L4_ELBOW_R_M = 0.7808
 REEF_L4_ELBOW_Z_M = 1.600
 REEF_L4_TIP_Z_M = 72.0 * INCH_M  # 1.8288 m
@@ -217,6 +226,13 @@ CORAL_WALL_TORSIONAL_FRICTION_M = 0.005
 CORAL_WALL_ROLLING_FRICTION_M = 0.0001
 CORAL_WALL_SOLREF = (0.006, 1.0)
 CORAL_WALL_SOLIMP = "0.95 0.99 0.001"
+# Contact bits of the massless solid shape inside each piece that only a robot's
+# claw touches (configuration/mujoco/claw_2025.py): one smooth cylinder or
+# sphere to grip, while the hollow Coral still takes a Reef branch.
+CORAL_GRIP_CONTYPE = 32
+ALGAE_GRIP_CONTYPE = 64
+# Friction stiffer than normal force, so a gripped piece does not creep out.
+IMPRATIO = 10
 
 CORAL_MARK_X_M = 48.0 * INCH_M  # 1.2192 m
 CORAL_MARK_SPACING_Y_M = 72.0 * INCH_M  # 1.8288 m
@@ -272,6 +288,11 @@ def _red(item: Item) -> Item:
     elif name.startswith("red_"):
         name = "blue_" + name[len("red_") :]
     return rotate_item_180(item, CENTRE, name=name, rgba_map=RED_COLOUR)
+
+
+def _to_field_frame(point):
+    """Corner-origin drawing point to field frame: (L/2 - x, W/2 - y, z)."""
+    return rotate_point_180(point, _FRAME_PIVOT)
 
 
 def _hex_prism_vertices(apothem_m: float, z0_m: float, z1_m: float):
@@ -335,10 +356,10 @@ def _coral_station_items(
         (cx + nx * ramp_n, cy + ny * ramp_n, ramp_z),
         quat=q_ramp,
         size=(ramp_half_len, STATION_OPENING_WIDTH_M / 2.0, ramp_half_t),
-        rgba=COLOURS["truss"],
+        rgba=COLOURS["truss"], friction=STATION_CHUTE_FRICTION,
+        extra='priority="1"',
     ))
 
-    q_release = qaxis((0.0, 0.0, 1.0), normal_deg + 90.0)
     perp_clear = CORAL_OUTER_RADIUS_M + STATION_RELEASE_CLEARANCE_M
     rel_n = (
         top_mid_n
@@ -353,7 +374,8 @@ def _coral_station_items(
     items.append(Item(
         "site", prefix, "sphere",
         (cx + nx * rel_n, cy + ny * rel_n, rel_z),
-        quat=q_release, size=(STATION_SITE_RADIUS_M,), cls="marker",
+        quat=q_ramp,  # local +x points down the chute: Coral comes endwise
+        size=(STATION_SITE_RADIUS_M,), cls="marker",
     ))
     return items
 
@@ -524,7 +546,7 @@ def _blue_reef_items() -> list[Item]:
                 (px + nx * REEF_TRUNK_R_M, py + ny * REEF_TRUNK_R_M, trunk_mid_z),
                 quat=IDENTITY,
                 size=(REEF_PIPE_RADIUS_M, trunk_half_h),
-                rgba=COLOURS["reef_pipe"],
+                rgba=COLOURS["reef_pipe"], friction=REEF_PIPE_FRICTION,
             ))
             for lvl_name, start_z in (
                 ("l2", REEF_L2_START_Z_M),
@@ -536,7 +558,7 @@ def _blue_reef_items() -> list[Item]:
                     (px + nx * l23_mid_r, py + ny * l23_mid_r, branch_mid_z),
                     quat=q_arm,
                     size=(REEF_PIPE_RADIUS_M, l23_half_len),
-                    rgba=COLOURS["reef_pipe"],
+                    rgba=COLOURS["reef_pipe"], friction=REEF_PIPE_FRICTION,
                 ))
                 site_mid_z = start_z + (l23_site_mid_r - REEF_TRUNK_R_M) * slope_tan
                 items.append(Item(
@@ -552,7 +574,7 @@ def _blue_reef_items() -> list[Item]:
                 (px + nx * l4_strut_mid_r, py + ny * l4_strut_mid_r, l4_strut_mid_z),
                 quat=q_l4_strut,
                 size=(REEF_PIPE_RADIUS_M, l4_strut_half_len),
-                rgba=COLOURS["reef_pipe"],
+                rgba=COLOURS["reef_pipe"], friction=REEF_PIPE_FRICTION,
             ))
             items.append(Item(
                 "geom", f"blue_reef_l4_tip_f{f}_{col_tag}", "cylinder",
@@ -560,7 +582,7 @@ def _blue_reef_items() -> list[Item]:
                  l4_tip_mid_z),
                 quat=IDENTITY,
                 size=(REEF_PIPE_RADIUS_M, l4_tip_half_h),
-                rgba=COLOURS["reef_pipe"],
+                rgba=COLOURS["reef_pipe"], friction=REEF_PIPE_FRICTION,
             ))
             items.append(Item(
                 "site", f"blue_reef_l4_f{f}_{col_tag}", "cylinder",
@@ -692,7 +714,8 @@ def _algae_positions() -> list[tuple[float, float, float]]:
 def _write_hollow_coral_body(
     out: list[str], index: int, pos: tuple[float, float, float]
 ) -> None:
-    """Emit one hollow PVC Coral body: 1 visual cylinder + 12 wall box staves."""
+    """Emit one hollow PVC Coral body: 1 visual cylinder, 12 wall box staves
+    and the solid the claw grips."""
     body_name = f"coral_{index:02d}"
     out.append(f"    <body {xml_attr('name', body_name)} {xml_attr('pos', fmt(pos))}>")
     out.append(f"      <freejoint {xml_attr('name', f'{body_name}_joint')}/>")
@@ -736,6 +759,12 @@ def _write_hollow_coral_body(
             extra=wall_extra,
         )
         out.append(format_item(stave, indent="      "))
+    grip = _grip_item(
+        f"{body_name}_grip", "cylinder",
+        (CORAL_OUTER_RADIUS_M, CORAL_HALF_LENGTH_M),
+        CORAL_GRIP_CONTYPE, COLOURS["coral"],
+    )
+    out.append(format_item(grip, indent="      "))
     out.append("    </body>")
 
 
@@ -791,13 +820,25 @@ def field(tags_path: str):
 
     items += blue + [_red(it) for it in blue]
     items += _center_barge_items()
-    items.append(Item("site", "field_centre", "sphere",
+    items.append(Item("site", "field_centre", "box",
                       (CENTRE[0], CENTRE[1], 0.0),
-                      size=(REEF_MARKER_SITE_RADIUS_M,), cls="marker"))
+                      size=(CENTRE[0], CENTRE[1],
+                            FIELD_CENTRE_SITE_HALF_HEIGHT_M),
+                      cls="marker"))
     items += apriltag_items(
         tags_path, panel_size_m=TAG_PANEL_SIZE_M, code_size_m=TAG_CODE_SIZE_M
     )
-    return meshes, items
+    return meshes, [
+        rotate_item_180(it, _FRAME_PIVOT, name=it.name) for it in items
+    ]
+
+
+def _grip_item(name: str, kind: str, size, contype: int, rgba: str) -> Item:
+    return Item(
+        "geom", name, kind, (0.0, 0.0, 0.0), size=size, cls=None, rgba=rgba,
+        extra=(f'contype="{contype}" conaffinity="0" mass="0" '
+               f'group="{CORAL_COLLISION_GROUP}"'),
+    )
 
 
 def _piece_ranges():
@@ -815,14 +856,15 @@ def _piece_ranges():
 def build(tags_path: str) -> str:
     """Build the 2025 REEFSCAPE MJCF XML string."""
     meshes, items = field(tags_path)
-    corals, algae = _coral_positions(), _algae_positions()
+    corals = [_to_field_frame(p) for p in _coral_positions()]
+    algae = [_to_field_frame(p) for p in _algae_positions()]
     out = [
         "<!-- Generated by generate_field.py (REQ-R2, REQ-DEV-38); do not edit. -->",
         '<mujoco model="reefscape_2025">',
         format_compiler(angle="degree", autolimits=True),
         (f'  <option timestep="{TIMESTEP_S!r}" integrator="implicitfast" '
          f'cone="elliptic" solver="Newton" iterations="{SOLVER_ITERATIONS}" '
-         f'noslip_iterations="0">'),
+         f'impratio="{IMPRATIO}" noslip_iterations="0">'),
         '    <flag sleep="disable"/>',
         "  </option>",
         '  <size memory="64M"/>',
@@ -845,7 +887,7 @@ def build(tags_path: str) -> str:
     out += [
         "  </asset>",
         "  <worldbody>",
-        f'    <light name="sun" directional="true" pos="{fmt((CENTRE[0], CENTRE[1], LIGHT_HEIGHT_M))}" dir="0 0 -1"/>',
+        f'    <light name="sun" directional="true" pos="{fmt((0.0, 0.0, LIGHT_HEIGHT_M))}" dir="0 0 -1"/>',
     ]
     for item in items:
         write_item(out, item)
@@ -859,6 +901,10 @@ def build(tags_path: str) -> str:
         out.append(f"    <body {xml_attr('name', f'algae_{i:02d}')} {xml_attr('pos', fmt(pos))}>")
         out.append(f"      <freejoint {xml_attr('name', f'algae_{i:02d}_joint')}/>")
         out.append(format_item(geom_item, indent="      "))
+        out.append(format_item(
+            _grip_item(f"algae_{i:02d}_grip", "sphere", (ALGAE_RADIUS_M,),
+                       ALGAE_GRIP_CONTYPE, COLOURS["algae"]),
+            indent="      "))
         out.append("    </body>")
     out += ["  </worldbody>", "</mujoco>", ""]
     return "\n".join(out)

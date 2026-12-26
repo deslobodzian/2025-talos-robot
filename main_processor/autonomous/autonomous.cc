@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "bridge/topics.h"
+#include "drivetrain/topics.h"
 #include "frc/autonomous/params.h"
 #include "frc/pose_estimator/topics.h"
 #include "superstructure/topics.h"
@@ -29,9 +30,12 @@ constexpr int kDefaultEjectDurationUs = 450000;
 constexpr double kDefaultSpinupTimeoutS = 3.5;
 constexpr double kDefaultCollectTimeoutS = 3.5;
 constexpr double kDefaultDriveTimeoutS = 10.0;
-constexpr double kDefaultTargetXM = 5.80;
-constexpr double kDefaultTargetYM = 4.026;
-constexpr double kDefaultTargetYawRad = std::numbers::pi;
+// 1 cm at the L4 claw, 2 m up.
+constexpr double kDefaultMaxReleaseTiltRad = 0.005;
+constexpr double kDefaultReleaseLevelS = 0.1;
+constexpr double kDefaultTargetXM = 2.9741;
+constexpr double kDefaultTargetYM = 0.0;
+constexpr double kDefaultTargetYawRad = 0.0;
 
 bool IsBuiltInRoutine(std::string_view name) noexcept {
   return name == "none" || name == "taxi";
@@ -136,8 +140,14 @@ fa::AutoCoordinatorOptions Autonomous::MakeOptions() {
 
 Autonomous::Autonomous(talos::Node& node)
     : node_(node),
+      max_release_tilt_rad_(fa::PositiveParam(node, "max_release_tilt_rad",
+                                              kDefaultMaxReleaseTiltRad)),
+      release_level_s_(
+          fa::PositiveParam(node, "release_level_s", kDefaultReleaseLevelS)),
       auto_(node, MakeOptions()),
       pose_(node.subscribe<geometry::PoseEstimate>("/pose_estimator/state")),
+      attitude_(node.subscribe<world::ChassisAttitude>(
+          drivetrain::topics::kAttitude)),
       hw_status_(node.subscribe<bridge::BridgeStatus>(bridge::topics::kStatus,
                                                       {.optional = true})),
       superstructure_state_(node.subscribe<superstructure::SuperstructureState>(
@@ -196,8 +206,21 @@ std::optional<double> Autonomous::measured_supply_voltage_v() const noexcept {
   return voltage_v;
 }
 
+void Autonomous::UpdateLevel(talos::Time now) noexcept {
+  // Written so that a NaN is not level.
+  const bool level = attitude_.fresh() && attitude_->valid() &&
+                     std::abs(attitude_->roll_rad()) <= max_release_tilt_rad_ &&
+                     std::abs(attitude_->pitch_rad()) <= max_release_tilt_rad_;
+  if (!level) {
+    level_since_.reset();
+  } else if (!level_since_.has_value()) {
+    level_since_ = now;
+  }
+}
+
 void Autonomous::update() {
   ConsumeAutoSelect();
+  UpdateLevel(node_.now());
   const auto tick =
       auto_.Step(ds_, pose_, node_.now(), measured_supply_voltage_v());
   if (!tick.active) {
@@ -216,7 +239,7 @@ void Autonomous::update() {
       superstructure_.release();
     }
   }
-  state_.send(AutonomousState{tick.phase, tick.routine_index});
+  state_.send(AutonomousState{tick.phase, tick.routine_index, tick.step_index});
   status_.send(AutonomousStatus{tick.start_pose_mismatch});
 }
 
@@ -225,6 +248,14 @@ bool Autonomous::superstructure_at_goal(
   return superstructure_state_.fresh() && superstructure_state_->enabled() &&
          superstructure_state_->at_goal() &&
          superstructure_state_->achieved_goal() == goal;
+}
+
+bool Autonomous::level_for_release() const noexcept {
+  // Once started, a release is not interrupted: that would leave the piece half
+  // out of the claw.
+  return releasing_ || (level_since_.has_value() &&
+                        node_.now() - *level_since_ >=
+                            std::chrono::duration<double>{release_level_s_});
 }
 
 bool Autonomous::has_coral() const noexcept {

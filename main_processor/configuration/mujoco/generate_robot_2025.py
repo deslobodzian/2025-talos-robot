@@ -2,19 +2,18 @@
 """Deterministic MJCF generator for the Team 2910 Spectre 2025 REEFSCAPE robot.
 
 Reads `robot_params.toml` and emits `robot.xml` with:
-- 29" x 29" (0.7366 m) frame with 3.25" (0.08255 m) bumpers -> 35.5" footprint,
-  56.0 kg mass, mu = 1.2
+- 33.6" x 31.6" footprint over bumpers, 56.0 kg mass, mu = 1.2
 - 4 coupled SDS MK5 swerve modules (wheel_radius_m = 0.04953, drive gear 7.03125,
-  steer gear 33.444, couple_ratio = 2.0, condim = 3)
+  steer gear 33.444, couple_ratio = 4.5, condim = 3)
 - 1-DOF arm shoulder pivot (`shoulder_hinge`, axis -Y, [-0.04, 2.05] rad) on
   twin angled aluminum A-frame towers at ORIGIN_PIVOT_OFFSET (-0.26035, 0, 0.33655)
 - 2-stage cascade telescoping extension (`extension_carriage_slide` [0, 1.18] m
   + synchronized visual `extension_stage1_slide` at 0.5x travel along shoulder +X)
-- Articulated wrist (`wrist_hinge`, axis -Y, [-1.85, 2.65] rad) carrying a
-  3-roller pass-through Coral tunnel & top-roller Algae jaw (`coral_roller_hinge`,
-  `algae_roller_hinge`, hold/capture/eject sites, `coral_beam` & `algae_beam`)
+- Articulated wrist (`wrist_hinge`, axis -Y, [-1.85, 2.60] rad) 5.05" below the
+  arm's line, carrying the contact-driven claw of `claw_2025.py` (`intake_top`,
+  `intake_left`, `intake_right`) and its four CANrange rays
 - 4 Limelight cameras (`front_left`, `front_right`, `rear_left`, `rear_right`)
-- 14 `<custom><text name="viz_joint:..." .../>` bindings for articulated
+- `<custom><text name="viz_joint:..." .../>` bindings for articulated
   `@talos//frc/simulation:robot_glb` rendering in Studio.
 
 Stdlib-only Python 3.11+.
@@ -39,10 +38,14 @@ _ROBOT_CONTYPE = "4"
 _ROBOT_CONAFFINITY = "21"
 _DEFAULT_FRICTION = "0.6 0.005 0.0001"
 _BUMPER_FRICTION = "0.8 0.005 0.0001"
-_VISUAL_ONLY = {"contype": "0", "conaffinity": "0"}
+_VISUAL_ONLY = {"contype": "0", "conaffinity": "0", "mass": "0"}
 _ZERO_SNAP = 1e-12
+# Friction stiffer than normal force, so a gripped piece does not creep out.
+_IMPRATIO = "10"
 _MIN_FLOOR_CLEARANCE_M = 0.01
 _MIN_WRIST_CHASSIS_CLEARANCE_M = 0.03
+# An Algae is an inflated ball; one picked up off the carpet brushes the bumper.
+_ALGAE_SQUEEZE_M = 0.02
 
 # Team 2910 Spectre dark slate / electric teal / championship gold palette.
 _RGBA_FRAME = "0.18 0.20 0.24 1"
@@ -58,7 +61,8 @@ _RGBA_EXTENSION_CARRIAGE = "0.14 0.74 0.78 1"
 _RGBA_WRIST = "0.18 0.22 0.28 1"
 _RGBA_ACCENT_GOLD = "0.90 0.70 0.16 1"
 _RGBA_CORAL_ROLLER = "0.94 0.96 0.98 1"
-_RGBA_ALGAE_ROLLER = "0.08 0.72 0.65 1"
+_RGBA_WHEEL_UPPER = "0.20 0.68 0.30 1"
+_RGBA_WHEEL_LOWER = "0.16 0.42 0.86 1"
 _RGBA_FLUTE = "0.14 0.16 0.18 1"
 _RGBA_CAMERA_BODY = "0.12 0.14 0.17 1"
 _RGBA_CAMERA_LENS = "0.15 0.92 0.25 1"
@@ -159,6 +163,7 @@ class _Robot2025Builder:
             cone="elliptic",
             solver="Newton",
             iterations="40",
+            impratio=_IMPRATIO,
             noslip_iterations="0",
         )
         default = ET.SubElement(self.root, "default")
@@ -185,6 +190,7 @@ class _Robot2025Builder:
         self.nums = _nums
         self.rx = _rx
         self.ry = _ry
+        self.xyaxes = _xyaxes
         self.armature = _armature
         self.rgba = {
             "tower": _RGBA_TOWER,
@@ -194,7 +200,8 @@ class _Robot2025Builder:
             "wrist": _RGBA_WRIST,
             "accent_gold": _RGBA_ACCENT_GOLD,
             "coral_roller": _RGBA_CORAL_ROLLER,
-            "algae_roller": _RGBA_ALGAE_ROLLER,
+            "wheel_upper": _RGBA_WHEEL_UPPER,
+            "wheel_lower": _RGBA_WHEEL_LOWER,
         }
 
     def _exclude(self, body1: str, body2: str) -> None:
@@ -292,21 +299,30 @@ class _Robot2025Builder:
 
         bp = self.p["bumpers"]
         t = float(bp["thickness_m"])
-        bh = float(bp["height_m"]) / 2.0
-        bz = float(bp["bottom_m"]) + bh
-        sides = (
-            ("front", (a + t / 2.0, 0.0), (t / 2.0, b + t)),
-            ("back", (-a - t / 2.0, 0.0), (t / 2.0, b + t)),
-            ("left", (0.0, b + t / 2.0), (a, t / 2.0)),
-            ("right", (0.0, -b - t / 2.0), (a, t / 2.0)),
+        height = float(bp["height_m"])
+        bottom = float(bp["bottom_m"])
+        bz = bottom + height / 2.0
+        mid_hy = float(bp["front_middle_half_width_m"])
+        mid_height = float(bp["front_middle_height_m"])
+        inner_y = float(bp["front_side_inner_m"])
+        front_x = a + t / 2.0
+        end_hy = (b + t - inner_y) / 2.0
+        end_y = inner_y + end_hy
+        parts = (
+            ("front", (front_x, 0.0), (t / 2.0, mid_hy), mid_height),
+            ("front_left", (front_x, end_y), (t / 2.0, end_hy), height),
+            ("front_right", (front_x, -end_y), (t / 2.0, end_hy), height),
+            ("back", (-a - t / 2.0, 0.0), (t / 2.0, b + t), height),
+            ("left", (0.0, b + t / 2.0), (a, t / 2.0), height),
+            ("right", (0.0, -b - t / 2.0), (a, t / 2.0), height),
         )
-        for side, (cx, cy), (hx, hy) in sides:
+        for side, (cx, cy), (hx, hy), part_height in parts:
             self._add_geom(
                 self.chassis,
                 f"bumper_{side}",
                 "box",
-                (cx, cy, bz),
-                (hx, hy, bh),
+                (cx, cy, bottom + part_height / 2.0),
+                (hx, hy, part_height / 2.0),
                 rgba=_RGBA_BUMPER,
                 friction=_BUMPER_FRICTION,
             )
@@ -454,7 +470,7 @@ class _Robot2025Builder:
                 name=cname,
                 pos=_nums(px, py, pz),
                 xyaxes=cam_xyaxes,
-                fovy="52",
+                fovy="56.2",
             )
             self._add_geom(
                 self.chassis,
@@ -484,15 +500,15 @@ class _Robot2025Builder:
                 **_VISUAL_ONLY,
             )
 
-    def _build_beam_breaks(self) -> None:
-        for b in self.p["beam_breaks"]:
+    def _build_range_sensors(self) -> None:
+        for b in self.p["range_sensors"]:
             d = [float(v) for v in b["direction"]]
             norm = math.hypot(*d)
             body_name = b.get("body", "chassis")
             parent = self.bodies.get(body_name)
             if parent is None:
                 raise ValueError(
-                    f"beam_break '{b['name']}' references unknown body '{body_name}'"
+                    f"range_sensor '{b['name']}' references unknown body '{body_name}'"
                 )
             ET.SubElement(
                 parent,
@@ -518,23 +534,14 @@ class _Robot2025Builder:
         parent = self.bodies.get(body_name)
         if parent is None:
             raise ValueError(f"preload references unknown body '{body_name}'")
-        sh = self.p["shoulder"]
-        ext = self.p["extension"]
-        body_world_origin = (0.0, 0.0, 0.0)
-        if body_name == "wrist":
-            body_world_origin = (
-                float(sh["pivot_x_m"]) + float(ext["base_length_m"]),
-                0.0,
-                float(sh["pivot_z_m"]),
-            )
-        elif body_name != "chassis":
+        if body_name != "wrist":
             raise ValueError(f"unsupported preload body '{body_name}'")
 
         positions = [
             tuple(float(v) for v in pt) for pt in preload["positions_m"]
         ]
         for i, pt in enumerate(positions):
-            world_pt = tuple(body_world_origin[k] + pt[k] for k in range(3))
+            world_pt = self._claw_to_chassis(0.0, 0.0, 0.0, pt)
             min_gap, nearest_name = min(
                 (s.distance(world_pt), s.name) for s in self.solids
             )
@@ -549,26 +556,46 @@ class _Robot2025Builder:
                 name=f"preload_{i}",
                 type="sphere",
                 pos=_nums(*pt),
+                zaxis=_nums(*(float(v) for v in preload["axis"])),
                 size=_num(self.coral_r),
                 rgba="1 1 0 0.3",
                 group="4",
             )
+
+    def _claw_to_chassis(self, shoulder_rad, extension_m, wrist_rad, point):
+        """A point of the wrist's frame in the chassis frame, at joint readings."""
+        sh, ext, wr = self.p["shoulder"], self.p["extension"], self.p["wrist"]
+        arm = shoulder_rad + float(sh["zero_offset_rad"])
+        claw = arm + wrist_rad + float(wr["zero_offset_rad"])
+
+        def turned(angle, x, z):
+            # Axis (0, -1, 0) turns +X toward +Z.
+            c, s = math.cos(angle), math.sin(angle)
+            return x * c - z * s, x * s + z * c
+
+        wx, wz = turned(
+            arm, float(ext["base_length_m"]) + extension_m, -float(wr["drop_m"])
+        )
+        px, pz = turned(claw, point[0], point[2])
+        return (
+            float(sh["pivot_x_m"]) + wx + px,
+            point[1],
+            float(sh["pivot_z_m"]) + wz + pz,
+        )
 
     def _verify_kinematic_poses(self) -> None:
         sh = self.p["shoulder"]
         ext = self.p["extension"]
         wr = self.p["wrist"]
 
-        piv_x = float(sh["pivot_x_m"])
-        piv_z = float(sh["pivot_z_m"])
         sh_min = float(sh["min_angle_rad"])
         sh_max = float(sh["max_angle_rad"])
-        base_len = float(ext["base_length_m"])
         stroke = float(ext["stroke_m"])
         wr_min = float(wr["min_angle_rad"])
         wr_max = float(wr["max_angle_rad"])
-        coral_local = tuple(float(v) for v in wr["coral_hold_pos_m"])
-        algae_local = tuple(float(v) for v in wr["algae_hold_pos_m"])
+        ee = self.p["end_effector"]
+        coral_local = tuple(float(v) for v in ee["coral_hold_m"])
+        algae_local = tuple(float(v) for v in ee["algae_hold_m"])
 
         chassis_solids = [s for s in self.solids if s.body == "chassis"]
 
@@ -589,23 +616,10 @@ class _Robot2025Builder:
                     f"pose {pose_name} wrist_rad={wr_q} out of range [{wr_min}, {wr_max}]"
                 )
 
-            arm_len = base_len + ext_m
-            wrist_pos = (
-                piv_x + arm_len * math.cos(sh_q),
-                0.0,
-                piv_z + arm_len * math.sin(sh_q),
-            )
-            alpha = sh_q + wr_q
-            ca, sa = math.cos(alpha), math.sin(alpha)
+            wrist_pos = self._claw_to_chassis(sh_q, ext_m, wr_q, (0.0, 0.0, 0.0))
 
-            def to_chassis(local_pt):
-                # Axis (0, -1, 0) rotates local +X toward +Z:
-                # X = x*cos(a) - z*sin(a), Z = x*sin(a) + z*cos(a).
-                return (
-                    wrist_pos[0] + local_pt[0] * ca - local_pt[2] * sa,
-                    local_pt[1],
-                    wrist_pos[2] + local_pt[0] * sa + local_pt[2] * ca,
-                )
+            def to_chassis(local_pt, sh_q=sh_q, ext_m=ext_m, wr_q=wr_q):
+                return self._claw_to_chassis(sh_q, ext_m, wr_q, local_pt)
 
             coral_w = to_chassis(coral_local)
             algae_w = to_chassis(algae_local)
@@ -613,7 +627,6 @@ class _Robot2025Builder:
             for label, z_val in (
                 ("wrist_pivot", wrist_pos[2]),
                 ("coral_hold", coral_w[2]),
-                ("algae_hold", algae_w[2]),
             ):
                 if z_val <= _MIN_FLOOR_CLEARANCE_M:
                     raise ValueError(
@@ -627,22 +640,19 @@ class _Robot2025Builder:
                     f"< {_MIN_WRIST_CHASSIS_CLEARANCE_M:.4f} m"
                 )
 
-            coral_gap = min(s.distance(coral_w) for s in chassis_solids)
-            if coral_gap < self.coral_r - 1e-6:
-                raise ValueError(
-                    f"pose {pose_name}: coral_hold gap {coral_gap:.4f} m < {self.coral_r:.4f} m"
-                )
-
-            if pose_name == "STOW" or pose_name.startswith("ALGAE_"):
+            if "ALGAE" not in pose_name:
+                coral_gap = min(s.distance(coral_w) for s in chassis_solids)
+                if coral_gap < self.coral_r - 1e-6:
+                    raise ValueError(
+                        f"pose {pose_name}: coral_hold gap {coral_gap:.4f} m "
+                        f"< {self.coral_r:.4f} m"
+                    )
+            else:
                 algae_gap = min(s.distance(algae_w) for s in chassis_solids)
-                if algae_gap < self.algae_r - 1e-6:
+                if algae_gap < self.algae_r - _ALGAE_SQUEEZE_M:
                     raise ValueError(
                         f"pose {pose_name}: algae_hold gap {algae_gap:.4f} m "
                         f"< {self.algae_r:.4f} m"
-                    )
-                if algae_w[2] <= self.algae_r:
-                    raise ValueError(
-                        f"pose {pose_name}: algae_hold z={algae_w[2]:.4f} m overlaps floor"
                     )
 
     def _add_viz_joints(self) -> None:
@@ -652,8 +662,11 @@ class _Robot2025Builder:
             ("extension_carriage_slide", "extension/state/length_m position_m 1.0"),
             ("extension_stage1_slide", "extension/state/length_m position_m 0.5"),
             ("wrist_hinge", "wrist/state/angle_rad position_rad 1.0"),
-            ("coral_roller_hinge", "end_effector/state/coral_velocity_rps velocity_rps 1.0"),
-            ("algae_roller_hinge", "end_effector/state/algae_velocity_rps velocity_rps 1.0"),
+            # Inverted motors: positive velocity turns the joint backwards.
+            ("intake_top_hinge", "end_effector/state/top_velocity_rps velocity_rps -1.0"),
+            ("intake_top_upper_hinge", "end_effector/state/top_velocity_rps velocity_rps -1.0"),
+            ("intake_left_hinge", "end_effector/state/left_velocity_rps velocity_rps 1.0"),
+            ("intake_right_hinge", "end_effector/state/right_velocity_rps velocity_rps -1.0"),
         ]
         for idx, mod in enumerate(self.p["swerve"]["modules"]):
             steer_joint = f"{mod['steer_motor']}_joint"
@@ -717,7 +730,7 @@ class _Robot2025Builder:
         self._build_swerve()
         _mechanisms.build_spectre_arm_and_claw(self)
         self._build_cameras()
-        self._build_beam_breaks()
+        self._build_range_sensors()
         self._build_preloads()
         self._verify_kinematic_poses()
         self._add_viz_joints()

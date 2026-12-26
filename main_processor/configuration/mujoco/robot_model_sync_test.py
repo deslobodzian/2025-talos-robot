@@ -10,9 +10,18 @@ from main_processor.configuration.mujoco import generate_robot_2025
 
 _AXIS_TOL = 1e-5
 _EXPECTED_WHEEL_RADIUS_M = 0.04953
+_CORAL_GRIP_BIT = 32
+_PIECE_BIT = 2
+_EXPECTED_RANGE_SENSORS = {
+    "coral_back",
+    "coral_front",
+    "coral_front_left",
+    "coral_front_right",
+}
 _EXPECTED_POSES = frozenset({
     "STOW",
     "CORAL_GROUND_INTAKE",
+    "CORAL_GROUND_HORIZONTAL",
     "CORAL_STATION",
     "CORAL_L1",
     "CORAL_L2",
@@ -23,6 +32,9 @@ _EXPECTED_POSES = frozenset({
     "ALGAE_REEF_L3",
     "ALGAE_PROCESSOR",
     "ALGAE_BARGE",
+    "MARK_PUNCH",
+    "HOLD_CORAL",
+    "HOLD_ALGAE",
 })
 
 
@@ -102,43 +114,36 @@ class RobotModelSyncTest(unittest.TestCase):
         self.assertEqual(set(params["kinematics"]["poses"].keys()), _EXPECTED_POSES)
 
         sites = {s.attrib["name"] for s in root.iter("site") if "name" in s.attrib}
-        for required_site in (
-            "coral_hold",
-            "coral_capture",
-            "coral_eject",
-            "algae_hold",
-            "algae_capture",
-            "algae_eject",
-            "preload_0",
-            "coral_beam",
-            "algae_beam",
-        ):
+        for required_site in ("coral_hold", "algae_hold", "preload_0"):
             self.assertIn(required_site, sites)
-        for removed_site in (
-            "intake_capture",
-            "intake_eject",
-            "funnel_slot_0",
-            "funnel_handoff",
-            "funnel_beam",
-        ):
-            self.assertNotIn(removed_site, sites)
-
         sensors = {s.attrib["name"] for s in root.iter("rangefinder")}
-        self.assertEqual(sensors, {"coral_beam", "algae_beam"})
+        self.assertEqual(sensors, _EXPECTED_RANGE_SENSORS)
 
-        custom_texts = {
-            t.attrib["name"]: t.attrib["data"]
-            for t in root.findall("custom/text")
-            if "name" in t.attrib
+    # REQ-R3: pieces move by contact with the three motors' rollers alone.
+    def test_claw_holds_pieces_by_contact_only(self) -> None:
+        params_path = Path("main_processor/configuration/mujoco/robot_params.toml")
+        root = ET.fromstring(generate_robot_2025.generate_xml(params_path))
+        for text in root.findall("custom/text"):
+            self.assertFalse(text.attrib["name"].startswith("manipulator_aux"))
+        self.assertIsNone(root.find("equality/weld"))
+        self.assertIsNone(root.find("equality/connect"))
+        motors = {m.attrib["name"] for m in root.iter("motor")}
+        self.assertLessEqual({"intake_top", "intake_left", "intake_right"}, motors)
+        gripping = {
+            g.attrib["name"]
+            for g in root.iter("geom")
+            if int(g.attrib.get("conaffinity", "0")) & _CORAL_GRIP_BIT
         }
-        self.assertEqual(
-            custom_texts["manipulator_aux:coral_roller"],
-            "piece_prefix=coral_ align_hold=1 preload_capture=1",
+        self.assertLessEqual(
+            {"intake_top_coral", "intake_left_wheel_0", "intake_right_wheel_0"},
+            gripping,
         )
-        self.assertEqual(
-            custom_texts["manipulator_aux:algae_roller"],
-            "piece_prefix=algae_",
-        )
+        # The staves of a Coral (contype 2) never touch what its smooth grip does.
+        for geom in root.iter("geom"):
+            affinity = int(geom.attrib.get("conaffinity", "0"))
+            if affinity & _CORAL_GRIP_BIT:
+                self.assertEqual(affinity & _PIECE_BIT, 0, geom.attrib["name"])
+                self.assertEqual(geom.attrib["contype"], "0", geom.attrib["name"])
 
     # REQ-DEV-41
     def test_camera_housings_follow_nwu_pitch_convention(self) -> None:

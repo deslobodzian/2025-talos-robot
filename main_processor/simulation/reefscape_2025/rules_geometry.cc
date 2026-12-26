@@ -103,16 +103,17 @@ bool PointInVolume(const SiteVolume& v, const mjtNum* centre, double margin_m) {
          lx * lx + ly * ly <= rad * rad;
 }
 
-void ReadFieldExtents(const mjModel& model, const mjData& data,
-                      double& field_length_m, double& field_width_m) {
+void ReadFieldExtents(const mjModel& model, double& field_length_m,
+                      double& field_width_m) {
   field_length_m = kDefaultFieldLengthM;
   field_width_m = kDefaultFieldWidthM;
   const int centre_site = mj_name2id(&model, mjOBJ_SITE, "field_centre");
+  // A box at the origin with half the field's length and width.
   if (centre_site >= 0 && model.site_bodyid[centre_site] == 0) {
-    const mjtNum* c = At(data.site_xpos, 3, centre_site);
-    if (AllFinite(c, 3) && c[0] > 0.0 && c[1] > 0.0) {
-      field_length_m = 2.0 * c[0];
-      field_width_m = 2.0 * c[1];
+    const mjtNum* half = At(model.site_size, 3, centre_site);
+    if (AllFinite(half, 2) && half[0] > 0.0 && half[1] > 0.0) {
+      field_length_m = 2.0 * half[0];
+      field_width_m = 2.0 * half[1];
     }
   }
 }
@@ -168,6 +169,7 @@ void DiscoverScoringSitesAndStations(
       StationSite& st =
           stations[a * kStationsPerAlliance + static_cast<std::size_t>(s)];
       st.pos = {sp[0], sp[1], sp[2]};
+      st.lateral = {sm[1], sm[4]};  // the site's +y, level along the opening
       mju_mulQuat(st.coral_quat.data(), q_site.data(), q_y90.data());
       st.cooldown_until_step = 0;
     }
@@ -185,7 +187,8 @@ void DiscoverRobots(const mjModel& model, std::span<const BodyKind> body_kinds,
     if (id > 0) {
       primary_robot_body = id;
       primary_robot_qpos = FreeJointQposForBody(model, id);
-      robots.push_back({primary_robot_body, primary_robot_qpos});
+      robots.push_back({primary_robot_body, primary_robot_qpos,
+                        primary_robot_qpos >= 0 ? model.body_dofadr[id] : -1});
       break;
     }
   }
@@ -201,7 +204,7 @@ void DiscoverRobots(const mjModel& model, std::span<const BodyKind> body_kinds,
         primary_robot_body = b;
         primary_robot_qpos = qp;
       }
-      robots.push_back({b, qp});
+      robots.push_back({b, qp, model.body_dofadr[b]});
     }
   }
 }
@@ -210,12 +213,11 @@ bool IsOutOfBounds(const mjtNum* pos, double field_length_m,
                    double field_width_m) {
   if (!AllFinite(pos, 3)) return true;
   if (pos[2] < kOobMinZM || pos[2] > kOobMaxZM) return true;
-  return pos[0] < -kOobMarginXyM || pos[0] > field_length_m + kOobMarginXyM ||
-         pos[1] < -kOobMarginXyM || pos[1] > field_width_m + kOobMarginXyM;
+  return std::fabs(pos[0]) > 0.5 * field_length_m + kOobMarginXyM ||
+         std::fabs(pos[1]) > 0.5 * field_width_m + kOobMarginXyM;
 }
 
-void SelectOobReturnSlot(const mjData& data, double field_length_m,
-                         double field_width_m, int robot_body, int robot_qpos,
+void SelectOobReturnSlot(const mjData& data, int robot_body, int robot_qpos,
                          std::span<const std::array<double, 2>> reef_centres,
                          std::span<const PieceBody> corals,
                          std::span<const PieceStatus> coral_status,
@@ -225,8 +227,9 @@ void SelectOobReturnSlot(const mjData& data, double field_length_m,
                          double& target_x, double& target_y) {
   constexpr std::size_t kTotalSlots =
       static_cast<std::size_t>(kOobGridCols) * kOobGridRows;
-  const double cx_m = field_length_m / 2.0;
-  const double cy_m = field_width_m / 2.0;
+  // About the field centre, the origin.
+  constexpr double cx_m = 0.0;
+  constexpr double cy_m = 0.0;
   const double x0_m = cx_m - 0.5 * (kOobGridCols - 1) * kOobGridPitchM;
   const double y0_m = cy_m - 0.5 * (kOobGridRows - 1) * kOobGridPitchM;
   const double min_robot_sq = kRobotClearanceM * kRobotClearanceM;

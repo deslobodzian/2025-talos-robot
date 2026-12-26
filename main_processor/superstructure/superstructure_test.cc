@@ -45,6 +45,16 @@ namespace ds = talos::driver_station;
 constexpr double kRadPerRot = 2.0 * std::numbers::pi;
 constexpr double kMetersPerRot = 0.16;
 
+// The configured poses the tests lean on (shoulder rad, extension m, wrist
+// rad).
+constexpr PoseSetpoint kStow{0.0, 0.0, 2.181662};
+constexpr PoseSetpoint kGround{0.0, 0.0, -0.034907};
+constexpr PoseSetpoint kL4{1.230457, 1.00965, 0.698132};
+constexpr PoseSetpoint kHoldCoral{1.230457, 0.0, 1.396263};
+constexpr PoseSetpoint kHoldAlgae{1.570796, 0.0, -0.349066};
+constexpr double kBranchClearFrontRad = 1.308997;
+constexpr double kPoseToleranceRad = 1e-3;
+
 std::string ConfigPath() {
   return talos::testing::RunfileFromEnv("TALOS_TEST_CONFIG");
 }
@@ -117,6 +127,56 @@ class SuperstructureTest : public ::testing::Test {
         .value_or(end_effector::EndEffectorState{});
   }
 
+  void SetRange(const char* name, bool detected) {
+    constexpr double kCoralDistanceM = 0.01;
+    constexpr double kFloorDistanceM = 0.13;
+    hw.set_canrange("end_effector", name,
+                    detected ? kCoralDistanceM : kFloorDistanceM, detected);
+  }
+
+  // Puts the still arm at `pose`.
+  void PlaceArm(const PoseSetpoint& pose) {
+    PlaceShoulder(pose.shoulder_angle_rad);
+    PlaceExtension(pose.extension_length_m);
+    hw.set_motor("wrist", "wrist_motor", pose.wrist_angle_rad / kRadPerRot,
+                 0.0);
+    hw.set_cancoder("wrist", "wrist_encoder", pose.wrist_angle_rad / kRadPerRot,
+                    0.0);
+  }
+  void PlaceShoulder(double rad) {
+    hw.set_motor("shoulder", "shoulder_leader", rad / kRadPerRot, 0.0);
+    hw.set_cancoder("shoulder", "shoulder_encoder", rad / kRadPerRot, 0.0);
+  }
+  void PlaceExtension(double length_m) {
+    hw.set_motor("extension", "extension_leader", length_m / kMetersPerRot,
+                 0.0);
+  }
+
+  double ShoulderCommandRad() const {
+    const auto t =
+        ct::LatestTarget<shoulder::ShoulderTarget>(sim, "shoulder", "super");
+    return t.has_value() ? t->message.target_angle_rad()
+                         : std::numeric_limits<double>::quiet_NaN();
+  }
+  double ExtensionCommandM() const {
+    const auto t =
+        ct::LatestTarget<extension::ExtensionTarget>(sim, "extension", "super");
+    return t.has_value() ? t->message.target_length_m()
+                         : std::numeric_limits<double>::quiet_NaN();
+  }
+  double WristCommandRad() const {
+    const auto t = ct::LatestTarget<wrist::WristTarget>(sim, "wrist", "super");
+    return t.has_value() ? t->message.target_angle_rad()
+                         : std::numeric_limits<double>::quiet_NaN();
+  }
+
+  void ExpectArmAt(const PoseSetpoint& pose) const {
+    EXPECT_NEAR(Shoulder().angle_rad(), pose.shoulder_angle_rad,
+                kPoseToleranceRad);
+    EXPECT_NEAR(Extension().length_m(), pose.extension_length_m, 1e-3);
+    EXPECT_NEAR(Wrist().angle_rad(), pose.wrist_angle_rad, kPoseToleranceRad);
+  }
+
   void ExpectAllLanesReleased() const {
     const auto s =
         ct::LatestTarget<shoulder::ShoulderTarget>(sim, "shoulder", "super");
@@ -153,19 +213,21 @@ TEST_F(SuperstructureTest, SendsAtALiveInput) {
   EXPECT_TRUE(State().at_goal());
   EXPECT_TRUE(State().transit_safe());
   EXPECT_TRUE(State().enabled());
-  EXPECT_NEAR(Shoulder().angle_rad(), 1.167, 1e-3);
-  EXPECT_NEAR(Extension().length_m(), 1.159, 1e-3);
-  EXPECT_NEAR(Wrist().angle_rad(), -1.167, 1e-3);
+  ExpectArmAt(kL4);
 
   HoldGoal(SuperstructureGoal::CORAL_L4, ManipulatorCmd::EJECT,
            ManipulatorCmd::IDLE, 60ms);
-  EXPECT_LT(EndEffector().coral_velocity_rps(), 0.0);
+  // Reef-facing poses put the claw's rear over the branch.
+  EXPECT_EQ(EndEffector().mode(),
+            end_effector::IntakeMode::EJECT_CORAL_BACKWARD);
+  EXPECT_GT(hw.motor_request("end_effector", "intake_left").demand, 0.0);
+  EXPECT_GT(hw.motor_request("end_effector", "intake_right").demand, 0.0);
 
   HoldGoal(SuperstructureGoal::ALGAE_BARGE, ManipulatorCmd::IDLE,
-           ManipulatorCmd::EJECT, 120ms);
+           ManipulatorCmd::EJECT, 160ms);
   EXPECT_EQ(State().achieved_goal(), SuperstructureGoal::ALGAE_BARGE);
   EXPECT_TRUE(State().at_goal());
-  EXPECT_LT(EndEffector().algae_velocity_rps(), 0.0);
+  EXPECT_EQ(EndEffector().mode(), end_effector::IntakeMode::EJECT_ALGAE_NET);
 }
 
 TEST_F(SuperstructureTest, NoGoalCountsAsStow) {
@@ -175,132 +237,132 @@ TEST_F(SuperstructureTest, NoGoalCountsAsStow) {
   EXPECT_EQ(State().goal(), SuperstructureGoal::STOW);
   EXPECT_EQ(State().achieved_goal(), SuperstructureGoal::STOW);
   EXPECT_TRUE(State().at_goal());
-  EXPECT_NEAR(Shoulder().angle_rad(), 0.785, 1e-3);
-  EXPECT_NEAR(Extension().length_m(), 0.000, 1e-3);
-  EXPECT_NEAR(Wrist().angle_rad(), 1.350, 1e-3);
+  ExpectArmAt(kStow);
 }
 
-// REQ-SAFE-50: Team 2910 ArmSubsystem interlock — retract extension near zero
-// before slewing shoulder > 40 deg from extended L4 down to ground intake.
-TEST_F(SuperstructureTest, LargeShoulderSlewRetractsExtensionBeforeSlewing) {
+// REQ-SAFE-50: coming down from an L4 branch, the shoulder first swings inboard
+// at constant extension; then it holds while the extension retracts; only then
+// does it slew more than 40 deg.
+TEST_F(SuperstructureTest, LeavingL4ClearsTheBranchThenRetractsThenSlews) {
   EnableTeleop();
-  hw.set_motor("shoulder", "shoulder_leader", 1.167 / kRadPerRot, 0.0);
-  hw.set_cancoder("shoulder", "shoulder_encoder", 1.167 / kRadPerRot, 0.0);
-  hw.set_motor("extension", "extension_leader", 1.159 / kMetersPerRot, 0.0);
-  hw.set_motor("wrist", "wrist_motor", -1.167 / kRadPerRot, 0.0);
-  hw.set_cancoder("wrist", "wrist_encoder", -1.167 / kRadPerRot, 0.0);
+  PlaceArm(kL4);
   sim.step(20ms);
+  const auto hold_ground = [&](std::chrono::milliseconds duration) {
+    HoldGoal(SuperstructureGoal::CORAL_GROUND_INTAKE, ManipulatorCmd::INTAKE,
+             ManipulatorCmd::IDLE, duration);
+  };
 
-  // Command CORAL_GROUND_INTAKE (-0.030, 0.080, -0.950): |d_sh| = 1.197 rad
-  // (> 40 deg) while extension is 1.159 m (> 0.15 m). Shoulder must hold at
-  // 1.167 rad while extension retracts to <= 0.05 m.
-  HoldGoal(SuperstructureGoal::CORAL_GROUND_INTAKE, ManipulatorCmd::INTAKE,
-           ManipulatorCmd::IDLE, 60ms);
-  const auto sh_hold =
-      ct::LatestTarget<shoulder::ShoulderTarget>(sim, "shoulder", "super");
-  const auto ext_retract =
-      ct::LatestTarget<extension::ExtensionTarget>(sim, "extension", "super");
-  ASSERT_TRUE(sh_hold.has_value());
-  ASSERT_TRUE(ext_retract.has_value());
-  EXPECT_NEAR(sh_hold->message.target_angle_rad(), 1.167, 1e-6);
-  EXPECT_LE(ext_retract->message.target_length_m(), 0.05);
+  hold_ground(60ms);
+  EXPECT_NEAR(ShoulderCommandRad(), kBranchClearFrontRad, 1e-6);
+  EXPECT_NEAR(ExtensionCommandM(), kL4.extension_length_m, 1e-6);
   EXPECT_FALSE(State().transit_safe());
   EXPECT_FALSE(State().at_goal());
+  // The rollers wait for the extension.
+  EXPECT_EQ(EndEffector().mode(), end_effector::IntakeMode::OFF);
 
-  // Retract extension inside max_slew_extension_m + tol (0.12 m <= 0.15 m):
-  // shoulder is now released to slew to -0.030 rad while extension stays
-  // retracted.
-  hw.set_motor("extension", "extension_leader", 0.10 / kMetersPerRot, 0.0);
-  HoldGoal(SuperstructureGoal::CORAL_GROUND_INTAKE, ManipulatorCmd::INTAKE,
-           ManipulatorCmd::IDLE, 60ms);
+  PlaceShoulder(kBranchClearFrontRad);
+  hold_ground(60ms);
+  EXPECT_NEAR(ShoulderCommandRad(), kBranchClearFrontRad, 1e-6);
+  EXPECT_LE(ExtensionCommandM(), 0.05);
+  EXPECT_FALSE(State().transit_safe());
+
+  // Still too long to slew: the hold angle does not follow a sagging arm.
+  PlaceExtension(0.50);
+  PlaceShoulder(kBranchClearFrontRad - 0.02);
+  hold_ground(60ms);
+  EXPECT_NEAR(ShoulderCommandRad(), kBranchClearFrontRad, 1e-6);
+  EXPECT_LE(ExtensionCommandM(), 0.05);
+  EXPECT_FALSE(State().transit_safe());
+
+  PlaceExtension(0.10);
+  hold_ground(60ms);
   EXPECT_TRUE(State().transit_safe());
-  EXPECT_NEAR(
-      ct::LatestTarget<shoulder::ShoulderTarget>(sim, "shoulder", "super")
-          ->message.target_angle_rad(),
-      -0.030, 1e-6);
-  EXPECT_LE(
-      ct::LatestTarget<extension::ExtensionTarget>(sim, "extension", "super")
-          ->message.target_length_m(),
-      0.05);
+  EXPECT_NEAR(ShoulderCommandRad(), kGround.shoulder_angle_rad, 1e-6);
+  EXPECT_LE(ExtensionCommandM(), 0.05);
+  EXPECT_EQ(EndEffector().mode(),
+            end_effector::IntakeMode::COLLECT_CORAL_STRAIGHT);
 
-  // Move shoulder within 40 deg of target (-0.030) and finish smoothly.
   hw.ideal_motors();
-  HoldGoal(SuperstructureGoal::CORAL_GROUND_INTAKE, ManipulatorCmd::INTAKE,
-           ManipulatorCmd::IDLE, 120ms);
+  hold_ground(120ms);
   EXPECT_TRUE(State().at_goal());
   EXPECT_EQ(State().achieved_goal(), SuperstructureGoal::CORAL_GROUND_INTAKE);
-  EXPECT_NEAR(Shoulder().angle_rad(), -0.030, 1e-3);
-  EXPECT_NEAR(Extension().length_m(), 0.080, 1e-3);
-  EXPECT_NEAR(Wrist().angle_rad(), -0.950, 1e-3);
+  ExpectArmAt(kGround);
 }
 
-// REQ-SAFE-50: Rising from CORAL_GROUND_INTAKE (-0.030 rad) to CORAL_L4
-// (1.167 rad, 1.159 m) must keep extension retracted <= 0.05 m while shoulder
-// is > 40 deg away, then extend once shoulder clears threshold.
+// REQ-SAFE-50: Rising from the ground to L4 must keep the extension retracted
+// <= 0.05 m while the shoulder is > 40 deg away, then extend once the shoulder
+// clears the threshold.
 TEST_F(SuperstructureTest,
        LowToHighShoulderSlewHoldsExtensionRetractedUntilWithinThreshold) {
   EnableTeleop();
-  hw.set_motor("shoulder", "shoulder_leader", -0.030 / kRadPerRot, 0.0);
-  hw.set_cancoder("shoulder", "shoulder_encoder", -0.030 / kRadPerRot, 0.0);
-  hw.set_motor("extension", "extension_leader", 0.080 / kMetersPerRot, 0.0);
-  hw.set_motor("wrist", "wrist_motor", -0.950 / kRadPerRot, 0.0);
-  hw.set_cancoder("wrist", "wrist_encoder", -0.950 / kRadPerRot, 0.0);
+  PlaceArm(kGround);
   sim.step(20ms);
 
-  HoldGoal(SuperstructureGoal::CORAL_L4, ManipulatorCmd::IDLE,
-           ManipulatorCmd::IDLE, 60ms);
+  HoldGoal(SuperstructureGoal::CORAL_L4);
   EXPECT_TRUE(State().transit_safe());
-  EXPECT_NEAR(
-      ct::LatestTarget<shoulder::ShoulderTarget>(sim, "shoulder", "super")
-          ->message.target_angle_rad(),
-      1.167, 1e-6);
-  EXPECT_LE(
-      ct::LatestTarget<extension::ExtensionTarget>(sim, "extension", "super")
-          ->message.target_length_m(),
-      0.05);
+  EXPECT_NEAR(ShoulderCommandRad(), kL4.shoulder_angle_rad, 1e-6);
+  EXPECT_LE(ExtensionCommandM(), 0.05);
   EXPECT_FALSE(State().at_goal());
 
-  // Once shoulder reaches 0.60 rad (|1.167 - 0.60| = 0.567 rad <= 40 deg),
-  // extension is permitted to command full 1.159 m and wrist -1.167 rad.
-  hw.set_motor("shoulder", "shoulder_leader", 0.60 / kRadPerRot, 0.0);
-  HoldGoal(SuperstructureGoal::CORAL_L4, ManipulatorCmd::IDLE,
-           ManipulatorCmd::IDLE, 60ms);
-  EXPECT_NEAR(
-      ct::LatestTarget<extension::ExtensionTarget>(sim, "extension", "super")
-          ->message.target_length_m(),
-      1.159, 1e-6);
-  EXPECT_NEAR(ct::LatestTarget<wrist::WristTarget>(sim, "wrist", "super")
-                  ->message.target_angle_rad(),
-              -1.167, 1e-6);
+  // |1.230 - 0.60| = 0.63 rad is inside 40 deg.
+  PlaceShoulder(0.60);
+  HoldGoal(SuperstructureGoal::CORAL_L4);
+  EXPECT_NEAR(ExtensionCommandM(), kL4.extension_length_m, 1e-6);
+  EXPECT_NEAR(WristCommandRad(), kL4.wrist_angle_rad, 1e-6);
 }
 
-// REQ-SAFE-50: Shared-mouth beam disambiguation — Algae occluding both beams
-// reports has_algae = true and has_coral = false.
-TEST_F(SuperstructureTest, AlgaePresenceSuppressesOccludedCoralBeam) {
+// REQ-R3: a Coral at the mouth keeps the rollers drawing; once the rear
+// CANrange sees it, the arm lifts it to the hold pose with the goal unchanged.
+TEST_F(SuperstructureTest, GroundIntakeLiftsTheCoralOnceItIsSeated) {
   EnableTeleop();
   hw.ideal_motors();
-
-  hw.set_digital_input("end_effector", "coral_beam", true);
-  hw.set_digital_input("end_effector", "algae_beam", false);
-  HoldGoal(SuperstructureGoal::STOW, ManipulatorCmd::IDLE, ManipulatorCmd::IDLE,
-           60ms);
-  EXPECT_TRUE(State().has_coral());
-  EXPECT_FALSE(State().has_algae());
-
-  hw.set_digital_input("end_effector", "coral_beam", true);
-  hw.set_digital_input("end_effector", "algae_beam", true);
-  HoldGoal(SuperstructureGoal::STOW, ManipulatorCmd::IDLE, ManipulatorCmd::IDLE,
-           60ms);
-  EXPECT_TRUE(State().has_algae());
+  const auto intake = [&](std::chrono::milliseconds duration) {
+    HoldGoal(SuperstructureGoal::CORAL_GROUND_INTAKE, ManipulatorCmd::INTAKE,
+             ManipulatorCmd::IDLE, duration);
+  };
+  SetRange("coral_front", true);
+  intake(160ms);
   EXPECT_FALSE(State().has_coral());
+  EXPECT_EQ(EndEffector().mode(),
+            end_effector::IntakeMode::COLLECT_CORAL_STRAIGHT);
+  ExpectArmAt(kGround);
 
-  // Disconnecting algae_beam fails closed on has_algae while keeping
-  // coral_beam.
-  hw.set_connected("end_effector", "algae_beam", false);
-  HoldGoal(SuperstructureGoal::STOW, ManipulatorCmd::IDLE, ManipulatorCmd::IDLE,
-           60ms);
-  EXPECT_FALSE(State().has_algae());
+  SetRange("coral_back", true);
+  intake(260ms);
   EXPECT_TRUE(State().has_coral());
+  EXPECT_FALSE(State().has_coral_horizontal());
+  EXPECT_EQ(EndEffector().mode(),
+            end_effector::IntakeMode::HOLD_CORAL_STRAIGHT);
+  ExpectArmAt(kHoldCoral);
+
+  // Without an intake the claw holds the Coral down at the floor.
+  HoldGoal(SuperstructureGoal::CORAL_GROUND_INTAKE, ManipulatorCmd::IDLE,
+           ManipulatorCmd::IDLE, 40ms);
+  EXPECT_EQ(EndEffector().mode(),
+            end_effector::IntakeMode::HOLD_CORAL_STRAIGHT);
+  ExpectArmAt(kGround);
+  intake(40ms);
+  ExpectArmAt(kHoldCoral);
+
+  // Indexed off the rear CANrange it is still held; gone from both it is not.
+  SetRange("coral_back", false);
+  intake(40ms);
+  EXPECT_TRUE(State().has_coral());
+  SetRange("coral_front", false);
+  intake(40ms);
+  EXPECT_FALSE(State().has_coral());
+}
+
+// REQ-CONTRACT-47: a CANrange that stops reporting is no evidence of a Coral.
+TEST_F(SuperstructureTest, LostRangeFailsClosedOnHasCoral) {
+  EnableTeleop();
+  hw.ideal_motors();
+  SetRange("coral_back", true);
+  HoldGoal(SuperstructureGoal::STOW);
+  EXPECT_TRUE(State().has_coral());
+  hw.set_connected("end_effector", "coral_front_left", false);
+  HoldGoal(SuperstructureGoal::STOW);
+  EXPECT_FALSE(State().has_coral());
 }
 
 // REQ-SAFE-50
@@ -362,7 +424,7 @@ TEST_F(SuperstructureTest, DriverStationLossReleasesItsLanes) {
   EXPECT_EQ(hw.motor_request("extension", "extension_leader").mode,
             Mode::kNeutral);
   EXPECT_EQ(hw.motor_request("wrist", "wrist_motor").mode, Mode::kNeutral);
-  EXPECT_EQ(hw.motor_request("end_effector", "coral_roller").mode,
+  EXPECT_EQ(hw.motor_request("end_effector", "intake_top").mode,
             Mode::kNeutral);
 }
 
@@ -400,6 +462,14 @@ TEST_F(SuperstructureTest, OtherModesLaneIsIgnored) {
   EXPECT_EQ(State().achieved_goal(), SuperstructureGoal::CORAL_L4);
 }
 
+// What the end effector reports holding.
+struct Piece {
+  bool back{false};
+  bool front{false};
+  bool horizontal{false};
+  bool algae{false};
+};
+
 class SuperstructureAloneTest : public ::testing::Test {
  protected:
   void EnableTeleop() {
@@ -408,8 +478,11 @@ class SuperstructureAloneTest : public ::testing::Test {
     sim.step(20ms);
   }
 
-  void PublishAllHealthy(double sh_rad = 0.785, double ext_m = 0.0,
-                         double wrist_rad = 1.350) {
+  void PublishAllHealthy(const Piece& piece = {},
+                         const PoseSetpoint& pose = kStow) {
+    const double sh_rad = pose.shoulder_angle_rad;
+    const double ext_m = pose.extension_length_m;
+    const double wrist_rad = pose.wrist_angle_rad;
     sim.publish(
         shoulder::topics::kState,
         shoulder::ShoulderState{0, sh_rad, sh_rad, 0.0, true, true, true});
@@ -418,9 +491,30 @@ class SuperstructureAloneTest : public ::testing::Test {
         extension::ExtensionState{0, ext_m, ext_m, 0.0, true, true, true});
     sim.publish(wrist::topics::kState,
                 wrist::WristState{0, wrist_rad, wrist_rad, true, true, true});
-    sim.publish(end_effector::topics::kState,
-                end_effector::EndEffectorState{0, 0.0, 0.0, false, false, true,
-                                               true, false, true});
+    sim.publish(
+        end_effector::topics::kState,
+        end_effector::EndEffectorState{
+            0, 0.0, 0.0, 0.0, end_effector::IntakeMode::OFF,
+            end_effector::IntakeAction::NEUTRAL, piece.back, piece.front,
+            piece.horizontal, piece.horizontal, true, piece.back || piece.front,
+            piece.horizontal, piece.algae, true, true});
+  }
+
+  // The intake mode sent for a target while holding `piece`.
+  end_effector::IntakeMode ModeSent(SuperstructureGoal goal,
+                                    ManipulatorCmd coral_cmd,
+                                    ManipulatorCmd algae_cmd,
+                                    const Piece& piece) {
+    for (int i = 0; i < 2; ++i) {
+      PublishAllHealthy(piece);
+      ct::PublishTarget(sim, "superstructure", "teleop",
+                        SuperstructureTarget{goal, coral_cmd, algae_cmd});
+      sim.step(20ms);
+    }
+    const auto t = ct::LatestTarget<end_effector::EndEffectorTarget>(
+        sim, "end_effector", "super");
+    EXPECT_TRUE(t.has_value() && t->active != 0);
+    return t.has_value() ? t->message.mode() : end_effector::IntakeMode::OFF;
   }
 
   void ExpectAllLanesReleased() const {
@@ -441,6 +535,148 @@ class SuperstructureAloneTest : public ::testing::Test {
   Superstructure& superstructure = sim.add<Superstructure>("superstructure");
   SimHardware hw{sim};
 };
+
+// REQ-R3: 2910's sequencing of the intake by goal, command and held piece.
+TEST_F(SuperstructureAloneTest, PicksTheIntakeModeByGoalAndPiece) {
+  using enum SuperstructureGoal;
+  using end_effector::IntakeMode;
+  constexpr ManipulatorCmd kIdle = ManipulatorCmd::IDLE;
+  constexpr ManipulatorCmd kIntake = ManipulatorCmd::INTAKE;
+  constexpr ManipulatorCmd kEject = ManipulatorCmd::EJECT;
+  constexpr Piece kNone{};
+  constexpr Piece kEntering{.front = true};
+  constexpr Piece kStraight{.back = true, .front = true};
+  constexpr Piece kAcross{.front = true, .horizontal = true};
+  constexpr Piece kAlgae{.algae = true};
+  struct Case {
+    SuperstructureGoal goal;
+    ManipulatorCmd coral;
+    ManipulatorCmd algae;
+    Piece piece;
+    IntakeMode mode;
+  };
+  const Case cases[] = {
+      {STOW, kIdle, kIdle, kNone, IntakeMode::OFF},
+      {STOW, kIdle, kIdle, kStraight, IntakeMode::HOLD_CORAL_STRAIGHT},
+      {STOW, kIdle, kIdle, kAcross, IntakeMode::HOLD_CORAL_HORIZONTAL},
+      {STOW, kIdle, kIdle, kAlgae, IntakeMode::COLLECT_ALGAE},
+      {CORAL_GROUND_INTAKE, kIntake, kIdle, kNone,
+       IntakeMode::COLLECT_CORAL_STRAIGHT},
+      {CORAL_GROUND_INTAKE, kIntake, kIdle, kEntering,
+       IntakeMode::COLLECT_CORAL_STRAIGHT},
+      {CORAL_GROUND_INTAKE, kIntake, kIdle, kStraight,
+       IntakeMode::HOLD_CORAL_STRAIGHT},
+      {CORAL_GROUND_INTAKE, kIdle, kIdle, kStraight,
+       IntakeMode::HOLD_CORAL_STRAIGHT},
+      {CORAL_STATION, kIntake, kIdle, kNone, IntakeMode::COLLECT_CORAL_STATION},
+      {CORAL_GROUND_HORIZONTAL, kIntake, kIdle, kNone,
+       IntakeMode::COLLECT_CORAL_HORIZONTAL},
+      {CORAL_GROUND_HORIZONTAL, kIntake, kIdle, kStraight,
+       IntakeMode::COLLECT_CORAL_HORIZONTAL},
+      {CORAL_GROUND_HORIZONTAL, kIntake, kIdle, kAcross,
+       IntakeMode::HOLD_CORAL_HORIZONTAL},
+      {CORAL_GROUND_HORIZONTAL, kIdle, kIdle, kAcross,
+       IntakeMode::HOLD_CORAL_HORIZONTAL},
+      {CORAL_L3, kIdle, kIdle, kStraight, IntakeMode::HOLD_CORAL_STRAIGHT},
+      {CORAL_L1, kIdle, kIdle, kStraight, IntakeMode::INDEX_CORAL_BACKWARD},
+      {CORAL_L2, kEject, kIdle, kStraight, IntakeMode::EJECT_CORAL_BACKWARD},
+      {CORAL_L1, kEject, kIdle, kStraight, IntakeMode::EJECT_CORAL_L1},
+      {CORAL_L4, kEject, kIdle, kAcross, IntakeMode::EJECT_CORAL_L1},
+      {STOW, kEject, kIdle, kStraight, IntakeMode::EJECT_CORAL_FORWARD},
+      {ALGAE_REEF_L2, kIdle, kIntake, kNone, IntakeMode::COLLECT_ALGAE},
+      {ALGAE_PROCESSOR, kEject, kEject, kAlgae,
+       IntakeMode::EJECT_ALGAE_PROCESSOR},
+      {ALGAE_BARGE, kEject, kEject, kAlgae, IntakeMode::EJECT_ALGAE_NET},
+      {CORAL_L4, kEject, kEject, kStraight, IntakeMode::EJECT_CORAL_BACKWARD},
+  };
+  EnableTeleop();
+  for (const Case& c : cases) {
+    SCOPED_TRACE(std::string{EnumNameSuperstructureGoal(c.goal)} + " -> " +
+                 end_effector::EnumNameIntakeMode(c.mode));
+    // Let go of the last case's piece and eject.
+    static_cast<void>(ModeSent(STOW, kIdle, kIdle, kNone));
+    EXPECT_EQ(ModeSent(c.goal, c.coral, c.algae, c.piece), c.mode);
+  }
+}
+
+// REQ-R3: as 2910's, the Coral is held for the swing and moved out to the mouth
+// once the arm is at the branch; a knock to the arm does not draw it back in.
+TEST_F(SuperstructureAloneTest, IndexesTheCoralOnceTheArmArrives) {
+  using end_effector::IntakeMode;
+  constexpr Piece kStraight{.back = true, .front = true};
+  const auto mode_at = [&](SuperstructureGoal goal, const PoseSetpoint& arm) {
+    for (int i = 0; i < 2; ++i) {
+      PublishAllHealthy(kStraight, arm);
+      ct::PublishTarget(sim, "superstructure", "teleop",
+                        SuperstructureTarget{goal, ManipulatorCmd::IDLE,
+                                             ManipulatorCmd::IDLE});
+      sim.step(20ms);
+    }
+    const auto t = ct::LatestTarget<end_effector::EndEffectorTarget>(
+        sim, "end_effector", "super");
+    return t.has_value() ? t->message.mode() : IntakeMode::OFF;
+  };
+  PoseSetpoint knocked = kL4;
+  knocked.shoulder_angle_rad += 0.1;
+  EnableTeleop();
+  EXPECT_EQ(mode_at(SuperstructureGoal::CORAL_L4, kStow),
+            IntakeMode::HOLD_CORAL_STRAIGHT);
+  EXPECT_EQ(mode_at(SuperstructureGoal::CORAL_L4, kL4),
+            IntakeMode::INDEX_CORAL_FORWARD);
+  EXPECT_EQ(mode_at(SuperstructureGoal::CORAL_L4, knocked),
+            IntakeMode::INDEX_CORAL_FORWARD);
+  EXPECT_EQ(mode_at(SuperstructureGoal::CORAL_L2, kL4),
+            IntakeMode::HOLD_CORAL_STRAIGHT);
+}
+
+// REQ-R3: both EJECT commands with an Algae held turn the rollers one way until
+// the command ends, also once the Algae is no longer detected.
+TEST_F(SuperstructureAloneTest, EjectKeepsItsDirectionAfterThePieceIsGone) {
+  constexpr ManipulatorCmd kEject = ManipulatorCmd::EJECT;
+  EnableTeleop();
+  EXPECT_EQ(ModeSent(SuperstructureGoal::STOW, kEject, kEject, {.algae = true}),
+            end_effector::IntakeMode::EJECT_ALGAE_PROCESSOR);
+  EXPECT_EQ(ModeSent(SuperstructureGoal::STOW, kEject, kEject, {}),
+            end_effector::IntakeMode::EJECT_ALGAE_PROCESSOR);
+}
+
+// REQ-R3: a held Algae rides at 2910's hold pose instead of the stow pose.
+TEST_F(SuperstructureAloneTest, StowWithAlgaeHoldsItHigh) {
+  EnableTeleop();
+  static_cast<void>(ModeSent(SuperstructureGoal::STOW, ManipulatorCmd::IDLE,
+                             ManipulatorCmd::IDLE, {.algae = true}));
+  const auto t =
+      ct::LatestTarget<shoulder::ShoulderTarget>(sim, "shoulder", "super");
+  ASSERT_TRUE(t.has_value());
+  EXPECT_NEAR(t->message.target_angle_rad(), kHoldAlgae.shoulder_angle_rad,
+              1e-6);
+}
+
+// REQ-R3: an Algae is lifted by the shoulder; the wrist waits where it was, not
+// where it sags to, and follows once the shoulder is nearly up.
+TEST_F(SuperstructureAloneTest, LiftingAnAlgaeTheShoulderGoesBeforeTheWrist) {
+  constexpr PoseSetpoint kAlgaeGround{0.558505, 0.0, -1.483530};
+  constexpr PoseSetpoint kSagged{0.9, 0.0, -1.55};
+  constexpr PoseSetpoint kNearlyUp{1.45, 0.0, -1.483530};
+  const auto wrist_command = [&](const PoseSetpoint& arm, bool algae) {
+    PublishAllHealthy({.algae = algae}, arm);
+    ct::PublishTarget(
+        sim, "superstructure", "teleop",
+        SuperstructureTarget{SuperstructureGoal::ALGAE_GROUND,
+                             ManipulatorCmd::IDLE, ManipulatorCmd::INTAKE});
+    sim.step(20ms);
+    const auto t = ct::LatestTarget<wrist::WristTarget>(sim, "wrist", "super");
+    return t.has_value() ? t->message.target_angle_rad()
+                         : std::numeric_limits<double>::quiet_NaN();
+  };
+  EnableTeleop();
+  static_cast<void>(wrist_command(kAlgaeGround, false));
+  static_cast<void>(wrist_command(kAlgaeGround, true));
+  EXPECT_NEAR(wrist_command(kAlgaeGround, true), kAlgaeGround.wrist_angle_rad,
+              1e-6);
+  EXPECT_NEAR(wrist_command(kSagged, true), kAlgaeGround.wrist_angle_rad, 1e-6);
+  EXPECT_NEAR(wrist_command(kNearlyUp, true), kHoldAlgae.wrist_angle_rad, 1e-6);
+}
 
 // REQ-SAFE-50
 TEST_F(SuperstructureAloneTest, StaleOrNonFiniteSubsystemStateReleasesLanes) {
@@ -546,16 +782,27 @@ can_id = 11
 [subsystems.wrist.motors.wrist_motor]
 type = "TalonFX"
 can_id = 13
-[subsystems.end_effector.motors.coral_roller]
+[subsystems.end_effector.motors.intake_top]
 type = "TalonFX"
 can_id = 16
-[subsystems.end_effector.motors.algae_roller]
+[subsystems.end_effector.motors.intake_right]
 type = "TalonFX"
 can_id = 17
-[subsystems.end_effector.digital_inputs.coral_beam]
-dio = 2
-[subsystems.end_effector.digital_inputs.algae_beam]
-dio = 3
+[subsystems.end_effector.motors.intake_left]
+type = "TalonFX"
+can_id = 18
+[subsystems.end_effector.sensors.coral_back]
+type = "CANrange"
+can_id = 1
+[subsystems.end_effector.sensors.coral_front]
+type = "CANrange"
+can_id = 2
+[subsystems.end_effector.sensors.coral_front_right]
+type = "CANrange"
+can_id = 3
+[subsystems.end_effector.sensors.coral_front_left]
+type = "CANrange"
+can_id = 4
 )";
   };
 
@@ -574,6 +821,9 @@ dio = 3
            {"poses.coral_l4.extension_length_m = nan",
             "poses.coral_l4.extension_length_m"},
            {"piece_debounce_s = -0.05", "piece_debounce_s"},
+           {"branch_clear_front_rad = 1.6\nbranch_clear_back_rad = 1.5",
+            "branch_clear_back_rad"},
+           {"max_collect_extension_m = 0.0", "max_collect_extension_m"},
        }) {
     SCOPED_TRACE(setting);
     auto s = Sim::FromToml(make_toml(setting));
@@ -587,9 +837,9 @@ dio = 3
   }
 }
 
-// REQ-SAFE-50: Rising beam-break debounce keeps intake rollers spinning while
-// a 30 cm Coral seats into the 3-roller jaw, then clears immediately on eject.
-TEST(SuperstructureDebounceTest, PieceDebounceHoldsIntakeActiveUntilSeated) {
+// REQ-SAFE-50: piece_debounce_s delays has_coral after the rear CANrange trips;
+// losing the Coral clears it at once.
+TEST(SuperstructureDebounceTest, PieceDebounceDelaysHasCoral) {
   auto sim = Sim::FromToml(R"(
 [robot]
 period_us = 10000
@@ -622,18 +872,30 @@ max_velocity_rps = 2.0
 period_us = 10000
 [subsystems.end_effector.targets]
 teleop = ["super"]
-[subsystems.end_effector.motors.coral_roller]
+[subsystems.end_effector.motors.intake_top]
 type = "TalonFX"
 can_id = 16
 max_velocity_rps = 40.0
-[subsystems.end_effector.motors.algae_roller]
+[subsystems.end_effector.motors.intake_right]
 type = "TalonFX"
 can_id = 17
 max_velocity_rps = 40.0
-[subsystems.end_effector.digital_inputs.coral_beam]
-dio = 2
-[subsystems.end_effector.digital_inputs.algae_beam]
-dio = 3
+[subsystems.end_effector.motors.intake_left]
+type = "TalonFX"
+can_id = 18
+max_velocity_rps = 40.0
+[subsystems.end_effector.sensors.coral_back]
+type = "CANrange"
+can_id = 1
+[subsystems.end_effector.sensors.coral_front]
+type = "CANrange"
+can_id = 2
+[subsystems.end_effector.sensors.coral_front_right]
+type = "CANrange"
+can_id = 3
+[subsystems.end_effector.sensors.coral_front_left]
+type = "CANrange"
+can_id = 4
 [subsystems.superstructure]
 period_us = 10000
 target_source = "super"
@@ -660,32 +922,27 @@ piece_debounce_s = 0.10
     }
   };
 
-  // Initial nose graze for 40 ms (< 100 ms debounce): has_coral stays false
-  // and coral_roller stays spinning inward at intake speed.
-  hw.set_digital_input("end_effector", "coral_beam", true);
-  step_intake(40ms);
-  const auto mid_state = sim.latest<SuperstructureState>(topics::kState);
-  ASSERT_TRUE(mid_state.has_value());
-  EXPECT_FALSE(mid_state->has_coral());
-  const auto mid_ee = sim.latest<end_effector::EndEffectorState>(
-      end_effector::topics::kState);
-  ASSERT_TRUE(mid_ee.has_value());
-  EXPECT_GT(mid_ee->coral_velocity_rps(), 5.0);
+  const auto see_coral = [&](bool detected) {
+    hw.set_canrange("end_effector", "coral_back", detected ? 0.01 : 0.13,
+                    detected);
+  };
+  for (const char* name :
+       {"coral_front", "coral_front_left", "coral_front_right"}) {
+    hw.set_canrange("end_effector", name, 0.13, false);
+  }
 
-  // Sustained beam break past 100 ms confirms has_coral and stops intake.
+  see_coral(true);
+  step_intake(40ms);
+  const auto early = sim.latest<SuperstructureState>(topics::kState);
+  ASSERT_TRUE(early.has_value());
+  EXPECT_FALSE(early->has_coral());
+
   step_intake(100ms);
   const auto seated = sim.latest<SuperstructureState>(topics::kState);
   ASSERT_TRUE(seated.has_value());
   EXPECT_TRUE(seated->has_coral());
-  const auto seated_ee = sim.latest<end_effector::EndEffectorState>(
-      end_effector::topics::kState);
-  ASSERT_TRUE(seated_ee.has_value());
-  EXPECT_FALSE(seated_ee->enabled());
-  EXPECT_EQ(hw.motor_request("end_effector", "coral_roller").mode,
-            Mode::kNeutral);
 
-  // Beam clearing clears has_coral immediately.
-  hw.set_digital_input("end_effector", "coral_beam", false);
+  see_coral(false);
   step_intake(20ms);
   EXPECT_FALSE(sim.latest<SuperstructureState>(topics::kState)->has_coral());
 }

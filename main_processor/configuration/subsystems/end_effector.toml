@@ -2,44 +2,102 @@
 name = "end_effector"
 node = "//main_processor/end_effector:node"
 period_us = 10000
-coral_beam_inverted = false
-algae_beam_inverted = false
-slot = 0
 
 [targets]
 teleop = ["super", "teleop"]
 autonomous = ["super", "auto"]
 
-[motors.coral_roller]
+# Team 2910's 2025 intake: an X60 on the top rollers and an X44 a side, 30 A supply,
+# 100 A stator, brake, in voltage control. sensor_to_mechanism_ratio is by the gears
+# in 2910's CAD: (40/9)*(16/10) to the lower top roller, (40/12)*(40/14) to a side. Voltages default to 2910's
+# (intake_controller.h); override them under [voltages].
+
+[motors.intake_top]
 type = "TalonFX"
-bus = "rio"
+bus = "can_s2"
 can_id = 16
-motor_type = "kraken_x44"
-inverted = false
+motor_type = "kraken_x60"
+inverted = true
 brake = true
 supply_limit_a = 30.0
-stator_limit_a = 60.0
+stator_limit_a = 100.0
 max_voltage = 12.0
-sensor_to_mechanism_ratio = 2.0
-max_velocity_rps = 30.0
-slot0 = { p = 0.5, i = 0.0, d = 0.0, s = 0.1, v = 0.24, a = 0.0, g = 0.0 }
+sensor_to_mechanism_ratio = 7.111111
 
-[motors.algae_roller]
+[motors.intake_right]
 type = "TalonFX"
-bus = "rio"
+bus = "can_s2"
 can_id = 17
 motor_type = "kraken_x44"
+inverted = true
+brake = true
+supply_limit_a = 30.0
+stator_limit_a = 100.0
+max_voltage = 12.0
+sensor_to_mechanism_ratio = 9.523810
+
+[motors.intake_left]
+type = "TalonFX"
+bus = "can_s2"
+can_id = 18
+motor_type = "kraken_x44"
 inverted = false
 brake = true
 supply_limit_a = 30.0
-stator_limit_a = 60.0
+stator_limit_a = 100.0
 max_voltage = 12.0
-sensor_to_mechanism_ratio = 2.0
-max_velocity_rps = 35.0
-slot0 = { p = 0.5, i = 0.0, d = 0.0, s = 0.1, v = 0.24, a = 0.0, g = 0.0 }
+sensor_to_mechanism_ratio = 9.523810
 
-[digital_inputs.coral_beam]
-dio = 2
+# Four CANranges look down through the claw's roof plate: a Coral in the claw is
+# about 0.01 m away, the carpet about 0.13 m in the ground pose. Settings are
+# 2910's.
 
-[digital_inputs.algae_beam]
-dio = 3
+# 2910's is 0.07 m. In the simulated crosswise pickup pose this one sees the front
+# bumper at 0.074 m, inside the hysteresis; a held Coral is 0.01 m away.
+[sensors.coral_back]
+type = "CANrange"
+bus = "can_s2"
+can_id = 1
+proximity_threshold_m = 0.05
+proximity_hysteresis_m = 0.01
+min_signal_strength = 8000.0
+
+[sensors.coral_front]
+type = "CANrange"
+bus = "can_s2"
+can_id = 2
+proximity_threshold_m = 0.07
+proximity_hysteresis_m = 0.01
+min_signal_strength = 8000.0
+
+[sensors.coral_front_right]
+type = "CANrange"
+bus = "can_s2"
+can_id = 3
+proximity_threshold_m = 0.07
+proximity_hysteresis_m = 0.01
+min_signal_strength = 8000.0
+
+[sensors.coral_front_left]
+type = "CANrange"
+bus = "can_s2"
+can_id = 4
+proximity_threshold_m = 0.07
+proximity_hysteresis_m = 0.01
+min_signal_strength = 8000.0
+
+[algae_detection]
+spinning_rps = -80.0
+captured_rps = -20.0
+lost_rps = -70.0
+max_spinning_supply_a = 9.0
+
+# Not 2910's: frees a Coral wedged across the vertical wheels
+# (intake_controller.h, UnjamParams).
+[unjam]
+enabled = true
+stall_rps = 30.0
+stall_s = 0.08
+release_s = 0.20
+spin_up_s = 0.20
+straight_s = 0.06

@@ -123,11 +123,12 @@ def _make_passing_auto_runs() -> list[
     )
     hp = _healthy_process_summary()
     specs = (
-        ("none", 0.05, 0, 0.01, 7.15),
-        ("taxi", 1.80, 0, 1.35, 5.80),
-        ("preload_l4", 3.50, 8, 1.40, 6.35),
-        ("reef_coral_cycle", 12.20, 16, 6.20, 6.35),
-        ("coral_and_algae_cycle", 13.40, 14, 5.50, 5.988),
+        ("none", 0.05, 0, 0.01, 1.6241),
+        ("taxi", 1.80, 0, 1.35, 2.9741),
+        ("preload_l4", 3.50, 8, 1.40, 2.5741),
+        ("reef_coral_cycle", 12.20, 16, 6.20, 2.5741),
+        ("coral_and_algae_cycle", 13.40, 14, 5.50, 2.7866),
+        ("ground_coral_cycle", 12.90, 14, 5.90, 5.2829),
     )
     runs = []
     for idx, (name, comp_s, pts, disp_m, end_x) in enumerate(specs):
@@ -145,8 +146,8 @@ def _make_passing_auto_runs() -> list[
                     blue_points_count=pts,
                     max_displacement_m=disp_m,
                     end_x_m=end_x,
-                    end_y_m=4.026,
-                    end_yaw_rad=3.141593,
+                    end_y_m=0.0,
+                    end_yaw_rad=0.0,
                     superstructure_goals_seen=("CORAL_L4",),
                 ),
                 replace(gw, blue_points_count=pts),
@@ -297,14 +298,14 @@ class SimTesterUnitTest(unittest.TestCase):
                 "topic": "/sim/state/chassis",
                 "kind": "MESSAGE",
                 "now_ms": 1000.0,
-                "decoded": "{x_m:7.15, y_m:4.026, yaw_rad:3.141593}",
+                "decoded": "{x_m:1.6241, y_m:0.0, yaw_rad:0.0}",
             },
             {
                 "process": "telemetry",
                 "topic": "/sim/state/chassis",
                 "kind": "MESSAGE",
                 "now_ms": 4200.0,
-                "decoded": "{x_m:6.35, y_m:3.861, yaw_rad:3.141593}",
+                "decoded": "{x_m:2.5741, y_m:0.1643, yaw_rad:0.0}",
             },
             {
                 "process": "telemetry",
@@ -406,7 +407,7 @@ class SimTesterUnitTest(unittest.TestCase):
         )
         self.assertFalse(c4_bad.passed)
 
-        # C5 pass & 409 fail across all 5 routines
+        # C5 pass & 409 fail across all 6 routines
         runs = _make_passing_auto_runs()
         auto_doc = {
             "writes_enabled": True,

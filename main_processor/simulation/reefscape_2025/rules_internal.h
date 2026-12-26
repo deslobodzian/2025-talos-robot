@@ -60,12 +60,14 @@ struct SiteVolume {
 struct StationSite {
   std::array<double, 3> pos{};
   std::array<double, 4> coral_quat{1.0, 0.0, 0.0, 0.0};
+  std::array<double, 2> lateral{};  // unit vector along the opening
   uint64_t cooldown_until_step{0};
 };
 
 struct RobotRef {
   int body_id{-1};
   int qpos{-1};
+  int dof{-1};
 };
 
 [[noreturn]] void Refuse(const std::string& message);
@@ -79,8 +81,8 @@ SiteVolume ReadWorldSiteVolume(const mjModel& model, const mjData& data,
 
 bool PointInVolume(const SiteVolume& v, const mjtNum* centre, double margin_m);
 
-void ReadFieldExtents(const mjModel& model, const mjData& data,
-                      double& field_length_m, double& field_width_m);
+void ReadFieldExtents(const mjModel& model, double& field_length_m,
+                      double& field_width_m);
 
 void DiscoverScoringSitesAndStations(
     const mjModel& model, const mjData& data,
@@ -97,8 +99,7 @@ void DiscoverRobots(const mjModel& model, std::span<const BodyKind> body_kinds,
 bool IsOutOfBounds(const mjtNum* pos, double field_length_m,
                    double field_width_m);
 
-void SelectOobReturnSlot(const mjData& data, double field_length_m,
-                         double field_width_m, int robot_body, int robot_qpos,
+void SelectOobReturnSlot(const mjData& data, int robot_body, int robot_qpos,
                          std::span<const std::array<double, 2>> reef_centres,
                          std::span<const PieceBody> corals,
                          std::span<const PieceStatus> coral_status,

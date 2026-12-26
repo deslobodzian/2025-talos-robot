@@ -56,18 +56,46 @@ NodeRunResult RunNode(std::string_view args) {
   return result;
 }
 
+constexpr double kCoralDistanceM = 0.01;
+constexpr double kFloorDistanceM = 0.13;
+
 class EndEffectorTest : public ct::ActuatorNodeFixture<EndEffector> {
  protected:
   EndEffectorTest() : ActuatorNodeFixture{ConfigPath(), "end_effector"} {}
 
   void Teleop() { EnableWithDs(ct::DsPacket(ds::kEnabled | ds::kTeleop)); }
 
-  void Hold(double coral_rps, double algae_rps,
-            std::chrono::milliseconds duration, const char* source = "super") {
+  void Hold(IntakeMode mode, std::chrono::milliseconds duration,
+            const char* source = "super") {
     HoldLane(duration, 20ms, [&] {
-      ct::PublishTarget(sim, "end_effector", source,
-                        EndEffectorTarget{coral_rps, algae_rps});
+      ct::PublishTarget(sim, "end_effector", source, EndEffectorTarget{mode});
     });
+  }
+
+  void SetRanges(bool back, bool front, bool left, bool right) {
+    const auto set = [&](const char* name, bool detected) {
+      hw.set_canrange("end_effector", name,
+                      detected ? kCoralDistanceM : kFloorDistanceM, detected);
+    };
+    set("coral_back", back);
+    set("coral_front", front);
+    set("coral_front_left", left);
+    set("coral_front_right", right);
+  }
+
+  void ExpectVolts(double top_v, double left_v, double right_v) const {
+    const auto expect = [&](const char* motor, double volts) {
+      const auto request = hw.motor_request("end_effector", motor);
+      if (volts == 0.0) {
+        EXPECT_EQ(request.mode, Mode::kNeutral) << motor;
+      } else {
+        EXPECT_EQ(request.mode, Mode::kVoltage) << motor;
+        EXPECT_DOUBLE_EQ(request.demand, volts) << motor;
+      }
+    };
+    expect("intake_top", top_v);
+    expect("intake_left", left_v);
+    expect("intake_right", right_v);
   }
 
   EndEffectorState State() const {
@@ -75,7 +103,7 @@ class EndEffectorTest : public ct::ActuatorNodeFixture<EndEffector> {
   }
 
   void ExpectNeutral() const {
-    ExpectMotorsNeutral({"coral_roller", "algae_roller"});
+    ExpectMotorsNeutral({"intake_top", "intake_left", "intake_right"});
     EXPECT_FALSE(State().enabled());
   }
 };
@@ -84,72 +112,74 @@ class EndEffectorTest : public ct::ActuatorNodeFixture<EndEffector> {
 TEST_F(EndEffectorTest, DrivesAtALiveLane) {
   Teleop();
   hw.ideal_motors();
-  Hold(15.0, -20.0, 60ms);
-
-  const auto coral_req = hw.motor_request("end_effector", "coral_roller");
-  const auto algae_req = hw.motor_request("end_effector", "algae_roller");
-  EXPECT_EQ(coral_req.mode, Mode::kVelocity);
-  EXPECT_DOUBLE_EQ(coral_req.demand, 15.0);
-  EXPECT_EQ(algae_req.mode, Mode::kVelocity);
-  EXPECT_DOUBLE_EQ(algae_req.demand, -20.0);
-
+  Hold(IntakeMode::COLLECT_CORAL_STRAIGHT, 60ms);
+  ExpectVolts(12.0, 12.0, 12.0);
   const EndEffectorState s = State();
-  EXPECT_DOUBLE_EQ(s.coral_velocity_rps(), 15.0);
-  EXPECT_DOUBLE_EQ(s.algae_velocity_rps(), -20.0);
+  EXPECT_EQ(s.mode(), IntakeMode::COLLECT_CORAL_STRAIGHT);
+  EXPECT_EQ(s.action(), IntakeAction::COLLECT);
   EXPECT_TRUE(s.enabled());
   EXPECT_TRUE(s.motor_connected());
+  EXPECT_TRUE(s.ranges_valid());
+  EXPECT_FALSE(s.has_coral());
 }
 
-TEST_F(EndEffectorTest, ClampsRollerVelocitiesToMotorLimits) {
+// REQ-R3: the CANranges steer the rollers through the node: a Coral across
+// the mouth is shifted sideways, one over the back sensor is held.
+TEST_F(EndEffectorTest, RangesSteerTheRollers) {
   Teleop();
-  hw.ideal_motors();
-  Hold(80.0, -90.0, 60ms);
-  EXPECT_DOUBLE_EQ(hw.motor_request("end_effector", "coral_roller").demand,
-                   30.0);
-  EXPECT_DOUBLE_EQ(hw.motor_request("end_effector", "algae_roller").demand,
-                   -35.0);
+  SetRanges(false, true, true, true);
+  Hold(IntakeMode::COLLECT_CORAL_STRAIGHT, 40ms);
+  ExpectVolts(12.0, 10.0, -10.0);
+  EXPECT_TRUE(State().has_coral_horizontal());
+  SetRanges(true, true, false, false);
+  Hold(IntakeMode::COLLECT_CORAL_STRAIGHT, 40ms);
+  ExpectVolts(0.0, 0.0, 0.0);
+  EXPECT_EQ(State().action(), IntakeAction::HOLD);
+  EXPECT_TRUE(State().has_coral());
+  EXPECT_FALSE(State().has_coral_horizontal());
+}
+
+// REQ-R3: Algae detection reads rotor speed, not roller speed.
+TEST_F(EndEffectorTest, AlgaeStallIsMeasuredAtTheRotor) {
+  constexpr double kGear = 3.5;
+  Teleop();
+  hw.set_motor("end_effector", "intake_top", 0.0, -100.0 / kGear);
+  Hold(IntakeMode::COLLECT_ALGAE, 40ms);
+  EXPECT_FALSE(State().has_algae());
+  hw.set_motor("end_effector", "intake_top", 0.0, -10.0 / kGear);
+  Hold(IntakeMode::COLLECT_ALGAE, 40ms);
+  EXPECT_TRUE(State().has_algae());
+  EXPECT_EQ(State().action(), IntakeAction::HOLD_ALGAE);
+  ExpectVolts(-12.0, 0.0, 0.0);
 }
 
 // REQ-CONTRACT-47
-TEST_F(EndEffectorTest, InvalidBeamBreaksReportValidityAndHoldLastValid) {
-  hw.set_digital_input("end_effector", "coral_beam", true);
-  hw.set_digital_input("end_effector", "algae_beam", true);
-  hw.set_connected("end_effector", "coral_beam", false);
-  hw.set_connected("end_effector", "algae_beam", false);
+TEST_F(EndEffectorTest, InvalidRangeReportsValidityHoldsLastAndStopsSteering) {
+  SetRanges(true, false, false, false);
+  hw.set_connected("end_effector", "coral_back", false);
   Teleop();
-  EXPECT_FALSE(State().coral_beam_valid());
-  EXPECT_FALSE(State().algae_beam_valid());
+  EXPECT_FALSE(State().ranges_valid());
   EXPECT_FALSE(State().has_coral());
-  EXPECT_FALSE(State().has_algae());
 
-  hw.set_connected("end_effector", "coral_beam", true);
-  hw.set_connected("end_effector", "algae_beam", true);
+  hw.set_connected("end_effector", "coral_back", true);
   sim.step(20ms);
-  EXPECT_TRUE(State().coral_beam_valid());
-  EXPECT_TRUE(State().algae_beam_valid());
+  EXPECT_TRUE(State().ranges_valid());
   EXPECT_TRUE(State().has_coral());
-  EXPECT_TRUE(State().has_algae());
 
-  // Disconnecting while raw samples drop false must preserve the last valid
-  // readings and clear validity flags.
-  hw.set_digital_input("end_effector", "coral_beam", false);
-  hw.set_digital_input("end_effector", "algae_beam", false);
-  hw.set_connected("end_effector", "coral_beam", false);
-  hw.set_connected("end_effector", "algae_beam", false);
-  sim.step(20ms);
-  EXPECT_FALSE(State().coral_beam_valid());
-  EXPECT_FALSE(State().algae_beam_valid());
-  EXPECT_TRUE(State().has_coral());
-  EXPECT_TRUE(State().has_algae());
+  SetRanges(false, false, false, false);
+  hw.set_connected("end_effector", "coral_back", false);
+  Hold(IntakeMode::COLLECT_CORAL_STRAIGHT, 40ms);
+  EXPECT_FALSE(State().ranges_valid());
+  EXPECT_TRUE(State().has_coral()) << "holds the last valid reading";
+  ExpectVolts(0.0, 0.0, 0.0);
+  Hold(IntakeMode::EJECT_CORAL_FORWARD, 40ms);
+  ExpectVolts(-12.0, -12.0, -12.0);
 
-  // Reconnecting updates readings cleanly.
-  hw.set_connected("end_effector", "coral_beam", true);
-  hw.set_connected("end_effector", "algae_beam", true);
-  sim.step(20ms);
-  EXPECT_TRUE(State().coral_beam_valid());
-  EXPECT_TRUE(State().algae_beam_valid());
+  hw.set_connected("end_effector", "coral_back", true);
+  Hold(IntakeMode::COLLECT_CORAL_STRAIGHT, 40ms);
+  EXPECT_TRUE(State().ranges_valid());
   EXPECT_FALSE(State().has_coral());
-  EXPECT_FALSE(State().has_algae());
+  ExpectVolts(12.0, 12.0, 12.0);
 }
 
 // REQ-SAFE-02
@@ -158,10 +188,11 @@ TEST_F(EndEffectorTest, DisabledRobotGoesNeutral) {
       [&] {
         Teleop();
         hw.ideal_motors();
-        Hold(12.0, 12.0, 60ms);
+        Hold(IntakeMode::COLLECT_CORAL_STRAIGHT, 60ms);
         ASSERT_TRUE(State().enabled());
       },
-      [&] { Hold(12.0, 12.0, 40ms); }, [&] { ExpectNeutral(); });
+      [&] { Hold(IntakeMode::COLLECT_CORAL_STRAIGHT, 40ms); },
+      [&] { ExpectNeutral(); });
 }
 
 // REQ-SAFE-07
@@ -170,7 +201,7 @@ TEST_F(EndEffectorTest, StaleLaneGoesNeutral) {
       [&] {
         Teleop();
         hw.ideal_motors();
-        Hold(12.0, 12.0, 60ms);
+        Hold(IntakeMode::COLLECT_CORAL_STRAIGHT, 60ms);
       },
       120ms, [&] { ExpectNeutral(); });
 }
@@ -181,7 +212,7 @@ TEST_F(EndEffectorTest, ReleasedLaneGoesNeutral) {
       [&] {
         Teleop();
         hw.ideal_motors();
-        Hold(12.0, 12.0, 60ms);
+        Hold(IntakeMode::COLLECT_CORAL_STRAIGHT, 60ms);
       },
       [&] {
         ct::ReleaseTarget<EndEffectorTarget>(sim, "end_effector", "super");
@@ -200,11 +231,11 @@ TEST_F(EndEffectorTest, DriverStationLossGoesNeutral) {
       [&] {
         Teleop();
         hw.ideal_motors();
-        Hold(12.0, 12.0, 60ms);
+        Hold(IntakeMode::COLLECT_CORAL_STRAIGHT, 60ms);
       },
       [&] {
         hw.stop_driver_station();
-        Hold(12.0, 12.0, 140ms);
+        Hold(IntakeMode::COLLECT_CORAL_STRAIGHT, 140ms);
       },
       [&] { ExpectNeutral(); });
 }
@@ -212,58 +243,49 @@ TEST_F(EndEffectorTest, DriverStationLossGoesNeutral) {
 // REQ-CONTRACT-25
 TEST_F(EndEffectorTest, DisconnectedFeedbackGoesNeutral) {
   CheckFaultNeutrality(
-      "coral_roller",
+      "intake_top",
       [&] {
         Teleop();
         hw.ideal_motors();
-        Hold(12.0, 12.0, 60ms);
+        Hold(IntakeMode::COLLECT_CORAL_STRAIGHT, 60ms);
         ASSERT_TRUE(State().motor_connected());
       },
-      [&] { Hold(12.0, 12.0, 40ms); },
+      [&] { Hold(IntakeMode::COLLECT_CORAL_STRAIGHT, 40ms); },
       [&] {
         ExpectNeutral();
         EXPECT_FALSE(State().motor_connected());
       },
       /*reconnect_after=*/true);
-  Hold(12.0, 12.0, 40ms);
+  Hold(IntakeMode::COLLECT_CORAL_STRAIGHT, 40ms);
   EXPECT_TRUE(State().motor_connected());
   EXPECT_TRUE(State().enabled());
 }
 
 // REQ-SAFE-04
-TEST_F(EndEffectorTest, NonFiniteDemandGoesNeutral) {
+// matrix: n/a 8 (the demand is a mode, not a number; an unknown one is here)
+TEST_F(EndEffectorTest, UnknownModeGoesNeutral) {
   Teleop();
   hw.ideal_motors();
-  for (const double bad : {std::numeric_limits<double>::quiet_NaN(),
-                           std::numeric_limits<double>::infinity(),
-                           -std::numeric_limits<double>::infinity()}) {
-    SCOPED_TRACE(bad);
-    Hold(10.0, 10.0, 40ms);
-    ASSERT_TRUE(State().enabled());
-    Hold(bad, 10.0, 40ms);
-    ExpectNeutral();
-
-    Hold(10.0, 10.0, 40ms);
-    ASSERT_TRUE(State().enabled());
-    Hold(10.0, bad, 40ms);
-    ExpectNeutral();
-  }
+  Hold(IntakeMode::COLLECT_CORAL_STRAIGHT, 40ms);
+  ASSERT_TRUE(State().enabled());
+  Hold(static_cast<IntakeMode>(200), 40ms);
+  ExpectNeutral();
 }
 
 // REQ-SAFE-07
 TEST_F(EndEffectorTest, OtherModesLaneIsIgnored) {
   Teleop();
-  Hold(12.0, 0.0, 40ms, "auto");
+  Hold(IntakeMode::COLLECT_CORAL_STRAIGHT, 40ms, "auto");
   ExpectNeutral();
   ct::ReleaseTarget<EndEffectorTarget>(sim, "end_effector", "auto");
 
   hw.set_driver_station(ct::DsPacket(ds::kEnabled | ds::kAutonomous));
   sim.step(20ms);
-  Hold(12.0, 0.0, 40ms, "teleop");
+  Hold(IntakeMode::COLLECT_CORAL_STRAIGHT, 40ms, "teleop");
   ExpectNeutral();
-  Hold(12.0, 0.0, 40ms, "auto");
-  EXPECT_EQ(hw.motor_request("end_effector", "coral_roller").mode,
-            Mode::kVelocity);
+  Hold(IntakeMode::COLLECT_CORAL_STRAIGHT, 40ms, "auto");
+  EXPECT_EQ(hw.motor_request("end_effector", "intake_top").mode,
+            Mode::kVoltage);
 }
 
 // REQ-SAFE-09
@@ -273,19 +295,20 @@ TEST_F(EndEffectorTest, EarlierGenerationTargetIsIgnored) {
       [&] {
         Teleop();
         hw.ideal_motors();
-        Hold(12.0, 0.0, 40ms);
+        Hold(IntakeMode::COLLECT_CORAL_STRAIGHT, 40ms);
       },
       [&] { return ct::DriverStationGeneration(sim); },
       ct::DsPacket(ds::kTeleop), ct::DsPacket(ds::kEnabled | ds::kTeleop),
       [&](std::uint64_t before) {
         ct::PublishTarget(sim, "end_effector", "super",
-                          EndEffectorTarget{12.0, 0.0}, before);
+                          EndEffectorTarget{IntakeMode::COLLECT_CORAL_STRAIGHT},
+                          before);
       },
       [&] { ExpectNeutral(); },
       [&] {
-        Hold(12.0, 0.0, 40ms);
-        EXPECT_EQ(hw.motor_request("end_effector", "coral_roller").mode,
-                  Mode::kVelocity);
+        Hold(IntakeMode::COLLECT_CORAL_STRAIGHT, 40ms);
+        EXPECT_EQ(hw.motor_request("end_effector", "intake_top").mode,
+                  Mode::kVoltage);
       });
 }
 
@@ -295,41 +318,64 @@ TEST_F(EndEffectorTest, UpdateDoesNotAllocate) {
       [&] {
         Teleop();
         hw.ideal_motors();
-        Hold(12.0, -10.0, 40ms);
-        ct::PublishTarget(sim, "end_effector", "super",
-                          EndEffectorTarget{12.0, -10.0});
+        Hold(IntakeMode::COLLECT_CORAL_STRAIGHT, 40ms);
+        ct::PublishTarget(
+            sim, "end_effector", "super",
+            EndEffectorTarget{IntakeMode::COLLECT_CORAL_STRAIGHT});
       },
       [&] { EXPECT_TRUE(State().enabled()); });
 }
 
 // REQ-CONTRACT-18
 TEST(EndEffectorParameters, BadParameterFailsConstruction) {
-  const std::string toml = R"(
+  const auto toml = [](const std::string& params) {
+    std::string text = R"(
 [robot]
 period_us = 10000
 command_timeout_us = 100000
 [subsystems.end_effector]
-slot = 3
-[subsystems.end_effector.motors.coral_roller]
-type = "TalonFX"
-can_id = 16
-max_velocity_rps = 30.0
-[subsystems.end_effector.motors.algae_roller]
-type = "TalonFX"
-can_id = 17
-max_velocity_rps = 35.0
-[subsystems.end_effector.digital_inputs.coral_beam]
-dio = 2
-[subsystems.end_effector.digital_inputs.algae_beam]
-dio = 3
-)";
-  auto s = Sim::FromToml(toml);
-  try {
-    s.add<EndEffector>("end_effector");
-    ADD_FAILURE() << "accepted invalid slot";
-  } catch (const std::invalid_argument& err) {
-    EXPECT_NE(std::string{err.what()}.find("slot"), std::string::npos)
-        << err.what();
+)" + params;
+    int can_id = 16;
+    for (const char* motor : {"intake_top", "intake_right", "intake_left"}) {
+      text += std::string{"[subsystems.end_effector.motors."} + motor +
+              "]\ntype = \"TalonFX\"\ncan_id = " + std::to_string(can_id++) +
+              "\n";
+    }
+    can_id = 1;
+    for (const char* range : {"coral_back", "coral_front", "coral_front_right",
+                              "coral_front_left"}) {
+      text += std::string{"[subsystems.end_effector.sensors."} + range +
+              "]\ntype = \"CANrange\"\ncan_id = " + std::to_string(can_id++) +
+              "\n";
+    }
+    return text;
+  };
+  {
+    auto good = Sim::FromToml(toml(""));
+    good.add<EndEffector>("end_effector");
+  }
+  struct Case {
+    const char* params;
+    const char* names;
+  };
+  for (const Case& c : {Case{"[subsystems.end_effector.voltages]\n"
+                             "collect_top_v = nan\n",
+                             "voltages.collect_top_v"},
+                        Case{"[subsystems.end_effector.unjam]\n"
+                             "stall_s = -0.1\n",
+                             "unjam.stall_s"},
+                        Case{"[subsystems.end_effector.algae_detection]\n"
+                             "captured_rps = -90.0\n",
+                             "algae_detection"}}) {
+    SCOPED_TRACE(c.names);
+    auto s = Sim::FromToml(toml(c.params));
+    try {
+      s.add<EndEffector>("end_effector");
+      ADD_FAILURE() << "accepted " << c.params;
+    } catch (const std::invalid_argument& err) {
+      EXPECT_NE(std::string{err.what()}.find(c.names), std::string::npos)
+          << err.what();
+    }
   }
 }
 

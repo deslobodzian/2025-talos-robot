@@ -3,7 +3,7 @@ name = "wrist"
 node = "//main_processor/wrist:node"
 period_us = 10000
 min_angle_rad = -1.85
-max_angle_rad = 2.65
+max_angle_rad = 2.60
 angle_tolerance_rad = 0.04
 gravity_ff_v = 0.0
 gravity_zero_rad = 0.0
@@ -20,9 +20,9 @@ autonomous = ["super", "auto"]
 # Team 2910 Spectre wrist: (50/9)*(38/12)*(38/12) = 55.709877.
 [motors.wrist_motor]
 type = "TalonFX"
-bus = "rio"
+bus = "can_s2"
 can_id = 13
-motor_type = "kraken_x60"
+motor_type = "kraken_x44"
 foc = true
 inverted = false
 brake = true
@@ -38,7 +38,7 @@ slot0 = { p = 260.0, i = 0.0, d = 4.5, s = 0.08, v = 6.8, a = 0.08, g = 0.0 }
 
 [sensors.wrist_encoder]
 type = "CANcoder"
-bus = "rio"
+bus = "can_s2"
 can_id = 14
 offset_rot = 0.0
 inverted = false

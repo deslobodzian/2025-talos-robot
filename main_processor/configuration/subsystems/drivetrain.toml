@@ -177,10 +177,10 @@ inverted = false
 
 [geometry]
 wheel_radius_m = 0.04953
-couple_ratio = 2.0
+couple_ratio = 4.5
 modules = [
-  { name = "back_left", x_m = -0.295, y_m = 0.295, drive = "back_left_drive", steer = "back_left_steer", encoder = "back_left_encoder" },
-  { name = "back_right", x_m = -0.295, y_m = -0.295, drive = "back_right_drive", steer = "back_right_steer", encoder = "back_right_encoder" },
-  { name = "front_left", x_m = 0.295, y_m = 0.295, drive = "front_left_drive", steer = "front_left_steer", encoder = "front_left_encoder" },
-  { name = "front_right", x_m = 0.295, y_m = -0.295, drive = "front_right_drive", steer = "front_right_steer", encoder = "front_right_encoder" },
+  { name = "back_left", x_m = -0.288925, y_m = 0.263525, drive = "back_left_drive", steer = "back_left_steer", encoder = "back_left_encoder" },
+  { name = "back_right", x_m = -0.288925, y_m = -0.263525, drive = "back_right_drive", steer = "back_right_steer", encoder = "back_right_encoder" },
+  { name = "front_left", x_m = 0.288925, y_m = 0.263525, drive = "front_left_drive", steer = "front_left_steer", encoder = "front_left_encoder" },
+  { name = "front_right", x_m = 0.288925, y_m = -0.263525, drive = "front_right_drive", steer = "front_right_steer", encoder = "front_right_encoder" },
 ]

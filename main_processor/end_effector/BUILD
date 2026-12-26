@@ -19,6 +19,7 @@ cc_library(
     visibility = ["//main_processor/superstructure:__pkg__"],
     deps = [
         ":messages",
+        "//main_processor/end_effector/control:intake_controller",
         "@talos//talOS/devices",
         "@talos//talOS/mechanisms",
         "@talos//talOS/node",

@@ -39,7 +39,7 @@ class SimAcceptanceTest(unittest.TestCase):
         self.assertTrue(report.passed, scorecard)
 
     # REQ-R2, REQ-R3, REQ-R4, REQ-DEV-05, REQ-DEV-37, REQ-DEV-38, REQ-DEV-43,
-    # REQ-DEV-57, REQ-SAFE-33, REQ-SAFE-49
+    # REQ-DEV-62, REQ-SAFE-33, REQ-SAFE-49
     def test_t0_and_t1_acceptance_suites_pass_c1_through_c5(self):
         for tier in (gauntlet.PerturbationTier.T0, gauntlet.PerturbationTier.T1):
             with self.subTest(tier=tier.value):

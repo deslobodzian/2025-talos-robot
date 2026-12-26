@@ -17,11 +17,36 @@
 
 namespace autonomous {
 
-inline constexpr double kFieldLengthM = 17.548;
-inline constexpr double kFieldWidthM = 8.052;
-inline constexpr double kStartXM = 7.15;
-inline constexpr double kStartYM = 4.026;
-inline constexpr double kStartYawRad = std::numbers::pi;
+// autonomous.toml's Blue poses, in the field frame (origin at the centre).
+inline constexpr double kStartXM = 1.6241;
+inline constexpr double kStartYM = 0.0;
+inline constexpr double kStartYawRad = 0.0;
+inline constexpr double kTaxiXM = 2.9741;
+inline constexpr double kReefApproachXM = 2.5741;
+inline constexpr double kReefScoreXM = 2.9072;
+inline constexpr double kBranchAYM = 0.1643;
+inline constexpr double kBranchBYM = -0.1643;
+inline constexpr double kBypassXM = 2.7241;
+inline constexpr double kBypassYM = 1.6759;
+inline constexpr double kStationXM = 7.6761;
+inline constexpr double kStationYM = 3.0308;
+inline constexpr double kStationYawRad = 0.942478;
+inline constexpr double kMarkYM = 1.8288;
+inline constexpr double kMarkPunchXM = 6.9549;
+inline constexpr double kMarkClearXM = 6.7549;
+inline constexpr double kMarkBackoffXM = 7.2;
+inline constexpr double kReefKlApproachXM = 5.2829;
+inline constexpr double kReefKlApproachYM = 1.3996;
+inline constexpr double kReefKlXM = 5.1163;
+inline constexpr double kReefKlYM = 1.1111;
+inline constexpr double kReefKlYawRad = -2.094395;
+inline constexpr double kAlgaeApproachXM = 2.6913;
+inline constexpr double kAlgaeXM = 2.9199;
+inline constexpr double kAlgaeBackoffXM = 2.1833;
+inline constexpr double kProcessorXM = 2.7866;
+inline constexpr double kProcessorApproachYM = 2.8759;
+inline constexpr double kProcessorScoreYM = 3.5259;
+inline constexpr double kProcessorYawRad = std::numbers::pi / 2.0;
 inline constexpr std::chrono::milliseconds kDefaultEjectDuration{450};
 
 std::string Runfile(const char* env);
@@ -30,6 +55,8 @@ void PublishPose(talos::testing::Sim& sim, double x = kStartXM,
                  double y = kStartYM, double yaw = kStartYawRad,
                  bool valid = true, bool localized = true, double vx_mps = 0.0,
                  std::optional<talos::Time> sample = std::nullopt);
+
+void PublishAttitude(talos::testing::Sim& sim, double pitch_rad);
 
 void PublishSuperstructure(talos::testing::Sim& sim,
                            superstructure::SuperstructureGoal goal,
@@ -58,6 +85,8 @@ class AutonomousTest : public ::testing::Test {
              bool enabled = true);
   AutonomousStatus Status();
   autonomous::Phase Phase();
+  // Rocks the chassis; each Pose() reports it.
+  double pitch_rad_{0.0};
 
   template <class M>
   talos::TargetEnvelope<M> Lane(const char* name) {

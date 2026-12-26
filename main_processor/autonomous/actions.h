@@ -23,6 +23,9 @@ class RobotContext {
 
   virtual bool superstructure_at_goal(
       superstructure::SuperstructureGoal goal) const noexcept = 0;
+  // The chassis has stopped rocking, so the raised claw is where its angles
+  // say.
+  virtual bool level_for_release() const noexcept = 0;
   virtual bool has_coral() const noexcept = 0;
   virtual bool has_algae() const noexcept = 0;
   virtual bool eject_completed() const noexcept = 0;
