@@ -10,7 +10,7 @@
     {"x_m": 2.23, "y_m": 0.38, "yaw_rad": 0, "tangent_rad": 1.8},
     {"x_m": 3.08, "y_m": 1.47, "yaw_rad": 0.09, "tangent_rad": 0.59},
     {"x_m": 6.08, "y_m": 1.83, "yaw_rad": 0.71},
-    {"x_m": 7.6761, "y_m": 3.0308, "yaw_rad": 0.9425, "tangent_rad": 0.57, "stop": true}
+    {"x_m": 7.6690, "y_m": 3.0214, "yaw_rad": 0.9425, "tangent_rad": 0.57, "stop": true}
   ],
   "zones": [],
   "obstacles": [],

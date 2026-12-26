@@ -6,7 +6,7 @@
   "default_max_speed_mps": 4,
   "default_max_accel_mps2": 4.5,
   "waypoints": [
-    {"x_m": 7.6761, "y_m": 3.0308, "yaw_rad": 0.9425, "stop": true},
+    {"x_m": 7.6690, "y_m": 3.0214, "yaw_rad": 0.9425, "stop": true},
     {"x_m": 4.55, "y_m": 1.99, "yaw_rad": 0.51},
     {"x_m": 2.83, "y_m": 1.45, "yaw_rad": 0.84, "tangent_rad": -2.35},
     {"x_m": 2.69, "y_m": 0.05, "yaw_rad": 0},

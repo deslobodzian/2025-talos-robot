@@ -63,12 +63,14 @@ the same run, to the last digit:
 
 ```sh
 bazel build //main_processor/simulation/reefscape_2025:stepped_sim
-SIM="bazel-bin/main_processor/simulation/reefscape_2025/stepped_sim \
-  --config main_processor/configuration/robot_physics_sim.toml"
-$SIM --auto ground_coral_cycle              # prints the score and the time it took
-$SIM --auto ground_coral_cycle --seed 2     # other random effects
-$SIM --auto ground_coral_cycle --set autonomous.xy_feedback_per_m_mps=4.0
-$SIM --auto ground_coral_cycle --trace-out /tmp/run.csv   # pose and score, every 5 ms
+sim() {
+  bazel-bin/main_processor/simulation/reefscape_2025/stepped_sim \
+    --config main_processor/configuration/robot_physics_sim.toml "$@"
+}
+sim --auto ground_coral_cycle              # prints the score and the time it took
+sim --auto ground_coral_cycle --seed 2     # other random effects
+sim --auto ground_coral_cycle --set autonomous.xy_feedback_per_m_mps=4.0
+sim --auto ground_coral_cycle --trace-out /tmp/run.csv   # pose and score, every 5 ms
 ```
 
 Use it to try many versions of a routine or a gain. It has no Studio view, and

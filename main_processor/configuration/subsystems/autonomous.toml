@@ -53,8 +53,9 @@ drive_timeout_s = 10.0
 # - reef_a_*: starts straight back, for a raised claw dragged sideways hooks on the
 #   branches.
 # - reef_a_to_station: squares up to Tag 12's Station before its wall. Sliding along
-#   the wall instead, the bumper stuck 3 cm to one side in 1 run in 15. It ends 0.02 m
-#   off the wall: 2910's station pose lines the claw up with the chute only this close.
+#   the wall instead, the bumper stuck 3 cm to one side in 1 run in 15. It ends 5 mm
+#   off the wall (0.432 m centre-to-face vs 0.427 m half-bumper): 2910's station pose
+#   lines the claw up with the chute reliably only this close.
 # - station_to_reef_b, reef_a_to_mark_1: raise the claw once past the Reef's corner.
 [trajectories]
 reef_a_to_station = "../trajectories/reef_a_to_station.path.json"

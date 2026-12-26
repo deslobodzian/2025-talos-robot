@@ -32,3 +32,14 @@ Close when: a routine that lowers on the move scores 30 runs in a row.
 Tag 16 is at y = -3.8 mm, and one negative coordinate decides it. It also publishes in
 the layout's own frame, so `vision/data/centre_field_layout.py` converts the file.
 Close when: `vision` reads either origin and publishes field-centre poses.
+
+**R25-12 — Production autonomous and superstructure configs carry simulation-fitted
+parameters that have not been verified on hardware.** `subsystems/superstructure.toml`
+uses `[poses.coral_station] extension_length_m = 0.121920` (4.8 in vs 2910's published
+5.6 in, adjusted for simulated chute contact) and a `[balance]` CG model fitted to
+MuJoCo's dry masses (which also omit the third shoulder and extension motors tracked in
+`R25-7`). `subsystems/autonomous.toml` sets `velocity_lag_compensation_s = 0.03` (fitted
+to the simulated drivetrain) and `path_max_linear_accel_mps2 = 6.5` (guarded by the
+sim-fitted `[balance]` bound).
+Close when: each parameter is weighed or measured on the real robot and updated (or
+confirmed) in `superstructure.toml` and `autonomous.toml`.

@@ -99,5 +99,41 @@ TEST(TrajectoriesTest, PathsKeepTheBumpersOffTheReefs) {
   }
 }
 
+// REQ-R2, REQ-DEV-57
+TEST(TrajectoriesTest, PathsDoNotPenetrateAnyKeepoutOrPerimeter) {
+  const auto config = ParseRobotConfig(kConfig);
+  ASSERT_TRUE(config.field.has_value());
+  const FieldConfig& field = *config.field;
+  ASSERT_GE(field.keepouts.size(), 7u);
+  const auto paths = config.trajectories.find("autonomous");
+  ASSERT_NE(paths, config.trajectories.end());
+  ASSERT_FALSE(paths->second.empty());
+  for (const auto& [name, file] : paths->second) {
+    SCOPED_TRACE(name);
+    const auto blue = LoadSpatialPathFile(file);
+    ASSERT_TRUE(blue.ok()) << blue.error;
+    const SpatialPath red = blue.path.flipped(
+        AllianceFlip::kRotate,
+        {.length_m = field.length_m, .width_m = field.width_m});
+    for (const SpatialPath* path : {&blue.path, &red}) {
+      std::vector<FootprintPose2d> poses;
+      for (const auto& sample : path->samples()) {
+        poses.push_back({sample.x_m, sample.y_m, sample.heading_rad});
+      }
+      const auto eval =
+          EvaluateFootprintClearance(poses, kBumpers, field, /*margin_m=*/0.0);
+      EXPECT_FALSE(eval.collided)
+          << eval.structure_name << " clearance=" << eval.min_clearance_m
+          << " m at (" << eval.worst_pose.x_m << ", " << eval.worst_pose.y_m
+          << ", yaw=" << eval.worst_pose.yaw_rad << ")";
+      for (const auto& sample : eval.samples) {
+        EXPECT_GE(sample.clearance_m, 0.0)
+            << sample.structure_name << " at (" << sample.pose.x_m << ", "
+            << sample.pose.y_m << ")";
+      }
+    }
+  }
+}
+
 }  // namespace
 }  // namespace talos::config

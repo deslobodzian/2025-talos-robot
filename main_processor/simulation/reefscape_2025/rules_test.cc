@@ -483,10 +483,16 @@ TEST(ReefscapeRulesTest, RestartMatchPutsPiecesBackAndPreloadsTheMovedRobot) {
   EXPECT_NEAR(qpos_of(0)[0], coral_0_x_m, kToleranceM);
   const mjtNum* site = d->site_xpos + 3 * Id(m, mjOBJ_SITE, "preload_0");
   EXPECT_NEAR(plant->chassis()->x_m, kRedStartXM, kToleranceM);
-  EXPECT_NEAR(site[0], kRedStartXM, 1.0);  // the site is on the robot
+  EXPECT_NEAR(plant->chassis()->y_m, kRedStartYM, kToleranceM);
+  EXPECT_NEAR(std::remainder(plant->chassis()->yaw_rad - std::numbers::pi,
+                             2.0 * std::numbers::pi),
+              0.0, kToleranceM);
+  EXPECT_NEAR(site[0], kRedStartXM, kToleranceM);
+  EXPECT_NEAR(site[1], kRedStartYM, kToleranceM);
   EXPECT_TRUE(rules->InPlay(Id(m, mjOBJ_BODY, CoralName(kPreloadCoralIdx))));
   EXPECT_NEAR(qpos_of(kPreloadCoralIdx)[0], site[0], kToleranceM);
   EXPECT_NEAR(qpos_of(kPreloadCoralIdx)[1], site[1], kToleranceM);
+  EXPECT_NEAR(qpos_of(kPreloadCoralIdx)[2], site[2], kToleranceM);
 }
 
 // REQ-DEV-62, REQ-R2: Station reserve feed stays idle while disabled or when
