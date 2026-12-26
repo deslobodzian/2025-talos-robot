@@ -51,6 +51,8 @@ class Autonomous final : private RobotContext {
   void ConsumeAutoSelect() noexcept;
   void UpdateLevel(talos::Time now) noexcept;
   std::optional<double> measured_supply_voltage_v() const noexcept;
+  // How hard paths may accelerate with the arm where it is.
+  std::optional<double> stable_accel_mps2() const noexcept;
 
   // RobotContext implementation (zero heap allocation, REQ-RT-06).
   bool superstructure_at_goal(

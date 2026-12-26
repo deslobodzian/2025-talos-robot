@@ -2,9 +2,9 @@
   "version": 2,
   "name": "reef_a_to_station",
   "sample_spacing_m": 0.05,
-  "default_corridor_m": 0.15,
+  "default_corridor_m": 0.10,
   "default_max_speed_mps": 4,
-  "default_max_accel_mps2": 4.5,
+  "default_max_accel_mps2": 6.5,
   "waypoints": [
     {"x_m": 2.9072, "y_m": 0.1643, "yaw_rad": 0, "tangent_rad": 3.1416, "stop": true},
     {"x_m": 2.23, "y_m": 0.38, "yaw_rad": 0, "tangent_rad": 1.8},

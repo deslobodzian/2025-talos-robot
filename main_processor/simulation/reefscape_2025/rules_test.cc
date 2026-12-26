@@ -16,6 +16,7 @@
 #include <cstdio>
 #include <fstream>
 #include <memory>
+#include <numbers>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -434,6 +435,60 @@ TEST(ReefscapeRulesTest, PreloadStationFeedOobRecoveryAndReset) {
   EXPECT_FALSE(rules->InPlay(station_coral));
 }
 
+// A robot free to move, with a preload site above it.
+std::string FreeChassisXml(const std::string& name) {
+  const std::string chassis_xml = ::testing::TempDir() + "/" + name + ".xml";
+  std::ofstream(chassis_xml) << R"(<mujoco><compiler angle="radian"/><worldbody>
+  <body name="chassis" pos="0 0 0.1">
+    <freejoint name="chassis_free"/>
+    <inertial pos="0 0 0" mass="10" diaginertia="1 1 1"/>
+    <site name="preload_0" pos="0.0 0.0 0.45"/>
+  </body></worldbody></mujoco>)";
+  return chassis_xml;
+}
+
+// REQ-R2, REQ-DEV-05: starting again at another pose, as Studio's Reset Sim
+// does, puts the pieces back and the preload in the robot where it now is.
+TEST(ReefscapeRulesTest, RestartMatchPutsPiecesBackAndPreloadsTheMovedRobot) {
+  constexpr double kRedStartXM = 1.6;
+  constexpr double kRedStartYM = -1.2;
+  constexpr double kKnockedAwayXM = 5.0;
+  constexpr double kToleranceM = 1e-4;
+  InstallMujocoProcessHandlers();
+  PlantModel model;
+  model.field_xml = FieldXml();
+  model.robot_xml = FreeChassisXml("restart");
+  model.start_x_m = -kRedStartXM;
+  model.sleeping = false;
+  auto plant = MakePlant(model, {});
+  auto placer_owner = std::make_unique<PlacerRule>();
+  PlacerRule* placer = placer_owner.get();
+  auto rules_owner = MakeReefscape2025Rules(GameOptions{.seed = 3});
+  Reefscape2025Rules* rules = rules_owner.get();
+  plant->AddRules(*placer_owner);
+  plant->AddRules(*rules_owner);
+  const mjModel* m = plant->model();
+  const mjData* d = plant->data();
+  const auto qpos_of = [&](int coral) {
+    return d->qpos +
+           m->jnt_qposadr[m->body_jntadr[Id(m, mjOBJ_BODY, CoralName(coral))]];
+  };
+  const double coral_0_x_m = qpos_of(0)[0];
+  placer->MoveToPos(*m, CoralName(0), kKnockedAwayXM, 0.0, 0.2);
+  plant->SetMatchInput({Mode::kAutonomous, true, false, true, kSecondUs});
+  plant->Step(20, {});
+  ASSERT_GT(std::fabs(qpos_of(0)[0] - coral_0_x_m), kToleranceM);
+
+  ASSERT_TRUE(plant->RestartMatch(kRedStartXM, kRedStartYM, std::numbers::pi));
+  EXPECT_NEAR(qpos_of(0)[0], coral_0_x_m, kToleranceM);
+  const mjtNum* site = d->site_xpos + 3 * Id(m, mjOBJ_SITE, "preload_0");
+  EXPECT_NEAR(plant->chassis()->x_m, kRedStartXM, kToleranceM);
+  EXPECT_NEAR(site[0], kRedStartXM, 1.0);  // the site is on the robot
+  EXPECT_TRUE(rules->InPlay(Id(m, mjOBJ_BODY, CoralName(kPreloadCoralIdx))));
+  EXPECT_NEAR(qpos_of(kPreloadCoralIdx)[0], site[0], kToleranceM);
+  EXPECT_NEAR(qpos_of(kPreloadCoralIdx)[1], site[1], kToleranceM);
+}
+
 // REQ-DEV-62, REQ-R2: Station reserve feed stays idle while disabled or when
 // the robot is far from every Coral Station (> 2.5 m), and drops a reserve
 // Coral only once enabled with the robot within station-approach range.
@@ -445,13 +500,7 @@ TEST(ReefscapeRulesTest, StationFeedRequiresEnabledAndRobotNearStation) {
   constexpr double kNearStationYM = 2.966;
 
   InstallMujocoProcessHandlers();
-  const std::string chassis_xml = ::testing::TempDir() + "/station_chassis.xml";
-  std::ofstream(chassis_xml) << R"(<mujoco><compiler angle="radian"/><worldbody>
-  <body name="chassis" pos="0 0 0.1">
-    <freejoint name="chassis_free"/>
-    <inertial pos="0 0 0" mass="10" diaginertia="1 1 1"/>
-    <site name="preload_0" pos="0.0 0.0 0.45"/>
-  </body></worldbody></mujoco>)";
+  const std::string chassis_xml = FreeChassisXml("station_chassis");
 
   PlantModel model;
   model.field_xml = FieldXml();

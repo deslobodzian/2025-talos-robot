@@ -22,6 +22,9 @@ max_linear_mps = 4.0
 max_angular_radps = 5.5
 # Below the 6.5 m/s^2 that tips the robot with the arm at L4.
 max_linear_accel_mps2 = 4.5
+# On paths, when the arm is low enough: the superstructure's balance lowers it
+# as the arm rises. A path that raises the arm to L4 partway sets 4.5 itself.
+path_max_linear_accel_mps2 = 6.5
 max_angular_accel_radps2 = 10.0
 replan_step_m = 0.15
 replan_step_rad = 0.10

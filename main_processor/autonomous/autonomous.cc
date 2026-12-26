@@ -206,6 +206,15 @@ std::optional<double> Autonomous::measured_supply_voltage_v() const noexcept {
   return voltage_v;
 }
 
+std::optional<double> Autonomous::stable_accel_mps2() const noexcept {
+  if (superstructure_state_.fresh() && superstructure_state_->enabled()) {
+    const double accel_mps2 = superstructure_state_->max_stable_accel_mps2();
+    if (std::isfinite(accel_mps2) && accel_mps2 > 0.0) return accel_mps2;
+  }
+  // Not known: only as hard as is safe with the arm anywhere.
+  return auto_.drive_controller().config().max_linear_accel_mps2;
+}
+
 void Autonomous::UpdateLevel(talos::Time now) noexcept {
   // Written so that a NaN is not level.
   const bool level = attitude_.fresh() && attitude_->valid() &&
@@ -222,7 +231,8 @@ void Autonomous::update() {
   ConsumeAutoSelect();
   UpdateLevel(node_.now());
   const auto tick =
-      auto_.Step(ds_, pose_, node_.now(), measured_supply_voltage_v());
+      auto_.Step(ds_, pose_, node_.now(), measured_supply_voltage_v(),
+                 stable_accel_mps2());
   if (!tick.active) {
     drive_.release();
     superstructure_.release();

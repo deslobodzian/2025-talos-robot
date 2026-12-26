@@ -12,7 +12,7 @@
 
 namespace autonomous {
 
-static_assert(sizeof(superstructure::SuperstructureState) == 16,
+static_assert(sizeof(superstructure::SuperstructureState) == 24,
               "SuperstructureState wire size changed");
 
 // Zero-allocation facade over /superstructure/state, staged target lane,

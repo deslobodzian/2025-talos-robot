@@ -964,5 +964,30 @@ TEST(SuperstructureBinary, DescribeAndReplay) {
       << replay.output;
 }
 
+// REQ-R4: the robot may accelerate less hard the higher its arm is, and an arm
+// on its way up counts as up. The tipping limits are the MuJoCo model's.
+TEST_F(SuperstructureTest, ReportsLessStableAccelerationWithTheArmUp) {
+  EnableTeleop();
+  constexpr double kL4TippingMps2 = 6.5;
+  constexpr double kGroundTippingMps2 = 13.3;
+  const PoseSetpoint kLow{};
+  const PoseSetpoint kL4{1.230457, 1.009650, 0.698132};
+  PlaceArm(kLow);
+  HoldGoal(SuperstructureGoal::CORAL_GROUND_INTAKE);
+  const double low_mps2 = State().max_stable_accel_mps2();
+  EXPECT_GT(low_mps2, kL4TippingMps2);
+  EXPECT_LT(low_mps2, kGroundTippingMps2);
+
+  HoldGoal(SuperstructureGoal::CORAL_L4, ManipulatorCmd::IDLE,
+           ManipulatorCmd::IDLE, 20ms);
+  const double raising_mps2 = State().max_stable_accel_mps2();
+  EXPECT_LT(raising_mps2, kL4TippingMps2);
+  EXPECT_GT(raising_mps2, 0.5 * kL4TippingMps2);
+
+  PlaceArm(kL4);
+  HoldGoal(SuperstructureGoal::CORAL_GROUND_INTAKE);
+  EXPECT_LT(State().max_stable_accel_mps2(), kL4TippingMps2);
+}
+
 }  // namespace
 }  // namespace superstructure

@@ -218,6 +218,7 @@ Superstructure::Superstructure(talos::Node& node)
                                            kDefaultAlgaeWristFollowRad)},
       max_collect_extension_m_{ReadPositive(node, "max_collect_extension_m",
                                             kDefaultMaxCollectExtensionM)},
+      balance_{ReadBalance(node)},
       piece_debounce_ns_{static_cast<std::uint64_t>(std::llround(
           ReadNonNegative(node, "piece_debounce_s", kDefaultPieceDebounceS) *
           kNsPerS))},
@@ -333,6 +334,7 @@ void Superstructure::update() {
         false,
         false,
         has_coral_horizontal,
+        /*max_stable_accel_mps2=*/0.0,
     });
     return;
   }
@@ -440,6 +442,12 @@ void Superstructure::update() {
   wrist_lane_.send(wrist::WristTarget{cmd_wrist_rad});
   end_effector_lane_.send(end_effector::EndEffectorTarget{mode});
 
+  // The follower plans ahead, so the pose the arm is going to counts too.
+  const double max_stable_accel_mps2 =
+      std::min(MaxStableAccelMps2(balance_, shoulder_rad, ext_m),
+               MaxStableAccelMps2(balance_, desired.shoulder_angle_rad,
+                                  desired.extension_length_m));
+
   const SuperstructureGoal achieved_goal =
       at_goal ? goal : SuperstructureGoal::STOW;
 
@@ -453,6 +461,7 @@ void Superstructure::update() {
       transit_safe,
       true,
       has_coral_horizontal,
+      max_stable_accel_mps2,
   });
 }
 
@@ -615,6 +624,26 @@ PoseSetpoint Superstructure::ReadPose(const talos::Node& node,
                  fallback.extension_length_m),
       ReadFinite(node, base + ".wrist_angle_rad", fallback.wrist_angle_rad),
   };
+}
+
+Balance Superstructure::ReadBalance(const talos::Node& node) {
+  constexpr Balance kDefault;
+  const Balance balance{
+      .base_height_m =
+          ReadPositive(node, "balance.base_height_m", kDefault.base_height_m),
+      .arm_m = ReadNonNegative(node, "balance.arm_m", kDefault.arm_m),
+      .per_extension = ReadNonNegative(node, "balance.per_extension",
+                                       kDefault.per_extension),
+      .base_forward_m =
+          ReadFinite(node, "balance.base_forward_m", kDefault.base_forward_m),
+      .half_wheelbase_m = ReadPositive(node, "balance.half_wheelbase_m",
+                                       kDefault.half_wheelbase_m),
+      .margin = ReadPositive(node, "balance.margin", kDefault.margin)};
+  if (balance.margin > 1.0) {
+    throw std::invalid_argument(std::string{node.name()} +
+                                ": balance.margin must be <= 1");
+  }
+  return balance;
 }
 
 double Superstructure::ReadFinite(const talos::Node& node, std::string_view key,

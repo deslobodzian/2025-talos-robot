@@ -52,6 +52,7 @@ void PublishSuperstructure(talos::testing::Sim& sim,
                   true,
                   enabled,
                   /*has_coral_horizontal=*/false,
+                  /*max_stable_accel_mps2=*/0.0,
               });
 }
 

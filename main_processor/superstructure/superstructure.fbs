@@ -46,4 +46,7 @@ struct SuperstructureState {
   transit_safe:bool;
   enabled:bool;
   has_coral_horizontal:bool;
+  // The hardest the robot can accelerate in any direction, with a margin, and
+  // keep all its wheels down: less as the arm rises. 0 when not known.
+  max_stable_accel_mps2:double;
 }
