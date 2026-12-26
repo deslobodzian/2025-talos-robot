@@ -35,7 +35,10 @@ cameras = [
 ]
 publish_detections = true
 detection_hz = 30.0
-simulate_monocular_depth = false
+# Without a measured range the tracker takes every piece to lie on the floor, so
+# a scored, stacked or held one lands metres from where it is.
+simulate_monocular_depth = true
+depth_noise_std_m = 0.02
 pixel_noise_std_px = 1.5
 dropout_prob = 0.02
 objective_sites = [
