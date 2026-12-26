@@ -25,6 +25,11 @@ filegroup(
     srcs = ["robot.toml"] + CONFIG_FILES,
 )
 
+filegroup(
+    name = "robot_physics_sim_config",
+    srcs = ["robot_physics_sim.toml"] + PHYSICS_CONFIG_FILES,
+)
+
 cc_test(
     name = "config_golden_test",
     size = "small",

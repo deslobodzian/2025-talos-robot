@@ -8,7 +8,10 @@ cc_library(
     include_prefix = "drivetrain",
     strip_include_prefix = ".",
     # The integration tests run drivetrain with the real driver and autonomous.
-    visibility = ["//main_processor/integration:__pkg__"],
+    visibility = [
+        "//main_processor/integration:__pkg__",
+        "//main_processor/simulation/reefscape_2025:__pkg__",
+    ],
     deps = [
         "@talos//frc/drivetrain:messages",
         "@talos//frc/drivetrain:swerve_drivetrain",

@@ -17,7 +17,7 @@ cc_library(
     hdrs = ["superstructure.h"],
     include_prefix = "superstructure",
     strip_include_prefix = ".",
-    visibility = ["//visibility:private"],
+    visibility = ["//main_processor/simulation/reefscape_2025:__pkg__"],
     deps = [
         ":messages",
         "//main_processor/end_effector:messages",

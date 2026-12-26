@@ -17,7 +17,10 @@ cc_library(
     include_prefix = "driver",
     strip_include_prefix = ".",
     # The teleop-chain integration test runs driver with the real drivetrain.
-    visibility = ["//main_processor/integration:__pkg__"],
+    visibility = [
+        "//main_processor/integration:__pkg__",
+        "//main_processor/simulation/reefscape_2025:__pkg__",
+    ],
     deps = [
         ":messages",
         "@talos//frc/driver:driver_controls",

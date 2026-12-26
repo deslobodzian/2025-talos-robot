@@ -16,7 +16,10 @@ cc_library(
     hdrs = ["extension.h"],
     include_prefix = "extension",
     strip_include_prefix = ".",
-    visibility = ["//main_processor/superstructure:__pkg__"],
+    visibility = [
+        "//main_processor/simulation/reefscape_2025:__pkg__",
+        "//main_processor/superstructure:__pkg__",
+    ],
     deps = [
         ":messages",
         "@talos//talOS/devices",
