@@ -4,9 +4,11 @@
 
 #include <chrono>
 #include <cmath>
+#include <limits>
 #include <numbers>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "autonomous/autonomous_test_support.h"
@@ -502,7 +504,16 @@ TEST_F(AutonomousTest, CoralAndAlgaeCycleCompletesOnRedAlliance) {
   sim.step(20ms);
   ASSERT_EQ(Phase(), autonomous::Phase::DRIVE);
 
-  FollowPath("algae_to_processor", /*red=*/true);
+  std::vector<SuperstructureGoal> goals;
+  FollowPath("algae_to_processor", /*red=*/true, [&](double /*s_m*/) {
+    const auto cmd = SuperCmd();
+    EXPECT_EQ(cmd.algae_cmd(), ManipulatorCmd::IDLE);
+    if (goals.empty() || goals.back() != cmd.goal()) {
+      goals.push_back(cmd.goal());
+    }
+  });
+  EXPECT_THAT(goals, ElementsAre(SuperstructureGoal::ALGAE_REEF_L2,
+                                 SuperstructureGoal::ALGAE_PROCESSOR));
   ASSERT_EQ(Phase(), autonomous::Phase::SPINUP);
   for (int i = 0; i < 26 && Phase() != autonomous::Phase::DRIVE; ++i) {
     Super(SuperstructureGoal::ALGAE_PROCESSOR, true, false, true);
@@ -551,13 +562,26 @@ TEST_F(AutonomousTest, GroundCoralCycleKnocksOverThenIntakesFromTheMark) {
   if (HasFatalFailure()) return;
 
   Super(SuperstructureGoal::STOW, true, /*has_coral=*/false);
+  std::vector<std::pair<SuperstructureGoal, ManipulatorCmd>> events;
   FollowPath("reef_a_to_mark_1", /*red=*/false, [&](double s_m) {
+    const auto cmd = SuperCmd();
+    const std::pair<SuperstructureGoal, ManipulatorCmd> entry{cmd.goal(),
+                                                              cmd.coral_cmd()};
+    if (events.empty() || events.back() != entry) {
+      events.push_back(entry);
+    }
     // The knock comes at the end, with the claw up well before it.
     constexpr double kClawUpByM = 4.0;
     if (s_m < kClawUpByM) return;
-    EXPECT_EQ(SuperCmd().goal(), SuperstructureGoal::MARK_PUNCH);
-    EXPECT_EQ(SuperCmd().coral_cmd(), ManipulatorCmd::IDLE);
+    EXPECT_EQ(cmd.goal(), SuperstructureGoal::MARK_PUNCH);
+    EXPECT_EQ(cmd.coral_cmd(), ManipulatorCmd::IDLE);
   });
+  EXPECT_THAT(
+      events,
+      ElementsAre(
+          std::pair{SuperstructureGoal::CORAL_L4, ManipulatorCmd::EJECT},
+          std::pair{SuperstructureGoal::STOW, ManipulatorCmd::IDLE},
+          std::pair{SuperstructureGoal::MARK_PUNCH, ManipulatorCmd::IDLE}));
   EXPECT_EQ(SuperCmd().goal(), SuperstructureGoal::MARK_PUNCH);
   reach(kMarkClearXM, kMarkYM, kStartYawRad);
   ASSERT_EQ(Phase(), autonomous::Phase::RUNNING);  // the claw comes down
@@ -640,6 +664,163 @@ TEST(AutonomousLifecycleTest, RestartInSameMatchResumesEjectWithoutRefiring) {
   }
   EXPECT_EQ(second.Phase(), autonomous::Phase::DRIVE);
   EXPECT_EQ(second.SuperLane().message.goal(), SuperstructureGoal::CORAL_L4);
+}
+
+// Drives `reef_coral_cycle` up to the start of `mpcc reef_a_to_station`, then
+// runs `ticks` ticks from rest while invoking `publish_super(tick)` before each
+// step, returning the commanded linear speed on the final tick.
+double ProbeMpccStartSpeedMps(
+    int ticks,
+    const std::function<void(talos::testing::Sim&, int)>& publish_super) {
+  ::shm_unlink(ProgressShmName(kProgressObject).c_str());
+  talos::testing::Sim sim{Runfile("TALOS_TEST_CONFIG")};
+  sim.add<Autonomous>("autonomous");
+  talos::testing::SimHardware hw{sim};
+  auto set_mode = [&](unsigned flags) {
+    auto packet = talos::testing::DsPacket(flags);
+    packet.fms.alliance = ds::Alliance::kBlue;
+    hw.set_driver_station(packet);
+    sim.step(20ms);
+  };
+  auto pov = [&](int angle) {
+    auto packet = talos::testing::DsPacket(0);
+    packet.joysticks[0].connected = true;
+    packet.joysticks[0].pov_count = 1;
+    packet.joysticks[0].povs[0] = static_cast<std::int16_t>(angle);
+    hw.set_driver_station(packet);
+    sim.step(20ms);
+  };
+  auto phase = [&]() {
+    return sim.latest<AutonomousState>(topics::kState)->phase();
+  };
+  auto pose = [&](double x, double y, double yaw) {
+    PublishPose(sim, x, y, yaw);
+    PublishAttitude(sim, 0.0);
+  };
+
+  set_mode(0);
+  // Default routine is preload_l4 (2); step once to reef_coral_cycle (3).
+  pov(-1);
+  pov(90);
+  pov(-1);
+  EXPECT_EQ(sim.latest<AutonomousState>(topics::kState)->routine_index(), 3u);
+
+  pose(kStartXM, kStartYM, kStartYawRad);
+  PublishSuperstructure(sim, SuperstructureGoal::STOW, true, /*has_coral=*/true,
+                        /*has_algae=*/false, /*enabled=*/true,
+                        /*max_stable_accel_mps2=*/4.5);
+  set_mode(ds::kEnabled | ds::kAutonomous);
+
+  auto reach = [&](double x, double y, double yaw) {
+    for (int i = 0; i < 10 && phase() == autonomous::Phase::DRIVE; ++i) {
+      pose(x, y, yaw);
+      sim.step(20ms);
+    }
+  };
+  reach(kReefApproachXM, kBranchAYM, kStartYawRad);
+  PublishSuperstructure(sim, SuperstructureGoal::CORAL_L4, true, true, false,
+                        true, 4.5);
+  sim.step(20ms);
+  PublishSuperstructure(sim, SuperstructureGoal::CORAL_L4, false, true, false,
+                        true, 4.5);
+  reach(kReefScoreXM, kBranchAYM, kStartYawRad);
+  for (int i = 0; i < 26 && phase() != autonomous::Phase::DRIVE; ++i) {
+    PublishSuperstructure(sim, SuperstructureGoal::CORAL_L4, true, true, false,
+                          true, 4.5);
+    pose(kReefScoreXM, kBranchAYM, kStartYawRad);
+    sim.step(20ms);
+  }
+  EXPECT_EQ(phase(), autonomous::Phase::DRIVE);
+
+  for (int tick = 0; tick < ticks; ++tick) {
+    publish_super(sim, tick);
+    pose(kReefScoreXM, kBranchAYM, kStartYawRad);
+    sim.step(20ms);
+  }
+  const auto lane =
+      sim.latest<talos::TargetEnvelope<drivetrain::ChassisTarget>>(
+          "/drivetrain/target/auto");
+  EXPECT_TRUE(lane.has_value() && lane->active);
+  return lane.has_value()
+             ? std::hypot(lane->message.vx_mps(), lane->message.vy_mps())
+             : 0.0;
+}
+
+// REQ-R4: live max_stable_accel_mps2 from /superstructure/state constrains MPCC
+// path acceleration (including down to minimal floor for unstable poses and up
+// to path_max_linear_accel_mps2 when the arm is low).
+TEST(AutonomousStableAccelTest, LiveSuperstructureAccelFlowsIntoMpcc) {
+  constexpr int kTicks = 2;
+  const auto with_accel = [&](double accel_mps2) {
+    return ProbeMpccStartSpeedMps(
+        kTicks, [accel_mps2](talos::testing::Sim& sim, int) {
+          PublishSuperstructure(sim, SuperstructureGoal::CORAL_L4, true, false,
+                                false, /*enabled=*/true, accel_mps2);
+        });
+  };
+
+  const double unstable_mps = with_accel(0.1);
+  const double constrained_mps = with_accel(1.5);
+  const double default_mps = with_accel(4.5);
+  const double low_arm_mps = with_accel(8.0);
+
+  EXPECT_GT(unstable_mps, 0.0);
+  EXPECT_LT(unstable_mps, constrained_mps);
+  EXPECT_LT(constrained_mps, default_mps);
+  EXPECT_LT(default_mps, low_arm_mps);
+}
+
+// REQ-R4, REQ-SAFE-50: stale, disabled, NaN, or <= 0 max_stable_accel_mps2
+// fails closed to max_linear_accel_mps2 (4.5 m/s^2).
+TEST(AutonomousStableAccelTest,
+     InvalidOrStaleSuperstructureFallsBackToDefault) {
+  constexpr int kTicks = 2;
+  const auto with_state = [&](bool enabled, double accel_mps2) {
+    return ProbeMpccStartSpeedMps(
+        kTicks, [enabled, accel_mps2](talos::testing::Sim& sim, int) {
+          PublishSuperstructure(sim, SuperstructureGoal::CORAL_L4, true, false,
+                                false, enabled, accel_mps2);
+        });
+  };
+
+  const double fallback_ref_mps = with_state(/*enabled=*/true, 4.5);
+  const double constrained_mps = with_state(/*enabled=*/true, 1.5);
+  const double low_arm_mps = with_state(/*enabled=*/true, 8.0);
+  ASSERT_LT(constrained_mps, fallback_ref_mps);
+  ASSERT_LT(fallback_ref_mps, low_arm_mps);
+
+  // Zero (unknown sentinel), negative, NaN, and disabled states all match the
+  // 4.5 m/s^2 default fallback.
+  EXPECT_DOUBLE_EQ(with_state(/*enabled=*/true, 0.0), fallback_ref_mps);
+  EXPECT_DOUBLE_EQ(with_state(/*enabled=*/true, -2.0), fallback_ref_mps);
+  EXPECT_DOUBLE_EQ(
+      with_state(/*enabled=*/true, std::numeric_limits<double>::quiet_NaN()),
+      fallback_ref_mps);
+  EXPECT_DOUBLE_EQ(with_state(/*enabled=*/false, 1.5), fallback_ref_mps);
+  EXPECT_DOUBLE_EQ(with_state(/*enabled=*/false, 8.0), fallback_ref_mps);
+
+  // Stale /superstructure/state (> 100 ms command_timeout_us) falls back from a
+  // previously published 8.0 m/s^2 limit down to 4.5 m/s^2.
+  constexpr int kStaleTicks = 7;  // 140 ms > 100 ms timeout
+  const double stale_mps = ProbeMpccStartSpeedMps(
+      kStaleTicks, [](talos::testing::Sim& sim, int tick) {
+        if (tick == 0) {
+          PublishSuperstructure(sim, SuperstructureGoal::CORAL_L4, true, false,
+                                false, /*enabled=*/true, 8.0);
+        }
+      });
+  const double fresh_low_arm_mps =
+      ProbeMpccStartSpeedMps(kStaleTicks, [](talos::testing::Sim& sim, int) {
+        PublishSuperstructure(sim, SuperstructureGoal::CORAL_L4, true, false,
+                              false, /*enabled=*/true, 8.0);
+      });
+  const double fresh_fallback_mps =
+      ProbeMpccStartSpeedMps(kStaleTicks, [](talos::testing::Sim& sim, int) {
+        PublishSuperstructure(sim, SuperstructureGoal::CORAL_L4, true, false,
+                              false, /*enabled=*/true, 4.5);
+      });
+  EXPECT_LT(stale_mps, fresh_low_arm_mps);
+  EXPECT_NEAR(stale_mps, fresh_fallback_mps, 1e-3);
 }
 
 }  // namespace

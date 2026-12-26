@@ -211,7 +211,9 @@ std::optional<double> Autonomous::stable_accel_mps2() const noexcept {
     const double accel_mps2 = superstructure_state_->max_stable_accel_mps2();
     if (std::isfinite(accel_mps2) && accel_mps2 > 0.0) return accel_mps2;
   }
-  // Not known: only as hard as is safe with the arm anywhere.
+  // Not known (stale, disabled, non-finite, or 0.0 sentinel): only as hard as
+  // is safe with the arm anywhere. Statically unstable poses publish a minimal
+  // positive floor (kMinStableAccelMps2) and stay on the live branch above.
   return auto_.drive_controller().config().max_linear_accel_mps2;
 }
 

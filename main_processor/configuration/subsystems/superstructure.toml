@@ -41,7 +41,8 @@ base_height_m = 0.188
 arm_m = 0.080
 per_extension = 0.123
 base_forward_m = -0.043
-half_wheelbase_m = 0.289
+half_wheelbase_m = 0.288925
+half_track_m = 0.263525
 margin = 0.65
 
 # Team 2910's published ArmPoseConstants (extension, shoulder, wrist), reef-

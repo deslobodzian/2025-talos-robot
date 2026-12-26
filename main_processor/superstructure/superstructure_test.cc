@@ -697,6 +697,7 @@ TEST_F(SuperstructureAloneTest, StaleOrNonFiniteSubsystemStateReleasesLanes) {
   ASSERT_TRUE(stale_state.has_value());
   EXPECT_FALSE(stale_state->enabled());
   EXPECT_FALSE(stale_state->transit_safe());
+  EXPECT_DOUBLE_EQ(stale_state->max_stable_accel_mps2(), 0.0);
   ExpectAllLanesReleased();
 
   // Refresh healthy states, then inject NaN into extension length_m.
@@ -713,6 +714,7 @@ TEST_F(SuperstructureAloneTest, StaleOrNonFiniteSubsystemStateReleasesLanes) {
   ASSERT_TRUE(nan_state.has_value());
   EXPECT_FALSE(nan_state->enabled());
   EXPECT_FALSE(nan_state->transit_safe());
+  EXPECT_DOUBLE_EQ(nan_state->max_stable_accel_mps2(), 0.0);
   ExpectAllLanesReleased();
 }
 
@@ -824,6 +826,22 @@ can_id = 4
            {"branch_clear_front_rad = 1.6\nbranch_clear_back_rad = 1.5",
             "branch_clear_back_rad"},
            {"max_collect_extension_m = 0.0", "max_collect_extension_m"},
+           {"balance.base_height_m = 0.0", "balance.base_height_m"},
+           {"balance.base_height_m = -0.1", "balance.base_height_m"},
+           {"balance.arm_m = -0.05", "balance.arm_m"},
+           {"balance.per_extension = -0.05", "balance.per_extension"},
+           {"balance.half_wheelbase_m = 0.0", "balance.half_wheelbase_m"},
+           {"balance.half_wheelbase_m = -0.2", "balance.half_wheelbase_m"},
+           {"balance.half_track_m = 0.0", "balance.half_track_m"},
+           {"balance.half_track_m = -0.2", "balance.half_track_m"},
+           {"balance.margin = 0.0", "balance.margin"},
+           {"balance.margin = 1.05", "balance.margin"},
+           {"balance.base_forward_m = 0.288925\n"
+            "balance.half_wheelbase_m = 0.288925",
+            "balance.base_forward_m"},
+           {"balance.base_forward_m = -0.30\n"
+            "balance.half_wheelbase_m = 0.288925",
+            "balance.base_forward_m"},
        }) {
     SCOPED_TRACE(setting);
     auto s = Sim::FromToml(make_toml(setting));
@@ -987,6 +1005,105 @@ TEST_F(SuperstructureTest, ReportsLessStableAccelerationWithTheArmUp) {
   PlaceArm(kL4);
   HoldGoal(SuperstructureGoal::CORAL_GROUND_INTAKE);
   EXPECT_LT(State().max_stable_accel_mps2(), kL4TippingMps2);
+}
+
+// REQ-R4, REQ-SAFE-50: unhealthy or disabled superstructure publishes 0.0 so
+// consumers know live balance acceleration is unavailable.
+TEST_F(SuperstructureTest,
+       ReportsZeroStableAccelerationWhenDisabledOrUnhealthy) {
+  EnableTeleop();
+  PlaceArm(kStow);
+  HoldGoal(SuperstructureGoal::STOW);
+  ASSERT_GT(State().max_stable_accel_mps2(), 0.0);
+
+  hw.enable(false);
+  HoldGoal(SuperstructureGoal::STOW);
+  EXPECT_FALSE(State().enabled());
+  EXPECT_DOUBLE_EQ(State().max_stable_accel_mps2(), 0.0);
+
+  hw.enable(true);
+  HoldGoal(SuperstructureGoal::STOW);
+  ASSERT_TRUE(State().enabled());
+  ASSERT_GT(State().max_stable_accel_mps2(), 0.0);
+
+  hw.set_connected("wrist", "wrist_motor", false);
+  HoldGoal(SuperstructureGoal::STOW);
+  EXPECT_FALSE(State().enabled());
+  EXPECT_DOUBLE_EQ(State().max_stable_accel_mps2(), 0.0);
+}
+
+// REQ-R4: direct unit coverage of Balance / MaxStableAccelMps2 edge inputs,
+// isotropic lateral half-track binding, and unstable-vs-unknown separation.
+TEST(BalanceTest, MaxStableAccelHandlesEdgeInputsAndIsotropicBounds) {
+  constexpr double kGravityMps2 = 9.81;
+  constexpr double kNan = std::numeric_limits<double>::quiet_NaN();
+  constexpr double kInf = std::numeric_limits<double>::infinity();
+  const Balance balance{};
+
+  // Negative extension clamps to 0.0.
+  EXPECT_DOUBLE_EQ(MaxStableAccelMps2(balance, 0.5, -0.3),
+                   MaxStableAccelMps2(balance, 0.5, 0.0));
+
+  // Negative shoulder clamps sin(shoulder_rad) to 0.0 for height while still
+  // projecting forward_m with cos(shoulder_rad).
+  const double neg_shoulder = -0.3;
+  const double expected_forward =
+      balance.base_forward_m + balance.arm_m * std::cos(neg_shoulder);
+  const double expected_lever =
+      std::min(balance.half_wheelbase_m - std::abs(expected_forward),
+               balance.half_track_m);
+  EXPECT_DOUBLE_EQ(
+      MaxStableAccelMps2(balance, neg_shoulder, 0.0),
+      balance.margin * kGravityMps2 * expected_lever / balance.base_height_m);
+
+  // Non-finite inputs and invalid balance structs return the 0.0 unknown
+  // sentinel.
+  EXPECT_DOUBLE_EQ(MaxStableAccelMps2(balance, kNan, 0.0), 0.0);
+  EXPECT_DOUBLE_EQ(MaxStableAccelMps2(balance, 0.0, kNan), 0.0);
+  EXPECT_DOUBLE_EQ(MaxStableAccelMps2(balance, kInf, 0.0), 0.0);
+  EXPECT_DOUBLE_EQ(MaxStableAccelMps2(balance, 0.0, kInf), 0.0);
+  {
+    Balance bad = balance;
+    bad.base_height_m = 0.0;
+    EXPECT_DOUBLE_EQ(MaxStableAccelMps2(bad, 0.0, 0.0), 0.0);
+  }
+  {
+    Balance bad = balance;
+    bad.half_track_m = 0.0;
+    EXPECT_DOUBLE_EQ(MaxStableAccelMps2(bad, 0.0, 0.0), 0.0);
+  }
+  {
+    Balance bad = balance;
+    bad.margin = 1.5;
+    EXPECT_DOUBLE_EQ(MaxStableAccelMps2(bad, 0.0, 0.0), 0.0);
+  }
+
+  // Statically unstable poses (lever_m <= 0.0) return the minimal positive
+  // floor rather than 0.0 so consumers never fall back upward.
+  const double unstable_accel = MaxStableAccelMps2(balance, 0.0, 5.0);
+  EXPECT_DOUBLE_EQ(unstable_accel, kMinStableAccelMps2);
+  EXPECT_GT(unstable_accel, 0.0);
+
+  // When |forward_m| is small, lateral half_track_m binds instead of
+  // half_wheelbase_m (e.g. L4 pose and zero-forward-offset pose).
+  const double centered_shoulder =
+      std::acos(-balance.base_forward_m / balance.arm_m);
+  const double centered_height =
+      balance.base_height_m + balance.arm_m * std::sin(centered_shoulder);
+  const double centered_accel =
+      MaxStableAccelMps2(balance, centered_shoulder, 0.0);
+  EXPECT_DOUBLE_EQ(centered_accel, balance.margin * kGravityMps2 *
+                                       balance.half_track_m / centered_height);
+
+  Balance wider_wheelbase = balance;
+  wider_wheelbase.half_wheelbase_m = 0.50;
+  EXPECT_DOUBLE_EQ(MaxStableAccelMps2(wider_wheelbase, centered_shoulder, 0.0),
+                   centered_accel);
+
+  Balance narrower_track = balance;
+  narrower_track.half_track_m = 0.20;
+  EXPECT_LT(MaxStableAccelMps2(narrower_track, centered_shoulder, 0.0),
+            centered_accel);
 }
 
 }  // namespace

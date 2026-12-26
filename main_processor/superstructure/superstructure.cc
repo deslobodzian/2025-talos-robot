@@ -68,7 +68,7 @@ constexpr PoseSetpoint kDefaultCoralGroundIntakePose = Pose2910(0.0, 0.0, -2.0);
 constexpr PoseSetpoint kDefaultCoralGroundHorizontalPose =
     Pose2910(0.0, 3.0, -10.0);
 constexpr PoseSetpoint kDefaultMarkPunchPose = Pose2910(0.0, 0.0, 20.0);
-constexpr PoseSetpoint kDefaultCoralStationPose = Pose2910(5.6, 69.0, -31.0);
+constexpr PoseSetpoint kDefaultCoralStationPose = Pose2910(4.8, 69.0, -31.0);
 constexpr PoseSetpoint kDefaultCoralL1Pose = Pose2910(0.0, 35.0, -8.0);
 constexpr PoseSetpoint kDefaultCoralL2Pose = Pose2910(9.45, 38.0, 118.0);
 constexpr PoseSetpoint kDefaultCoralL3Pose = Pose2910(19.0, 56.0, 95.0);
@@ -638,7 +638,14 @@ Balance Superstructure::ReadBalance(const talos::Node& node) {
           ReadFinite(node, "balance.base_forward_m", kDefault.base_forward_m),
       .half_wheelbase_m = ReadPositive(node, "balance.half_wheelbase_m",
                                        kDefault.half_wheelbase_m),
+      .half_track_m =
+          ReadPositive(node, "balance.half_track_m", kDefault.half_track_m),
       .margin = ReadPositive(node, "balance.margin", kDefault.margin)};
+  if (std::abs(balance.base_forward_m) >= balance.half_wheelbase_m) {
+    throw std::invalid_argument(
+        std::string{node.name()} +
+        ": |balance.base_forward_m| must be < balance.half_wheelbase_m");
+  }
   if (balance.margin > 1.0) {
     throw std::invalid_argument(std::string{node.name()} +
                                 ": balance.margin must be <= 1");

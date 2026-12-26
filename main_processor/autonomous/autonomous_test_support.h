@@ -55,7 +55,8 @@ void PublishAttitude(talos::testing::Sim& sim, double pitch_rad);
 void PublishSuperstructure(talos::testing::Sim& sim,
                            superstructure::SuperstructureGoal goal,
                            bool at_goal, bool has_coral = false,
-                           bool has_algae = false, bool enabled = true);
+                           bool has_algae = false, bool enabled = true,
+                           double max_stable_accel_mps2 = 0.0);
 
 class AutonomousTest : public ::testing::Test {
  protected:
@@ -80,9 +81,10 @@ class AutonomousTest : public ::testing::Test {
                   const std::function<void(double s_m)>& at = {});
   void Super(superstructure::SuperstructureGoal goal, bool at_goal,
              bool has_coral = false, bool has_algae = false,
-             bool enabled = true);
+             bool enabled = true, double max_stable_accel_mps2 = 0.0);
   AutonomousStatus Status();
   autonomous::Phase Phase();
+  std::uint16_t StepIndex();
   // Rocks the chassis; each Pose() reports it.
   double pitch_rad_{0.0};
 

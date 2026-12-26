@@ -1,8 +1,10 @@
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <map>
 #include <numbers>
 #include <optional>
@@ -341,6 +343,42 @@ TEST(ConfigTest, AutonomousAccelerationStaysWithinTheDrivetrainSlewLimits) {
         EXPECT_LE(planned, slew);
       }
     }
+    const double linear_slew =
+        (*drivetrain)["max_linear_accel_mps2"].value_or(0.0);
+    if (linear_slew > 0.0) {
+      const double path_planned =
+          (*autonomous)["path_max_linear_accel_mps2"].value_or(
+              (*autonomous)["max_linear_accel_mps2"].value_or(4.0));
+      EXPECT_LE(path_planned, linear_slew);
+    }
+  }
+}
+
+// REQ-DEV-51, REQ-R4
+TEST(ConfigTest, SuperstructureBalanceMatchesDrivetrainGeometry) {
+  for (const char* path : kDeployments) {
+    SCOPED_TRACE(path);
+    const auto config = ParseRobotConfig(path);
+    const toml::table* balance =
+        GetSubsystemTable(config, "superstructure", "balance");
+    ASSERT_NE(balance, nullptr);
+    const auto half_wheelbase_m =
+        (*balance)["half_wheelbase_m"].value<double>();
+    const auto half_track_m = (*balance)["half_track_m"].value<double>();
+    ASSERT_TRUE(half_wheelbase_m.has_value());
+    ASSERT_TRUE(half_track_m.has_value());
+
+    const auto geometry = drivetrain::BuildSwerveGeometry(config, "drivetrain");
+    ASSERT_FALSE(geometry.modules.empty());
+    double min_half_wheelbase_m = std::numeric_limits<double>::infinity();
+    double min_half_track_m = std::numeric_limits<double>::infinity();
+    for (const auto& module : geometry.modules) {
+      min_half_wheelbase_m =
+          std::min(min_half_wheelbase_m, std::abs(module.x_m));
+      min_half_track_m = std::min(min_half_track_m, std::abs(module.y_m));
+    }
+    EXPECT_DOUBLE_EQ(*half_wheelbase_m, min_half_wheelbase_m);
+    EXPECT_DOUBLE_EQ(*half_track_m, min_half_track_m);
   }
 }
 

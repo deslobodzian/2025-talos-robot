@@ -40,7 +40,7 @@ void PublishAttitude(talos::testing::Sim& sim, double pitch_rad) {
 void PublishSuperstructure(talos::testing::Sim& sim,
                            superstructure::SuperstructureGoal goal,
                            bool at_goal, bool has_coral, bool has_algae,
-                           bool enabled) {
+                           bool enabled, double max_stable_accel_mps2) {
   sim.publish(superstructure::topics::kState,
               superstructure::SuperstructureState{
                   static_cast<std::uint64_t>(sim.now().nanos()),
@@ -52,7 +52,7 @@ void PublishSuperstructure(talos::testing::Sim& sim,
                   true,
                   enabled,
                   /*has_coral_horizontal=*/false,
-                  /*max_stable_accel_mps2=*/0.0,
+                  max_stable_accel_mps2,
               });
 }
 
@@ -115,10 +115,12 @@ void AutonomousTest::FollowPath(const std::string& name, bool red,
   const auto loaded = frc::trajectory::LoadSpatialPathFile(
       config.trajectories.at("autonomous").at(name));
   ASSERT_TRUE(loaded.ok()) << loaded.error;
+  ASSERT_EQ(Phase(), autonomous::Phase::DRIVE);
+  const std::uint16_t start_step = StepIndex();
   const double length_m = loaded.path.total_length_m();
   const int ticks = static_cast<int>(std::ceil(length_m / kStepM));
+  bool advanced = false;
   for (int i = 0; i < ticks + kMaxSettleTicks; ++i) {
-    if (Phase() != autonomous::Phase::DRIVE) return;
     const double s_m = std::min(i * kStepM, length_m);
     const auto p = loaded.path.sample(s_m);
     if (red) {
@@ -127,14 +129,21 @@ void AutonomousTest::FollowPath(const std::string& name, bool red,
       Pose(p.x_m, p.y_m, p.heading_rad);
     }
     sim.step(20ms);
-    if (at && Phase() == autonomous::Phase::DRIVE) at(s_m);
+    if (StepIndex() != start_step || Phase() != autonomous::Phase::DRIVE) {
+      advanced = true;
+      break;
+    }
+    if (at) at(s_m);
   }
+  ASSERT_TRUE(advanced) << "path '" << name << "' did not finish step "
+                        << start_step;
 }
 
 void AutonomousTest::Super(superstructure::SuperstructureGoal goal,
                            bool at_goal, bool has_coral, bool has_algae,
-                           bool enabled) {
-  PublishSuperstructure(sim, goal, at_goal, has_coral, has_algae, enabled);
+                           bool enabled, double max_stable_accel_mps2) {
+  PublishSuperstructure(sim, goal, at_goal, has_coral, has_algae, enabled,
+                        max_stable_accel_mps2);
 }
 
 AutonomousStatus AutonomousTest::Status() {
@@ -145,6 +154,10 @@ AutonomousStatus AutonomousTest::Status() {
 
 autonomous::Phase AutonomousTest::Phase() {
   return sim.latest<AutonomousState>(topics::kState)->phase();
+}
+
+std::uint16_t AutonomousTest::StepIndex() {
+  return sim.latest<AutonomousState>(topics::kState)->step_index();
 }
 
 void AutonomousTest::ExpectReleased() {
