@@ -18,7 +18,7 @@ autonomous = ["auto"]
 test = []
 
 # Field floor dimensions for Studio's field panel, driver dashboard, and 3D
-# viewport (REQ-DEV-51); matches main_processor/vision/data/2025-reefscape-welded.json
+# viewport (REQ-DEV-51); matches main_processor/vision/data/2025-reefscape-welded-centre.json
 # and autonomous/pose_estimator (verified by config_golden_test).
 [field]
 length_m = 17.548

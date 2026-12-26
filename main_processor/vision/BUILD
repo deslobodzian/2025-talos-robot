@@ -10,7 +10,7 @@ package(default_visibility = ["//visibility:public"])
 talos_vision_server(
     name = "vision",
     data = [
-        "//main_processor/vision/data:2025-reefscape-welded.json",
+        "//main_processor/vision/data:2025-reefscape-welded-centre.json",
     ],
 )
 

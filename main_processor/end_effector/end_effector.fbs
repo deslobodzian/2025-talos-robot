@@ -1,22 +1,64 @@
 namespace end_effector;
 
-// Desired Coral and Algae roller velocities (rot/s) on /end_effector/target/<source>.
-struct EndEffectorTarget {
-  coral_velocity_rps:double;
-  algae_velocity_rps:double;
+// What the intake is asked to do on /end_effector/target/<source>. The names
+// follow Team 2910's 2025 IntakeSubsystem.WantedState. "Forward" is out of the
+// claw's mouth, "backward" out of its rear.
+enum IntakeMode : ubyte {
+  OFF = 0,
+  COLLECT_CORAL_STRAIGHT = 1,
+  COLLECT_CORAL_STATION = 2,
+  COLLECT_CORAL_HORIZONTAL = 3,
+  HOLD_CORAL_STRAIGHT = 4,
+  HOLD_CORAL_HORIZONTAL = 5,
+  INDEX_CORAL_FORWARD = 6,
+  INDEX_CORAL_BACKWARD = 7,
+  EJECT_CORAL_FORWARD = 8,
+  EJECT_CORAL_BACKWARD = 9,
+  EJECT_CORAL_L1 = 10,
+  COLLECT_ALGAE = 11,
+  EJECT_ALGAE_NET = 12,
+  EJECT_ALGAE_PROCESSOR = 13
 }
 
-// Measured roller velocities and beam-break states published on /end_effector/state.
-// has_coral and has_algae hold the last valid reading (false before any) while
-// *_beam_valid is false (REQ-CONTRACT-47).
+// What the rollers do this tick to serve the mode, chosen from the CANranges.
+enum IntakeAction : ubyte {
+  NEUTRAL = 0,
+  COLLECT = 1,
+  HOLD = 2,
+  INDEX_FORWARD = 3,
+  INDEX_BACKWARD = 4,
+  INDEX_LEFT = 5,
+  INDEX_RIGHT = 6,
+  STRAIGHT_TO_HORIZONTAL = 7,
+  UNJAM_LEFT = 8,
+  UNJAM_RIGHT = 9,
+  EJECT = 10,
+  COLLECT_ALGAE = 11,
+  HOLD_ALGAE = 12
+}
+
+struct EndEffectorTarget {
+  mode:IntakeMode;
+}
+
+// Published on /end_effector/state. has_* and *_detected hold the last valid
+// reading (false before any) while ranges_valid is false (REQ-CONTRACT-47).
+// Velocities are roller rot/s, positive drawing Coral in.
 struct EndEffectorState {
   timestamp_ns:ulong;
-  coral_velocity_rps:double;
-  algae_velocity_rps:double;
+  top_velocity_rps:double;
+  left_velocity_rps:double;
+  right_velocity_rps:double;
+  mode:IntakeMode;
+  action:IntakeAction;
+  back_detected:bool;
+  front_detected:bool;
+  front_left_detected:bool;
+  front_right_detected:bool;
+  ranges_valid:bool;
   has_coral:bool;
+  has_coral_horizontal:bool;
   has_algae:bool;
-  coral_beam_valid:bool;
-  algae_beam_valid:bool;
   enabled:bool;
   motor_connected:bool;
 }

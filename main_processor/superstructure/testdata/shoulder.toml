@@ -18,7 +18,7 @@ autonomous = ["super", "auto"]
 
 [motors.shoulder_leader]
 type = "TalonFX"
-bus = "rio"
+bus = "can_s2"
 can_id = 19
 inverted = false
 brake = true
@@ -34,7 +34,7 @@ slot0 = { p = 450.0, i = 0.0, d = 8.0, s = 0.15, v = 14.5, a = 0.25, g = 0.0 }
 
 [sensors.shoulder_encoder]
 type = "CANcoder"
-bus = "rio"
+bus = "can_s2"
 can_id = 21
 offset_rot = 0.0
 inverted = false

@@ -20,7 +20,7 @@ autonomous = ["super", "auto"]
 # Team 2910 Spectre shoulder pivot: (60/12)*(60/16)*(58/9) = 120.833333.
 [motors.shoulder_leader]
 type = "TalonFX"
-bus = "rio"
+bus = "can_s2"
 can_id = 19
 motor_type = "kraken_x60"
 foc = true
@@ -38,7 +38,7 @@ slot0 = { p = 450.0, i = 0.0, d = 8.0, s = 0.15, v = 14.5, a = 0.25, g = 0.0 }
 
 [motors.shoulder_follower]
 type = "TalonFX"
-bus = "rio"
+bus = "can_s2"
 can_id = 20
 follow = "shoulder_leader"
 oppose_master = false
@@ -51,7 +51,7 @@ stator_limit_a = 80.0
 
 [sensors.shoulder_encoder]
 type = "CANcoder"
-bus = "rio"
+bus = "can_s2"
 can_id = 21
 offset_rot = 0.0
 inverted = false

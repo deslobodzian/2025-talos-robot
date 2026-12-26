@@ -83,8 +83,8 @@ channel = "superstructure/state/at_goal"
 [[widgets]]
 kind = "number"
 at = [7, 5, 2, 1]
-title = "Coral RPS"
-channel = "end_effector/state/coral_velocity_rps"
+title = "Side wheels RPS"
+channel = "end_effector/state/left_velocity_rps"
 precision = 1
 
 [[widgets]]
@@ -114,8 +114,8 @@ window_s = 10
 [[widgets]]
 kind = "number"
 at = [9, 6, 3, 1]
-title = "Algae RPS"
-channel = "end_effector/state/algae_velocity_rps"
+title = "Top rollers RPS"
+channel = "end_effector/state/top_velocity_rps"
 precision = 1
 
 [[widgets]]

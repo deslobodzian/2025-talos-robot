@@ -25,13 +25,6 @@ filegroup(
     srcs = ["robot.toml"] + CONFIG_FILES,
 )
 
-genrule(
-    name = "robot_glb",
-    srcs = ["//main_processor/configuration/mujoco:robot_glb"],
-    outs = ["robot.glb"],
-    cmd = "cp $< $@",
-)
-
 cc_test(
     name = "config_golden_test",
     size = "small",

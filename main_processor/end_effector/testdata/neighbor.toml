@@ -3,5 +3,5 @@ name = "neighbor"
 
 [motors.wheel]
 type = "TalonFX"
-bus = "rio"
-can_id = 18
+bus = "can_s2"
+can_id = 28

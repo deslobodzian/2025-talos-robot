@@ -15,6 +15,7 @@
 #include "frc/kinematics/geometry.h"
 #include "frc/kinematics/swerve.h"
 #include "talOS/configuration/config_parser.h"
+#include "talOS/configuration/config_toml.h"
 #include "talOS/configuration/xbox_symbols.h"
 #include "talOS/telemetry/dashboard_layout.h"
 #include "vision/data/field_layout_2025.h"
@@ -28,7 +29,7 @@ constexpr const char* kDeployments[] = {
     "main_processor/configuration/robot_physics_sim.toml",
 };
 
-constexpr std::size_t kExpectedMotorCount = 15;
+constexpr std::size_t kExpectedMotorCount = 16;
 constexpr std::uint64_t kExpectedCommandTimeoutUs = 100000u;
 constexpr double kTagSizeM = 0.1651;
 constexpr double kHoldSpeedSafetyMargin = 1.5;
@@ -96,7 +97,7 @@ TEST(ConfigTest, DriverRezeroButtonHasNoTeleopBinding) {
     SCOPED_TRACE(path);
     const auto config = ParseRobotConfig(path);
     const auto node =
-        config.toml_data.at_path("subsystems.driver.rezero_button_id");
+        TomlData(config).at_path("subsystems.driver.rezero_button_id");
     std::optional<int> rezero = node.value<int>();
     if (!rezero.has_value()) {
       if (const auto name = node.value<std::string_view>()) {
@@ -129,7 +130,7 @@ TEST(ConfigTest, FieldDimensionsMatchTheTagLayout) {
     EXPECT_DOUBLE_EQ(config.field->width_m, layout.width_m);
     for (const char* subsystem : {"autonomous", "pose_estimator"}) {
       SCOPED_TRACE(subsystem);
-      const toml::table* table = config.GetSubsystemTable(subsystem);
+      const toml::table* table = GetSubsystemTable(config, subsystem);
       ASSERT_NE(table, nullptr);
       EXPECT_FALSE(table->contains("field_length_m"));
       EXPECT_FALSE(table->contains("field_width_m"));
@@ -162,7 +163,7 @@ TEST(ConfigTest, MujocoRobotParamsAndPosesMatchRuntimeConfig) {
   ASSERT_TRUE(couple_ratio.has_value());
 
   const toml::table* drivetrain_geometry =
-      config.GetSubsystemTable("drivetrain", "geometry");
+      GetSubsystemTable(config, "drivetrain", "geometry");
   ASSERT_NE(drivetrain_geometry, nullptr);
   const auto config_wheel_radius_m =
       (*drivetrain_geometry)["wheel_radius_m"].value<double>();
@@ -234,8 +235,8 @@ TEST(ConfigTest, MujocoRobotParamsAndPosesMatchRuntimeConfig) {
   const std::pair<const char*, const char*> mechanism_motors[] = {
       {"shoulder", "shoulder_leader"},   {"shoulder", "shoulder_follower"},
       {"extension", "extension_leader"}, {"extension", "extension_follower"},
-      {"wrist", "wrist_motor"},          {"end_effector", "coral_roller"},
-      {"end_effector", "algae_roller"},
+      {"wrist", "wrist_motor"},          {"end_effector", "intake_top"},
+      {"end_effector", "intake_left"},   {"end_effector", "intake_right"},
   };
   for (const auto& [subsystem, motor_name] : mechanism_motors) {
     SCOPED_TRACE(motor_name);
@@ -248,7 +249,7 @@ TEST(ConfigTest, MujocoRobotParamsAndPosesMatchRuntimeConfig) {
   // Extension spool_radius_m must match runtime meters_per_rotation = 2*pi*r.
   const auto spool_r =
       params.at_path("extension.spool_radius_m").value<double>();
-  const toml::table* ext_table = config.GetSubsystemTable("extension");
+  const toml::table* ext_table = GetSubsystemTable(config, "extension");
   ASSERT_TRUE(spool_r.has_value());
   ASSERT_NE(ext_table, nullptr);
   const auto m_per_rot = (*ext_table)["meters_per_rotation"].value<double>();
@@ -269,10 +270,14 @@ TEST(ConfigTest, MujocoRobotParamsAndPosesMatchRuntimeConfig) {
       {"ALGAE_REEF_L3", "algae_reef_l3"},
       {"ALGAE_PROCESSOR", "algae_processor"},
       {"ALGAE_BARGE", "algae_barge"},
+      {"CORAL_GROUND_HORIZONTAL", "coral_ground_horizontal"},
+      {"MARK_PUNCH", "mark_punch"},
+      {"HOLD_CORAL", "hold_coral"},
+      {"HOLD_ALGAE", "hold_algae"},
   };
   const toml::table* mj_poses = params.at_path("kinematics.poses").as_table();
   const toml::table* super_poses =
-      config.GetSubsystemTable("superstructure", "poses");
+      GetSubsystemTable(config, "superstructure", "poses");
   ASSERT_NE(mj_poses, nullptr);
   ASSERT_NE(super_poses, nullptr);
   for (const auto& [upper_name, lower_name] : pose_pairs) {
@@ -295,7 +300,7 @@ TEST(ConfigTest, AutonomousFeedbackExceedsDrivetrainHoldSpeed) {
   for (const char* path : kDeployments) {
     SCOPED_TRACE(path);
     const auto config = ParseRobotConfig(path);
-    const toml::table* autonomous = config.GetSubsystemTable("autonomous");
+    const toml::table* autonomous = GetSubsystemTable(config, "autonomous");
     ASSERT_NE(autonomous, nullptr);
     const double kp_xy = (*autonomous)["xy_feedback_per_m_mps"].value_or(0.0);
     const double kp_yaw =
@@ -320,8 +325,8 @@ TEST(ConfigTest, AutonomousAccelerationStaysWithinTheDrivetrainSlewLimits) {
   for (const char* path : kDeployments) {
     SCOPED_TRACE(path);
     const auto config = ParseRobotConfig(path);
-    const toml::table* autonomous = config.GetSubsystemTable("autonomous");
-    const toml::table* drivetrain = config.GetSubsystemTable("drivetrain");
+    const toml::table* autonomous = GetSubsystemTable(config, "autonomous");
+    const toml::table* drivetrain = GetSubsystemTable(config, "drivetrain");
     ASSERT_NE(autonomous, nullptr);
     ASSERT_NE(drivetrain, nullptr);
     const std::pair<const char*, double> limits[] = {
@@ -344,8 +349,8 @@ TEST(ConfigTest, PoseEstimatorTimingFitsAutonomousSampleFreshBound) {
   for (const char* path : kDeployments) {
     SCOPED_TRACE(path);
     const auto config = ParseRobotConfig(path);
-    const toml::table* autonomous = config.GetSubsystemTable("autonomous");
-    const toml::table* estimator = config.GetSubsystemTable("pose_estimator");
+    const toml::table* autonomous = GetSubsystemTable(config, "autonomous");
+    const toml::table* estimator = GetSubsystemTable(config, "pose_estimator");
     ASSERT_NE(autonomous, nullptr);
     ASSERT_NE(estimator, nullptr);
     const auto robot_period_us =
@@ -368,8 +373,8 @@ TEST(ConfigTest, AutonomousAndPoseEstimatorAndSimStartPosesMatch) {
   for (const char* path : kDeployments) {
     SCOPED_TRACE(path);
     const auto config = ParseRobotConfig(path);
-    const toml::table* estimator = config.GetSubsystemTable("pose_estimator");
-    const toml::table* autonomous = config.GetSubsystemTable("autonomous");
+    const toml::table* estimator = GetSubsystemTable(config, "pose_estimator");
+    const toml::table* autonomous = GetSubsystemTable(config, "autonomous");
     ASSERT_NE(estimator, nullptr);
     ASSERT_NE(autonomous, nullptr);
 
@@ -390,7 +395,7 @@ TEST(ConfigTest, AutonomousAndPoseEstimatorAndSimStartPosesMatch) {
     ASSERT_NE(routines, nullptr);
     for (const char* routine_name :
          {"none", "taxi", "preload_l4", "reef_coral_cycle",
-          "coral_and_algae_cycle"}) {
+          "coral_and_algae_cycle", "ground_coral_cycle"}) {
       SCOPED_TRACE(routine_name);
       const toml::table* routine = (*routines)[routine_name].as_table();
       ASSERT_NE(routine, nullptr);

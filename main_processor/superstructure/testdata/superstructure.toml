@@ -2,24 +2,123 @@
 name = "superstructure"
 period_us = 10000
 target_source = "super"
+
+# Team 2910 Spectre ArmSubsystem interlock: retract extension near zero when
+# shoulder is > 40 deg (0.698132 rad) from target, then slew & extend.
 shoulder_retract_threshold_rad = 0.698132
 safe_retract_extension_m = 0.05
 max_slew_extension_m = 0.12
-safe_slew_wrist_min_rad = -1.20
-safe_slew_wrist_max_rad = 1.60
+safe_slew_wrist_min_rad = -1.570796
+safe_slew_wrist_max_rad = 2.268928
 transit_extension_tolerance_m = 0.03
+pose_match_shoulder_tolerance_rad = 0.04
+pose_match_extension_tolerance_m = 0.025
+pose_match_wrist_tolerance_rad = 0.04
 
+# Coming down from L4, swing the shoulder inboard to 75 deg (91 deg over the
+# back) to clear the branch before retracting from beyond 35 in.
+branch_clear_min_extension_m = 0.889
+branch_clear_min_retract_m = 0.127
+branch_clear_front_rad = 1.308997
+branch_clear_back_rad = 1.588250
+branch_clear_tolerance_rad = 0.034907
+# With an Algae in the claw the wrist waits until the shoulder has risen to
+# within this of its target.
+algae_wrist_follow_rad = 0.174533
+# Coral rollers start once the extension is inside 10 in.
+max_collect_extension_m = 0.254
+# 2910 acts on the CANranges directly.
+piece_debounce_s = 0.0
+
+# Team 2910's published ArmPoseConstants (extension, shoulder, wrist), reef-
+# facing poses for the Reef.
+# 0 in, 0 deg, 125 deg
 [poses.stow]
-shoulder_angle_rad = 0.785
-extension_length_m = 0.000
-wrist_angle_rad = 1.350
+shoulder_angle_rad = 0.000000
+extension_length_m = 0.000000
+wrist_angle_rad = 2.181662
 
+# 0 in, 0 deg, -2 deg
 [poses.coral_ground_intake]
-shoulder_angle_rad = -0.030
-extension_length_m = 0.080
-wrist_angle_rad = -0.950
+shoulder_angle_rad = 0.000000
+extension_length_m = 0.000000
+wrist_angle_rad = -0.034907
 
+# 0 in, 3 deg, -10 deg. 2910 publishes 4 deg; in this model the roller then
+# passes 0.6 in over a Coral lying across.
+[poses.coral_ground_horizontal]
+shoulder_angle_rad = 0.052360
+extension_length_m = 0.000000
+wrist_angle_rad = -0.174533
+
+# 5.6 in, 69 deg, -31 deg
+[poses.coral_station]
+shoulder_angle_rad = 1.204277
+extension_length_m = 0.142240
+wrist_angle_rad = -0.541052
+
+# 0 in, 35 deg, -8 deg
+[poses.coral_l1]
+shoulder_angle_rad = 0.610865
+extension_length_m = 0.000000
+wrist_angle_rad = -0.139626
+
+# 9.45 in, 38 deg, 118 deg
+[poses.coral_l2]
+shoulder_angle_rad = 0.663225
+extension_length_m = 0.240030
+wrist_angle_rad = 2.059489
+
+# 19 in, 56 deg, 95 deg
+[poses.coral_l3]
+shoulder_angle_rad = 0.977384
+extension_length_m = 0.482600
+wrist_angle_rad = 1.658063
+
+# 39.75 in, 70.5 deg, 40 deg
 [poses.coral_l4]
-shoulder_angle_rad = 1.167
-extension_length_m = 1.159
-wrist_angle_rad = -1.167
+shoulder_angle_rad = 1.230457
+extension_length_m = 1.009650
+wrist_angle_rad = 0.698132
+
+# 0 in, 32 deg, -85 deg
+[poses.algae_ground]
+shoulder_angle_rad = 0.558505
+extension_length_m = 0.000000
+wrist_angle_rad = -1.483530
+
+# 11 in, 57.6 deg, -65 deg
+[poses.algae_reef_l2]
+shoulder_angle_rad = 1.005310
+extension_length_m = 0.279400
+wrist_angle_rad = -1.134464
+
+# 24 in, 65.2 deg, -70 deg
+[poses.algae_reef_l3]
+shoulder_angle_rad = 1.137955
+extension_length_m = 0.609600
+wrist_angle_rad = -1.221730
+
+# 0 in, 0 deg, 25 deg
+[poses.algae_processor]
+shoulder_angle_rad = 0.000000
+extension_length_m = 0.000000
+wrist_angle_rad = 0.436332
+
+# 40.5 in, 90 deg, -20 deg
+[poses.algae_barge]
+shoulder_angle_rad = 1.570796
+extension_length_m = 1.028700
+wrist_angle_rad = -0.349066
+
+# 0 in, 70.5 deg, 80 deg
+[poses.hold_coral]
+shoulder_angle_rad = 1.230457
+extension_length_m = 0.000000
+wrist_angle_rad = 1.396263
+
+# 0 in, 90 deg, -20 deg
+[poses.hold_algae]
+shoulder_angle_rad = 1.570796
+extension_length_m = 0.000000
+wrist_angle_rad = -0.349066

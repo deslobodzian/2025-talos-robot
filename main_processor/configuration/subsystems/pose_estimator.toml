@@ -13,9 +13,9 @@ cameras = [
 max_observation_age_us = 1500000
 observation_future_tolerance_us = 20000
 drivetrain_timeout_us = 100000
-initial_x_m = 7.15
-initial_y_m = 4.026
-initial_yaw_rad = 3.141593
+initial_x_m = 1.6241
+initial_y_m = 0.0
+initial_yaw_rad = 0.0
 max_innovation_m = 3.0
 max_yaw_innovation_rad = 0.2618
 

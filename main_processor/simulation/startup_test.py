@@ -4,6 +4,8 @@ import unittest
 
 from frc.simulation import sim_harness
 
+MIN_EJECT_V = 10.0
+
 
 class FullStackSimulation(unittest.TestCase):
     # REQ-R3, REQ-DEV-05, REQ-SAFE-33
@@ -19,13 +21,23 @@ class FullStackSimulation(unittest.TestCase):
             and kind == "motors"
             and name.endswith("_drive")
         ]
-        coral_roller_id = next(
+        wheel_ids = [
             i
             for i, sub, name, kind in layout
             if sub == "end_effector"
-            and name == "coral_roller"
+            and name in ("intake_left", "intake_right")
             and kind == "motors"
-        )
+        ]
+        self.assertEqual(len(wheel_ids), 2)
+
+        def ejects(row):
+            """Both vertical wheels drive the Coral out of the claw's rear."""
+            sent = sim_harness.motor_requests(row)
+            return all(
+                sent[i][0] == "voltage" and sent[i][2] >= MIN_EJECT_V
+                for i in wheel_ids
+            )
+
         gateway_args = (
             "--physics",
             "--mode-schedule",
@@ -97,29 +109,21 @@ class FullStackSimulation(unittest.TestCase):
             eject_ms = next(
                 r["now_ms"] for r in ds if sim_harness.ds_buttons(r) == 4
             )
-            # Before Button 3 (EJECT) is pressed, coral_roller must not command
-            # eject velocity (< 0 rps).
+            # CORAL_L2 is the preset: until Button 3 (EJECT) the claw only holds
+            # and indexes, at a volt or so.
             pre_eject = sim_harness.assert_window(
                 self, ee_requests, l2_toggle_ms + 80, eject_ms - 20
             )
-            self.assertTrue(
-                all(
-                    sim_harness.motor_requests(r)[coral_roller_id][0] != "velocity"
-                    or sim_harness.motor_requests(r)[coral_roller_id][2] >= 0.0
-                    for r in pre_eject
-                ),
-                "coral_roller commanded reverse eject before Button 3",
+            self.assertFalse(
+                any(ejects(r) for r in pre_eject),
+                "the wheels ejected before Button 3",
             )
             ejecting = sim_harness.assert_window(
                 self, ee_requests, eject_ms + 80, eject_ms + 400
             )
             self.assertTrue(
-                any(
-                    sim_harness.motor_requests(r)[coral_roller_id][0] == "velocity"
-                    and sim_harness.motor_requests(r)[coral_roller_id][2] <= -10.0
-                    for r in ejecting
-                ),
-                "held Button 3 (EJECT) did not command coral_roller eject velocity",
+                any(ejects(r) for r in ejecting),
+                "held Button 3 (EJECT) did not drive the vertical wheels",
             )
             sim_harness.assert_driving(
                 self, requests, l2_toggle_ms + 100, l2_toggle_ms + 400, drive_ids

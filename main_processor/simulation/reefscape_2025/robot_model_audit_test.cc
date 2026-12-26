@@ -21,10 +21,21 @@
 namespace talos::simulation::mujoco {
 namespace {
 
-constexpr double kRobotStartXM = 7.15;
-constexpr double kRobotStartYM = 4.026;
+constexpr double kRobotStartXM = 1.6241;
+constexpr double kRobotStartYM = 0.0;
 constexpr double kMaxInitialPenetrationM = 0.002;
 constexpr double kDropDurationS = 1.0;
+// The robot as it was disabled in ground_coral_cycle: arm in, shoulder still
+// up.
+constexpr double kStowingShoulderRad = 1.3;
+constexpr double kStowedWristRad = 2.181662;
+constexpr double kWristFallS = 2.0;
+constexpr double kMinWristFallRad = 0.05;
+constexpr double kCadClawMeetsRailsRad = 2.375;  // 136 deg
+// 2910's L4_CORAL_BACK: 40.5 in, 100 deg, 146 deg.
+constexpr double kBackL4ExtensionM = 1.0287;
+constexpr double kBackL4ShoulderRad = 1.745329;
+constexpr double kBackL4WristRad = 2.548181;
 constexpr double kMaxTiltDeg = 60.0;
 constexpr double kTiltStepDeg = 2.0;
 constexpr double kMinRobotStaticMu = 0.85;
@@ -46,7 +57,8 @@ constexpr double kSteerGear = 33.444;
 constexpr double kShoulderGear = 120.833333;
 constexpr double kExtensionGear = 2.507;
 constexpr double kWristGear = 55.709877;
-constexpr double kRollerGear = 2.0;
+constexpr double kTopRollerGear = 7.111111;
+constexpr double kSideRollerGear = 9.523810;
 
 constexpr double kWindingResistanceOhm = 0.0328;
 constexpr double kTorqueConstantNmPerA = 0.01937;
@@ -79,8 +91,9 @@ std::vector<hardware::sim::PlantMotor> RobotMotors() {
       Motor("extension_leader", kExtensionGear),
       Motor("extension_follower", kExtensionGear),
       Motor("wrist_motor", kWristGear),
-      Motor("coral_roller", kRollerGear),
-      Motor("algae_roller", kRollerGear),
+      Motor("intake_top", kTopRollerGear),
+      Motor("intake_left", kSideRollerGear),
+      Motor("intake_right", kSideRollerGear),
   };
 }
 
@@ -190,6 +203,61 @@ TEST_F(RobotModelAuditTest, DynamicS10HighSpeedThinSlabDoesNotTunnel) {
                          .slab_thickness_m = kThinSlabThicknessM});
   EXPECT_TRUE(s10_algae.passed) << s10_algae.failure;
   EXPECT_FALSE(s10_algae.tunneled);
+}
+
+// REQ-R2, REQ-R3: robot disabled while stowing. The wrist falls toward the arm
+// and must stop where the claw's upper shaft meets the rails in 2910's CAD.
+TEST_F(RobotModelAuditTest, UnpoweredWristStopsShortOfTheRetractedArm) {
+  const mjModel* model = plant().model();
+  std::unique_ptr<mjData, decltype(&mj_deleteData)> data(mj_makeData(model),
+                                                         &mj_deleteData);
+  ASSERT_NE(data, nullptr);
+  const auto joint_id = [model](const char* joint) {
+    return mj_name2id(model, mjOBJ_JOINT, joint);
+  };
+  // Only the wrist falls: the shoulder and the extension are held, as braked
+  // motors hold them, since the stop gives way as the arm slides out.
+  const auto hold = [&](const char* joint, double value) {
+    data->qpos[model->jnt_qposadr[joint_id(joint)]] = value;
+    data->qvel[model->jnt_dofadr[joint_id(joint)]] = 0.0;
+  };
+  const int wrist = model->jnt_qposadr[joint_id("wrist_hinge")];
+  data->qpos[wrist] = kStowedWristRad;
+  double max_wrist_rad = kStowedWristRad;
+  while (data->time < kWristFallS) {
+    hold("shoulder_hinge", kStowingShoulderRad);
+    hold("extension_carriage_slide", 0.0);
+    mj_step(model, data.get());
+    max_wrist_rad = std::max(max_wrist_rad, data->qpos[wrist]);
+  }
+  EXPECT_GT(max_wrist_rad, kStowedWristRad + kMinWristFallRad);
+  EXPECT_LT(max_wrist_rad, kCadClawMeetsRailsRad);
+}
+
+// REQ-R3: the stop gives way as the arm extends: 2910 score L4 over the back
+// with the wrist folded further than it can be with the arm in.
+TEST_F(RobotModelAuditTest, ExtendedArmLetsTheWristReachTheBackL4Pose) {
+  const mjModel* model = plant().model();
+  std::unique_ptr<mjData, decltype(&mj_deleteData)> data(mj_makeData(model),
+                                                         &mj_deleteData);
+  ASSERT_NE(data, nullptr);
+  const auto limits_active = [&](double extension_m) {
+    mj_resetData(model, data.get());
+    const auto set = [&](const char* joint, double value) {
+      data->qpos[model->jnt_qposadr[mj_name2id(model, mjOBJ_JOINT, joint)]] =
+          value;
+    };
+    set("shoulder_hinge", kBackL4ShoulderRad);
+    set("extension_carriage_slide", extension_m);
+    set("wrist_hinge", kBackL4WristRad);
+    mj_forward(model, data.get());
+    return std::count_if(
+        data->efc_type, data->efc_type + data->nefc, [](int type) {
+          return type == mjCNSTR_LIMIT_JOINT || type == mjCNSTR_LIMIT_TENDON;
+        });
+  };
+  EXPECT_EQ(limits_active(kBackL4ExtensionM), 0);
+  EXPECT_GT(limits_active(0.0), 0);
 }
 
 }  // namespace

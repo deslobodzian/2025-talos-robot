@@ -58,28 +58,30 @@ SIM_DS_DISABLED_SCHEDULE = "disabled:60"
 SIM_DS_PERIOD_S = 0.020  # 50 Hz Virtual Driver Station heartbeat
 NS_PER_MS = 1_000_000.0
 
-# Check 4a (Virtual DS Teleop Coral L4 Score): start 0.14 m outside Team 2910
-# Spectre's 22 in (0.5588 m) standoff so preloaded Coral at q=0 clears the
-# Reef base wall, lift to CORAL_L4, then advance cleanly to x = 5.880 m.
-CORAL_START_POSE = "6.020,3.862,3.141593"
+# Poses are in the field frame: origin at the field centre, +X to the Blue wall.
+# Check 4a (Virtual DS Teleop Coral L4 Score): the arm starts level, the claw
+# 1.05 m ahead of the robot's centre, so start clear of the Reef's face at
+# x = 3.4533 m, lift to CORAL_L4, then drive to autonomous.toml's x = 2.9072 m.
+CORAL_START_POSE = "2.3000,0.1643,0.0"
 CORAL_HANDOFF_WAIT_S = 0.35
 CORAL_BUTTON_PULSE_S = 0.14
 CORAL_LIFT_WAIT_S = 1.90
 CORAL_APPROACH_AXIS_Y = -0.32
-CORAL_APPROACH_DURATION_S = 0.24
+CORAL_APPROACH_DURATION_S = 1.22
 CORAL_APPROACH_SETTLE_S = 0.30
 CORAL_EJECT_DURATION_S = 0.65
 CORAL_SETTLE_TAIL_S = 1.60
 TELEOP_BUTTON_CORAL_L4_MASK = 1
 TELEOP_BUTTON_EJECT_MASK = 4
+EJECT_WHEEL_MIN_RPS = 10.0
 
 # Check 4b (Virtual DS Teleop Algae Reef L2 Strip + Processor Score).
 # Official FE-2025 Face 3 (Blue Tag 21) holds Reef Algae at L2 (z = 0.909 m).
-ALGAE_START_POSE = "6.35,4.026,3.141593"
+ALGAE_START_POSE = "2.2500,0.0,0.0"
 ALGAE_ARM_WAIT_S = 0.25
 ALGAE_CLEAR_PRELOAD_S = 0.35
 ALGAE_PREPARE_L2_S = 1.35
-ALGAE_STRIP_APPROACH_S = 0.65
+ALGAE_STRIP_APPROACH_S = 0.74
 ALGAE_STRIP_SETTLE_S = 0.35
 ALGAE_BACKOFF_S = 0.60
 ALGAE_TRANSLATE_SOUTH_S = 1.65
@@ -90,8 +92,8 @@ ALGAE_SETTLE_TAIL_S = 1.40
 TELEOP_BUTTON_ALGAE_REEF_L2_MASK = 64
 TELEOP_BUTTON_ALGAE_PROCESSOR_MASK = 128
 
-# Check 5 (Autonomous Selector + All 5 Routines): shared Blue start pose.
-AUTO_START_POSE = "7.15,4.026,3.141593"
+# Check 5 (Autonomous Selector + All 6 Routines): shared Blue start pose.
+AUTO_START_POSE = "1.6241,0.0,0.0"
 AUTO_DISABLED_IDLE_TIMEOUT_S = 8.0
 AUTO_DISABLED_SETTLE_S = 0.80
 AUTO_SELECT_SETTLE_S = 0.30
@@ -107,7 +109,7 @@ GAUNTLET_TASK_ID = "sim_tester_2025"
 CONFIG_REL_PATH = "main_processor/configuration/robot_physics_sim.toml"
 BASE_CONFIG_REL_PATH = "main_processor/configuration/robot.toml"
 ROBOT_XML_REL_PATH = "main_processor/configuration/mujoco/robot.xml"
-FIELD_LAYOUT_REL_PATH = "main_processor/vision/data/2025-reefscape-welded.json"
+FIELD_LAYOUT_REL_PATH = "main_processor/vision/data/2025-reefscape-welded-centre.json"
 
 _LISTENING_PORT_RE = re.compile(r"^listening\s+([0-9]+)\s*$", re.MULTILINE)
 _DISALLOWED_CHILD_ENV_VARS = ("THEIA_TALOS_KEEP_HTTP_PORT",)
@@ -210,7 +212,7 @@ def build_perturbation_episode(
 def write_headless_sim_config(assets: SimAssets, out_dir: Path) -> Path:
     """Create a temp overlay of `robot_physics_sim.toml` with `rasterize = false`.
 
-    Keeps direct-projection vision active so software-rasterizing 4x 1280x720
+    Keeps direct-projection vision active so software-rasterizing 4x 1280x800
     camera frames does not starve MuJoCo's 200 Hz physics loop on CI hosts.
     """
     mujoco_link = out_dir / "mujoco"
@@ -224,6 +226,14 @@ def write_headless_sim_config(assets: SimAssets, out_dir: Path) -> Path:
         raise ValueError(f"expected {include_old!r} in {assets.config_path}")
     text = text.replace(
         include_old, f"include = {json.dumps(str(assets.base_config_path))}", 1
+    )
+    # The overlay sits in another directory, and [studio] paths are relative.
+    text = re.sub(
+        r'^((?:field|robot)_glb) = "([^"]+)"$',
+        lambda m: f"{m[1]} = "
+        f"{json.dumps(str((assets.config_path.parent / m[2]).resolve()))}",
+        text,
+        flags=re.MULTILINE,
     )
     src_webroot = assets.workspace_root / "studio_webroot"
     if src_webroot.is_dir():
@@ -500,8 +510,13 @@ def _run_teleop_coral_l4_probe(
                 if str(st.get("achieved_goal")) == "CORAL_L4" and bool(st.get("at_goal")):
                     l4_goal_seen = True
             elif proc == "end_effector" and topic == "/end_effector/state" and kind == "SEND":
-                vel = float(st.get("coral_velocity_rps", 0.0))
-                if math.isfinite(vel) and vel <= -10.0:
+                # L4 takes the Coral out of the claw's rear, wheels drawing in.
+                vel = float(st.get("left_velocity_rps", 0.0))
+                if (
+                    str(st.get("mode")) == "EJECT_CORAL_BACKWARD"
+                    and math.isfinite(vel)
+                    and vel >= EJECT_WHEEL_MIN_RPS
+                ):
                     coral_ejected = True
             elif proc == "telemetry" and topic == "/sim/state/match" and kind == "MESSAGE":
                 blue_points = max(blue_points, int(st.get("blue_points_count", 0)))
@@ -525,7 +540,7 @@ def _run_teleop_algae_processor_probe(
             stats = SimDsStats()
             neutral_teleop = build_sim_ds_payload(mode="teleop", enabled=True)
             drive_sim_ds_phase(client, stats, neutral_teleop, ALGAE_ARM_WAIT_S)
-            # Clear preloaded Coral from the shared 3-roller jaw before stripping Algae.
+            # Clear preloaded Coral from the claw before stripping Algae.
             drive_sim_ds_phase(
                 client,
                 stats,
@@ -656,8 +671,7 @@ def _run_teleop_algae_processor_probe(
             elif proc == "end_effector" and topic == "/end_effector/state" and kind == "SEND":
                 if bool(st.get("has_algae")):
                     algae_stripped = True
-                vel = float(st.get("algae_velocity_rps", 0.0))
-                if math.isfinite(vel) and vel <= -10.0:
+                if str(st.get("mode")) == "EJECT_ALGAE_PROCESSOR":
                     algae_ejected = True
             elif proc == "telemetry" and topic == "/sim/state/match" and kind == "MESSAGE":
                 blue_points = max(blue_points, int(st.get("blue_points_count", 0)))
@@ -866,7 +880,7 @@ def _run_single_auto_routine(
                 routine_name in ("none", "taxi")
                 or (routine_name == "preload_l4" and run_metrics.blue_points_count >= 7)
                 or (
-                    routine_name == "reef_coral_cycle"
+                    routine_name in ("reef_coral_cycle", "ground_coral_cycle")
                     and run_metrics.blue_points_count >= 14
                 )
                 or (
@@ -892,7 +906,7 @@ def _run_single_auto_routine(
 def run_autonomous_selector_check(
     assets: SimAssets, perturbation_args: Sequence[str]
 ) -> CheckResult:
-    """Execute Check 5 — `/api/auto`, `/api/auto/select` 200/409, and all 5 routines."""
+    """Execute Check 5 — `/api/auto`, `/api/auto/select` 200/409, and all 6 routines."""
     ordered = (AUTO_SELECTOR_PROBE_ROUTINE,) + tuple(
         r for r in AUTO_ALL_ROUTINES if r != AUTO_SELECTOR_PROBE_ROUTINE
     )

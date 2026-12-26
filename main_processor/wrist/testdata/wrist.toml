@@ -18,7 +18,7 @@ autonomous = ["super", "auto"]
 
 [motors.wrist_motor]
 type = "TalonFX"
-bus = "rio"
+bus = "can_s2"
 can_id = 13
 inverted = false
 brake = true
@@ -34,7 +34,7 @@ slot0 = { p = 260.0, i = 0.0, d = 4.5, s = 0.08, v = 6.8, a = 0.08, g = 0.0 }
 
 [sensors.wrist_encoder]
 type = "CANcoder"
-bus = "rio"
+bus = "can_s2"
 can_id = 14
 offset_rot = 0.0
 inverted = false

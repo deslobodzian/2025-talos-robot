@@ -1,42 +1,75 @@
 [subsystem]
 name = "end_effector"
 period_us = 10000
-coral_beam_inverted = false
-algae_beam_inverted = false
-slot = 0
 
 [targets]
 teleop = ["super", "teleop"]
 autonomous = ["super", "auto"]
 
-[motors.coral_roller]
+[motors.intake_top]
 type = "TalonFX"
-bus = "rio"
+bus = "can_s2"
 can_id = 16
-inverted = false
+motor_type = "kraken_x44"
+inverted = true
 brake = true
 supply_limit_a = 30.0
-stator_limit_a = 60.0
+stator_limit_a = 100.0
 max_voltage = 12.0
-sensor_to_mechanism_ratio = 2.0
-max_velocity_rps = 30.0
-slot0 = { p = 0.5, i = 0.0, d = 0.0, s = 0.1, v = 0.24, a = 0.0, g = 0.0 }
+sensor_to_mechanism_ratio = 3.5
 
-[motors.algae_roller]
+[motors.intake_right]
 type = "TalonFX"
-bus = "rio"
+bus = "can_s2"
 can_id = 17
+motor_type = "kraken_x44"
+inverted = true
+brake = true
+supply_limit_a = 30.0
+stator_limit_a = 100.0
+max_voltage = 12.0
+sensor_to_mechanism_ratio = 3.5
+
+[motors.intake_left]
+type = "TalonFX"
+bus = "can_s2"
+can_id = 18
+motor_type = "kraken_x44"
 inverted = false
 brake = true
 supply_limit_a = 30.0
-stator_limit_a = 60.0
+stator_limit_a = 100.0
 max_voltage = 12.0
-sensor_to_mechanism_ratio = 2.0
-max_velocity_rps = 35.0
-slot0 = { p = 0.5, i = 0.0, d = 0.0, s = 0.1, v = 0.24, a = 0.0, g = 0.0 }
+sensor_to_mechanism_ratio = 3.5
 
-[digital_inputs.coral_beam]
-dio = 2
+[sensors.coral_back]
+type = "CANrange"
+bus = "can_s2"
+can_id = 1
+proximity_threshold_m = 0.07
+proximity_hysteresis_m = 0.01
+min_signal_strength = 8000.0
 
-[digital_inputs.algae_beam]
-dio = 3
+[sensors.coral_front]
+type = "CANrange"
+bus = "can_s2"
+can_id = 2
+proximity_threshold_m = 0.07
+proximity_hysteresis_m = 0.01
+min_signal_strength = 8000.0
+
+[sensors.coral_front_right]
+type = "CANrange"
+bus = "can_s2"
+can_id = 3
+proximity_threshold_m = 0.07
+proximity_hysteresis_m = 0.01
+min_signal_strength = 8000.0
+
+[sensors.coral_front_left]
+type = "CANrange"
+bus = "can_s2"
+can_id = 4
+proximity_threshold_m = 0.07
+proximity_hysteresis_m = 0.01
+min_signal_strength = 8000.0

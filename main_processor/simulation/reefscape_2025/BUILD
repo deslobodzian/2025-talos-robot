@@ -5,7 +5,7 @@ load("@talos//talOS/build:mujoco.bzl", "talos_field_glb_parity_test", "talos_muj
 
 # The 2025 FRC field (REEFSCAPE) as a MuJoCo model, deterministic glTF binary
 # for Studio, 2025 game rules, and MuJoCo simulation gateway binary.
-# REQ-R2, REQ-DEV-38, REQ-DEV-57, REQ-DEV-58, REQ-RT-06.
+# REQ-R2, REQ-DEV-38, REQ-DEV-62, REQ-DEV-58, REQ-RT-06.
 #
 # Keep `rules` package-private (and no `package(default_visibility = ...)`):
 # talos/tools/check_layers.py verifies this package as a standalone MuJoCo
@@ -42,14 +42,14 @@ genrule(
     visibility = ["//visibility:public"],
 )
 
-genrule(
-    name = "reefscape_2025_glb",
-    srcs = ["//main_processor/vision/data:2025-reefscape-welded.json"],
-    outs = ["reefscape_2025.glb"],
-    cmd = "$(execpath :generate_field) " +
-          "--tags $(location //main_processor/vision/data:2025-reefscape-welded.json) " +
-          "--glb $@",
-    tools = [":generate_field"],
+# The field as glTF for Studio's 3D viewport (REQ-DEV-58). Checked in, since
+# [studio] field_glb must name a file that exists when the config loads;
+# `:generate_field_test` keeps it byte-equal to generate_field.py. Regenerate:
+#   bazel run //main_processor/simulation/reefscape_2025:generate_field -- \
+#     --tags "$PWD/main_processor/vision/data/2025-reefscape-welded.json" \
+#     --glb "$PWD/main_processor/simulation/reefscape_2025/reefscape_2025.glb"
+exports_files(
+    ["reefscape_2025.glb"],
     visibility = ["//visibility:public"],
 )
 
@@ -85,7 +85,7 @@ cc_test(
 # REQ-DEV-58: 100% static geom parity between reefscape_2025.glb and XML.
 talos_field_glb_parity_test(
     name = "field_gltf_test",
-    glb = ":reefscape_2025.glb",
+    glb = "reefscape_2025.glb",
     xml = ":reefscape_2025.xml",
 )
 
@@ -94,8 +94,12 @@ py_test(
     name = "generate_field_test",
     size = "small",
     srcs = ["generate_field_test.py"],
-    data = ["//main_processor/vision/data:2025-reefscape-welded.json"],
+    data = [
+        "reefscape_2025.glb",
+        "//main_processor/vision/data:2025-reefscape-welded.json",
+    ],
     env = {
+        "FIELD_GLB": "$(rlocationpath reefscape_2025.glb)",
         "TAGS_JSON": "$(rlocationpath //main_processor/vision/data:2025-reefscape-welded.json)",
     },
     legacy_create_init = False,
@@ -105,7 +109,7 @@ py_test(
     ],
 )
 
-# REQ-DEV-57, REQ-RT-06: 2025 REEFSCAPE game rules (package-private).
+# REQ-DEV-62, REQ-RT-06: 2025 REEFSCAPE game rules (package-private).
 cc_library(
     name = "rules",
     srcs = [
@@ -122,7 +126,7 @@ cc_library(
     ],
 )
 
-# REQ-DEV-57, REQ-RT-06, REQ-R2: rules behaviour, timing, and zero allocation.
+# REQ-DEV-62, REQ-RT-06, REQ-R2: rules behaviour, timing, and zero allocation.
 cc_test(
     name = "rules_test",
     size = "small",
@@ -142,10 +146,9 @@ cc_test(
     ],
 )
 
-# REQ-R2, REQ-R3, REQ-DEV-38, REQ-DEV-57: end-to-end 2025 REEFSCAPE physical
-# gameplay with //main_processor/configuration/mujoco:robot.xml on
-# reefscape_2025.xml (preload handoff & Coral L4 scoring, ground Coral intake &
-# Coral Station reserve intake, Reef Algae stripping & Processor/Barge scoring).
+# REQ-R2, REQ-R3, REQ-DEV-38, REQ-DEV-62: the robot model on the field with the
+# end_effector's own IntakeController: every reef level, carpet and station
+# Coral, reef and carpet Algae, Processor and Net, by contact alone.
 cc_test(
     name = "full_game_test",
     size = "medium",
@@ -153,15 +156,20 @@ cc_test(
     data = [
         ":reefscape_2025.xml",
         "//main_processor/configuration/mujoco:robot.xml",
+        "//main_processor/configuration/mujoco:robot_params.toml",
     ],
     env = {
         "FIELD_XML": "$(rlocationpath :reefscape_2025.xml)",
+        "ROBOT_PARAMS": "$(rlocationpath //main_processor/configuration/mujoco:robot_params.toml)",
         "ROBOT_XML": "$(rlocationpath //main_processor/configuration/mujoco:robot.xml)",
     },
+    shard_count = 6,
     deps = [
         ":rules",
+        "//main_processor/end_effector/control:intake_controller",
         "@googletest//:gtest_main",
         "@mujoco",
+        "@talos//talOS/configuration",
         "@talos//talOS/process:runfile_test_support",
         "@talos//talOS/simulation/mujoco:game",
         "@talos//talOS/simulation/mujoco:plant_testing",

@@ -50,7 +50,7 @@ void RegisterScoreAction(frc::autonomous::ActionRegistry& registry,
                                        ManipulatorCmd::IDLE);
           return ActionStatus::kSucceeded;
         }
-        if (!robot.superstructure_at_goal(goal)) {
+        if (!robot.superstructure_at_goal(goal) || !robot.level_for_release()) {
           ctx.SetPhaseTag(static_cast<std::uint8_t>(Phase::SPINUP));
           robot.command_superstructure(goal, ManipulatorCmd::IDLE,
                                        ManipulatorCmd::IDLE);
@@ -135,12 +135,14 @@ void RegisterCollectAlgaeAction(frc::autonomous::ActionRegistry& registry,
 
 void RegisterSettleAction(frc::autonomous::ActionRegistry& registry,
                           RobotContext& robot, std::string_view name,
-                          std::string_view summary, SuperstructureGoal goal) {
+                          std::string_view summary, SuperstructureGoal goal,
+                          ManipulatorCmd algae_cmd = ManipulatorCmd::IDLE) {
   const ActionId id = registry.RegisterFn(
       name, summary, nullptr,
-      [&robot, goal](const ActionContext&) {
-        robot.command_superstructure(goal, ManipulatorCmd::IDLE,
-                                     ManipulatorCmd::IDLE);
+      [&robot, goal, algae_cmd](const ActionContext& ctx) {
+        robot.command_superstructure(
+            goal, ManipulatorCmd::IDLE,
+            ctx.motion_paused ? ManipulatorCmd::IDLE : algae_cmd);
         return robot.superstructure_at_goal(goal) ? ActionStatus::kSucceeded
                                                   : ActionStatus::kRunning;
       },
@@ -174,6 +176,14 @@ void RegisterRobotActions(frc::autonomous::ActionRegistry& registry,
                         "Move superstructure to CORAL_L4 during parallel drive",
                         SuperstructureGoal::CORAL_L4, ManipulatorCmd::IDLE,
                         ManipulatorCmd::IDLE);
+  // As 2910 does, the rollers keep ejecting while the robot backs away. Idle,
+  // the claw would index a Coral it can still see, and drag the robot by the
+  // branch.
+  RegisterPrepareAction(
+      registry, robot, "release_coral_l4",
+      "Keep ejecting at CORAL_L4 while backing off the branch",
+      SuperstructureGoal::CORAL_L4, ManipulatorCmd::EJECT,
+      ManipulatorCmd::IDLE);
   RegisterPrepareAction(
       registry, robot, "prepare_coral_station",
       "Move to CORAL_STATION and spin Coral intake during parallel drive",
@@ -183,6 +193,14 @@ void RegisterRobotActions(frc::autonomous::ActionRegistry& registry,
                         "Lower arm to floor Coral intake during parallel drive",
                         SuperstructureGoal::CORAL_GROUND_INTAKE,
                         ManipulatorCmd::INTAKE, ManipulatorCmd::IDLE);
+  RegisterPrepareAction(registry, robot, "hold_coral_ground",
+                        "Hold a Coral with the claw still at the floor",
+                        SuperstructureGoal::CORAL_GROUND_INTAKE,
+                        ManipulatorCmd::IDLE, ManipulatorCmd::IDLE);
+  RegisterPrepareAction(registry, robot, "prepare_mark_punch",
+                        "Raise claw to knock over a Coral on its mark",
+                        SuperstructureGoal::MARK_PUNCH, ManipulatorCmd::IDLE,
+                        ManipulatorCmd::IDLE);
   RegisterPrepareAction(
       registry, robot, "prepare_algae_l2",
       "Move to ALGAE_REEF_L2 and spin Algae intake during parallel drive",
@@ -225,6 +243,16 @@ void RegisterRobotActions(frc::autonomous::ActionRegistry& registry,
   RegisterSettleAction(registry, robot, "settle_coral_l4",
                        "Move superstructure to CORAL_L4 and wait until settled",
                        SuperstructureGoal::CORAL_L4);
+  // These keep the rollers up to speed: the claw detects an Algae by their
+  // stalling.
+  RegisterSettleAction(
+      registry, robot, "settle_algae_l2",
+      "Move superstructure to ALGAE_REEF_L2 and wait until settled",
+      SuperstructureGoal::ALGAE_REEF_L2, ManipulatorCmd::INTAKE);
+  RegisterSettleAction(
+      registry, robot, "settle_algae_l3",
+      "Move superstructure to ALGAE_REEF_L3 and wait until settled",
+      SuperstructureGoal::ALGAE_REEF_L3, ManipulatorCmd::INTAKE);
 
   RegisterScoreAction(registry, robot, "score_coral_l1",
                       "Settle at CORAL_L1 and eject Coral",

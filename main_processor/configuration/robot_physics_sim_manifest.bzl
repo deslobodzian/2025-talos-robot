@@ -25,8 +25,9 @@ NODES = [
 
 # Every file robot_physics_sim.toml reads besides itself.
 CONFIG_FILES = [
-    "//main_processor/configuration/mujoco:2025-reefscape-welded.json",
+    "//main_processor/configuration/mujoco:2025-reefscape-welded-centre.json",
     "//main_processor/configuration/mujoco:robot.xml",
+    "//main_processor/configuration/mujoco:robot_cad.glb",
     "//main_processor/configuration:dashboard.toml",
     "//main_processor/configuration:robot.toml",
     "//main_processor/configuration:subsystems/autonomous.toml",
@@ -43,4 +44,5 @@ CONFIG_FILES = [
     "//main_processor/configuration:subsystems/vision.toml",
     "//main_processor/configuration:subsystems/world.toml",
     "//main_processor/configuration:subsystems/wrist.toml",
+    "//main_processor/simulation/reefscape_2025:reefscape_2025.glb",
 ]

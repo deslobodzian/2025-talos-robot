@@ -1,15 +1,12 @@
-// End-to-end 2025 REEFSCAPE physical gameplay tests on the official FE-2025
-// field (reefscape_2025.xml: open purple round-pipe Reef, hollow 12-stave
-// Coral, bare-pipe Reef Algae, alliance-split Barge Nets) with the Team 2910
-// "Spectre" 3-DOF telescoping-arm robot (mujoco/robot.xml), Reefscape2025Rules,
-// and SpectreManipulatorRule mirroring robot_physics_sim.toml
-// (REQ-R2, REQ-R3, REQ-DEV-38, REQ-DEV-57):
-//   1. Preload hollow Coral (coral_06) claimed directly inside wrist tunnel ->
-//      sleeves coaxially onto vertical L4 purple pipe (7 pts Auto).
-//   2. Hollow Coral sleeves coaxially onto 35-deg L2 and L3 purple pipes, drops
-//      into L1 trough, and captures reserve Coral from Blue Coral Station 12.
-//   3. Reef Algae stripped off bare purple pipes on Face 3 L2 -> Blue Processor
-//      (6 pts), and Face 0 L3 -> Blue Barge Net (y in [4.19, 7.85], 4 pts).
+// REQ-R2, REQ-R3, REQ-DEV-38, REQ-DEV-62: 2910 Spectre's intake cycle on the
+// 2025 field, with nothing but contact between the rollers and the pieces. The
+// arm, wheels and rollers are driven through the plant's motors, the four
+// CANranges read its rangefinders, and the control law is IntakeController, the
+// one the end_effector node runs.
+//
+// The sweeps (GroundCoral, ReefBranch) are the seed of a training harness: a
+// scenario is one struct, and Spectre steps the robot by IntakeMode, arm pose
+// and chassis goal.
 
 #include <gtest/gtest.h>
 #include <mujoco/mujoco.h>
@@ -19,15 +16,18 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <numbers>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <string_view>
 #include <vector>
 
+#include "end_effector/intake_controller.h"
 #include "main_processor/simulation/reefscape_2025/rules.h"
-#include "sim/sim_generated.h"
+#include "talOS/configuration/config_toml.h"
 #include "talOS/process/runfile_test_support.h"
 #include "talOS/simulation/mujoco/game.h"
 #include "talOS/simulation/mujoco/plant.h"
@@ -36,901 +36,976 @@
 namespace talos::simulation::mujoco {
 namespace {
 
+using end_effector::IntakeController;
+using end_effector::IntakeMode;
+using end_effector::IntakeOutput;
+using end_effector::IntakeSensors;
 using hardware::sim::PlantDrive;
 using hardware::sim::PlantInput;
 using hardware::sim::PlantMotor;
 using hardware::sim::PlantRotor;
 using Mode = MatchInput::Mode;
 
-constexpr double kBatteryNominalV = 12.0;
 constexpr double kTau = 2.0 * std::numbers::pi;
+constexpr double kMPerIn = 0.0254;
+constexpr double kRadPerDeg = std::numbers::pi / 180.0;
+constexpr double kBatteryV = 12.0;
 
-constexpr double kX60FreeRps = 100.0;
-constexpr double kX60StallA = 366.0;
-constexpr double kX60FreeA = 2.0;
-constexpr double kX60StallNm = 7.09;
-constexpr double kX60ResistanceOhm = kBatteryNominalV / kX60StallA;
-constexpr double kX60KtNmPerA = kX60StallNm / kX60StallA;
-constexpr double kX60KeVPerRadps =
-    (kBatteryNominalV - kX60FreeA * kX60ResistanceOhm) / (kX60FreeRps * kTau);
-constexpr double kX60BmNmPerRadps =
-    kX60KtNmPerA * kX60FreeA / (kX60FreeRps * kTau);
+// Motor datasheet points at 12 V (WCP Kraken X60 and X44).
+struct MotorCurve {
+  double stall_nm;
+  double stall_a;
+  double free_rps;
+  double free_a;
+  constexpr double kt() const { return stall_nm / stall_a; }
+  constexpr double ohm() const { return kBatteryV / stall_a; }
+  constexpr double ke() const {
+    return (kBatteryV - free_a * ohm()) / (free_rps * kTau);
+  }
+  constexpr double drag() const { return kt() * free_a / (free_rps * kTau); }
+};
+constexpr MotorCurve kX60{7.09, 366.0, 100.0, 2.0};
+constexpr MotorCurve kX44{4.05, 275.0, 125.5, 1.4};
 
-constexpr double kX44FreeRps = 7530.0 / 60.0;
-constexpr double kX44StallA = 275.0;
-constexpr double kX44FreeA = 2.0;
-constexpr double kX44StallNm = 4.05;
-constexpr double kX44ResistanceOhm = kBatteryNominalV / kX44StallA;
-constexpr double kX44KtNmPerA = kX44StallNm / kX44StallA;
-constexpr double kX44KeVPerRadps =
-    (kBatteryNominalV - kX44FreeA * kX44ResistanceOhm) / (kX44FreeRps * kTau);
-constexpr double kX44BmNmPerRadps =
-    kX44KtNmPerA * kX44FreeA / (kX44FreeRps * kTau);
-
-// Team 2910 Spectre gearing & gains (robot_params.toml, subsystems/*.toml).
+// configuration/subsystems/*.toml: gearing, limits, gains and profiles.
 constexpr double kDriveGear = 7.03125;
 constexpr double kSteerGear = 33.444;
 constexpr double kShoulderGear = 120.833333;
 constexpr double kExtensionGear = 2.507;
-constexpr double kExtensionMetersPerRot = 0.16;
+constexpr double kExtensionMPerRot = 0.16;
 constexpr double kWristGear = 55.709877;
-constexpr double kRollerGear = 2.0;
+constexpr double kTopRollerGear = 7.111111;
+constexpr double kSideRollerGear = 9.523810;
 constexpr double kWheelRadiusM = 0.04953;
-constexpr double kModuleOffsetM = 0.295;
+constexpr double kModuleXM = 0.288925;
+constexpr double kModuleYM = 0.263525;
+constexpr double kArmStatorA = 80.0;
+constexpr double kDriveStatorA = 80.0;
+constexpr double kSteerStatorA = 40.0;
+constexpr double kRollerStatorA = 100.0;
+constexpr double kRollerSupplyA = 30.0;
+// end_effector.toml: back, front, front left, front right.
+constexpr std::array<double, 4> kRangeDetectM = {0.05, 0.07, 0.07, 0.07};
+constexpr double kRangeHysteresisM = 0.01;
 
-constexpr double kDriveStatorLimitA = 80.0;
-constexpr double kSteerStatorLimitA = 40.0;
-constexpr double kMechanismStatorLimitA = 80.0;
-constexpr double kRollerStatorLimitA = 60.0;
+constexpr double kPhysicsStepS = 0.0025;
+constexpr int kStepsPerIntakeTick = 4;  // the node's 10 ms
 
-constexpr double kSteerKpVPerRot = 45.0;
-constexpr double kSteerKdVPerRps = 1.0;
-constexpr double kDriveKvVPerRps = 0.12;
-constexpr double kDriveKpVPerRps = 0.15;
-constexpr double kRollerKvVPerRps = 0.12;
-constexpr double kRollerKpVPerRps = 0.25;
-constexpr double kShoulderKpVPerRot = 450.0;
-constexpr double kShoulderKdVPerRps = 8.0;
-constexpr double kExtensionKpVPerRot = 18.0;
-constexpr double kExtensionKdVPerRps = 0.4;
-constexpr double kWristKpVPerRot = 260.0;
-constexpr double kWristKdVPerRps = 4.5;
-
-constexpr double kTickDurationS = 0.005;
-constexpr uint64_t kStepUs = 5000;
-
-int SubstepsPerTick(const MujocoPlant& plant) {
-  return std::max(1, static_cast<int>(std::lround(
-                         kTickDurationS / plant.model()->opt.timestep)));
-}
+// Blue Reef: centre to a face, and 2910's tag-to-robot-centre standoffs.
+constexpr double kReefFaceM = 0.8315;
+constexpr double kReefStandoffM = 22.0 * kMPerIn;
+constexpr double kPieceDebounceS = 0.1;  // superstructure.toml
+// The model's Coral goes over the L4 pipe from 19.5 to 22 in; 2910 used 22 in.
+constexpr double kL4StandoffM = 21.5 * kMPerIn;
+constexpr double kL1StandoffM = 21.0 * kMPerIn;
+// 2910 took both at 18 in, hard enough in to press the ball into the pipes. The
+// model's rigid ball does the same at L2; at L3 a long push nearer than 20 in
+// seats it crooked and it is dropped on the way.
+constexpr double kAlgaeL2StandoffM = 18.0 * kMPerIn;
+constexpr double kAlgaeL3StandoffM = 20.0 * kMPerIn;
+constexpr double kL1LateralM = 9.0 * kMPerIn;
+constexpr double kApproachM = 0.5;
+constexpr double kPreloadXM = 1.6241;
 
 enum MotorIndex : std::size_t {
-  kBackLeftDrive = 0,
-  kBackLeftSteer = 1,
-  kBackRightDrive = 2,
-  kBackRightSteer = 3,
-  kFrontLeftDrive = 4,
-  kFrontLeftSteer = 5,
-  kFrontRightDrive = 6,
-  kFrontRightSteer = 7,
-  kShoulderLeader = 8,
-  kShoulderFollower = 9,
-  kExtensionLeader = 10,
-  kExtensionFollower = 11,
-  kWrist = 12,
-  kCoralRoller = 13,
-  kAlgaeRoller = 14,
-  kMotorCount = 15,
+  kBackLeftDrive,
+  kBackLeftSteer,
+  kBackRightDrive,
+  kBackRightSteer,
+  kFrontLeftDrive,
+  kFrontLeftSteer,
+  kFrontRightDrive,
+  kFrontRightSteer,
+  kShoulderLeader,
+  kShoulderFollower,
+  kExtensionLeader,
+  kExtensionFollower,
+  kWrist,
+  kIntakeTop,
+  kIntakeLeft,
+  kIntakeRight,
+  kMotorCount,
+};
+enum RangeIndex : std::size_t {
+  kBack,
+  kFront,
+  kFrontLeft,
+  kFrontRight,
+  kRangeCount,
 };
 
-enum InputIndex : std::size_t {
-  kCoralBeam = 0,
-  kAlgaeBeam = 1,
-  kInputCount = 2,
-};
-
-struct PoseCmd {
-  double vx_robot_mps = 0.0;
-  double vy_robot_mps = 0.0;
-  double omega_radps = 0.0;
-  double shoulder_rad = 0.785;
-  double extension_m = 0.0;
-  double wrist_rad = 1.350;
-  double coral_roller_rps = 0.0;
-  double algae_roller_rps = 0.0;
-};
-
-// Team 2910 Spectre poses from subsystems/superstructure.toml.
-constexpr PoseCmd kPoseStow{
-    .shoulder_rad = 0.785, .extension_m = 0.000, .wrist_rad = 1.350};
-constexpr PoseCmd kPoseCoralGround{
-    .shoulder_rad = -0.030, .extension_m = 0.080, .wrist_rad = -0.950};
-constexpr PoseCmd kPoseCoralStation{
-    .shoulder_rad = 0.750, .extension_m = 0.168, .wrist_rad = 0.210};
-constexpr PoseCmd kPoseCoralL1{
-    .shoulder_rad = 0.283, .extension_m = 0.204, .wrist_rad = 0.066};
-constexpr PoseCmd kPoseCoralL2{
-    .shoulder_rad = 0.579, .extension_m = 0.119, .wrist_rad = 0.381};
-constexpr PoseCmd kPoseCoralL3{
-    .shoulder_rad = 0.908, .extension_m = 0.396, .wrist_rad = 0.052};
-constexpr PoseCmd kPoseCoralL4{
-    .shoulder_rad = 1.167, .extension_m = 1.159, .wrist_rad = -1.167};
-constexpr PoseCmd kPoseAlgaeReefL2{
-    .shoulder_rad = 0.672, .extension_m = 0.271, .wrist_rad = -0.672};
-constexpr PoseCmd kPoseAlgaeReefL3{
-    .shoulder_rad = 0.934, .extension_m = 0.561, .wrist_rad = -0.934};
-constexpr PoseCmd kPoseAlgaeProcessor{
-    .shoulder_rad = -0.030, .extension_m = 0.020, .wrist_rad = 0.030};
-constexpr PoseCmd kPoseAlgaeBarge{
-    .shoulder_rad = 1.197, .extension_m = 0.922, .wrist_rad = -0.237};
-
-std::string FieldXml() { return talos::testing::RunfileFromEnv("FIELD_XML"); }
-std::string RobotXml() { return talos::testing::RunfileFromEnv("ROBOT_XML"); }
-
-PlantMotor MakeX60(std::string_view name, double gear) {
+PlantMotor MakeMotor(std::string_view name, const MotorCurve& c, double gear) {
   return PlantMotor{
       .name = name,
       .gear = gear,
-      .torque_constant_nm_per_a = kX60KtNmPerA,
-      .back_emf_v_per_radps = kX60KeVPerRadps,
-      .resistance_ohm = kX60ResistanceOhm,
-      .no_load_damping_nm_per_radps = kX60BmNmPerRadps,
-  };
-}
-
-PlantMotor MakeX44(std::string_view name, double gear) {
-  return PlantMotor{
-      .name = name,
-      .gear = gear,
-      .torque_constant_nm_per_a = kX44KtNmPerA,
-      .back_emf_v_per_radps = kX44KeVPerRadps,
-      .resistance_ohm = kX44ResistanceOhm,
-      .no_load_damping_nm_per_radps = kX44BmNmPerRadps,
+      .torque_constant_nm_per_a = c.kt(),
+      .back_emf_v_per_radps = c.ke(),
+      .resistance_ohm = c.ohm(),
+      .no_load_damping_nm_per_radps = c.drag(),
   };
 }
 
 std::array<PlantMotor, kMotorCount> RobotMotors() {
   return {{
-      MakeX60("back_left_drive", kDriveGear),
-      MakeX44("back_left_steer", kSteerGear),
-      MakeX60("back_right_drive", kDriveGear),
-      MakeX44("back_right_steer", kSteerGear),
-      MakeX60("front_left_drive", kDriveGear),
-      MakeX44("front_left_steer", kSteerGear),
-      MakeX60("front_right_drive", kDriveGear),
-      MakeX44("front_right_steer", kSteerGear),
-      MakeX60("shoulder_leader", kShoulderGear),
-      MakeX60("shoulder_follower", kShoulderGear),
-      MakeX60("extension_leader", kExtensionGear),
-      MakeX60("extension_follower", kExtensionGear),
-      MakeX60("wrist_motor", kWristGear),
-      MakeX44("coral_roller", kRollerGear),
-      MakeX44("algae_roller", kRollerGear),
+      MakeMotor("back_left_drive", kX60, kDriveGear),
+      MakeMotor("back_left_steer", kX44, kSteerGear),
+      MakeMotor("back_right_drive", kX60, kDriveGear),
+      MakeMotor("back_right_steer", kX44, kSteerGear),
+      MakeMotor("front_left_drive", kX60, kDriveGear),
+      MakeMotor("front_left_steer", kX44, kSteerGear),
+      MakeMotor("front_right_drive", kX60, kDriveGear),
+      MakeMotor("front_right_steer", kX44, kSteerGear),
+      MakeMotor("shoulder_leader", kX60, kShoulderGear),
+      MakeMotor("shoulder_follower", kX60, kShoulderGear),
+      MakeMotor("extension_leader", kX60, kExtensionGear),
+      MakeMotor("extension_follower", kX60, kExtensionGear),
+      MakeMotor("wrist_motor", kX44, kWristGear),
+      MakeMotor("intake_top", kX60, kTopRollerGear),
+      MakeMotor("intake_left", kX44, kSideRollerGear),
+      MakeMotor("intake_right", kX44, kSideRollerGear),
   }};
 }
 
-std::array<PlantInput, kInputCount> RobotInputs() {
-  return {{
-      {.input = "coral_beam", .sensor = "coral_beam"},
-      {.input = "algae_beam", .sensor = "algae_beam"},
-  }};
+constexpr std::array<PlantInput, kRangeCount> kRanges = {{
+    {.input = "coral_back", .sensor = "coral_back", .ranging = true},
+    {.input = "coral_front", .sensor = "coral_front", .ranging = true},
+    {.input = "coral_front_left",
+     .sensor = "coral_front_left",
+     .ranging = true},
+    {.input = "coral_front_right",
+     .sensor = "coral_front_right",
+     .ranging = true},
+}};
+
+// Current at `volts` under the stator limit and, when given, the supply limit
+// (battery power = supply current x 12 V), as a torque bound.
+PlantDrive LimitedDrive(double volts, const MotorCurve& c,
+                        const PlantRotor& rotor, double stator_a,
+                        std::optional<double> supply_a = std::nullopt) {
+  volts = std::clamp(volts, -kBatteryV, kBatteryV);
+  double limit_a = stator_a;
+  const double emf_v = c.ke() * rotor.velocity_rps * kTau;
+  const double current_a = (volts - emf_v) / c.ohm();
+  if (supply_a.has_value()) {
+    const double power_w = kBatteryV * *supply_a;
+    if (current_a * (emf_v + current_a * c.ohm()) > power_w) {
+      const double along_v = std::copysign(1.0, current_a) * emf_v;
+      limit_a = std::min(
+          limit_a,
+          (-along_v + std::sqrt(emf_v * emf_v + 4.0 * c.ohm() * power_w)) /
+              (2.0 * c.ohm()));
+    }
+  }
+  return PlantDrive{.volts = volts,
+                    .back_emf = true,
+                    .min_torque_nm = -limit_a * c.kt(),
+                    .max_torque_nm = limit_a * c.kt()};
 }
 
-PlantDrive VoltageDrive(double volts_v, double stator_limit_a,
-                        double kt_nm_per_a) {
-  const double clamped_v =
-      std::clamp(volts_v, -kBatteryNominalV, kBatteryNominalV);
-  const double max_torque_nm = stator_limit_a * kt_nm_per_a;
-  return PlantDrive{
-      .volts = clamped_v,
-      .back_emf = true,
-      .min_torque_nm = -max_torque_nm,
-      .max_torque_nm = max_torque_nm,
-  };
+// What the battery supplies while `volts` drives the motor.
+double SupplyCurrentA(double volts, const MotorCurve& c,
+                      const PlantRotor& rotor) {
+  const double emf_v = c.ke() * rotor.velocity_rps * kTau;
+  return volts * (volts - emf_v) / (c.ohm() * kBatteryV);
 }
 
-PlantDrive VelocityDrive(const PlantRotor& r, double target_rotor_rps,
-                         double kv, double kp, double stator_limit_a,
-                         double kt_nm_per_a) {
-  const double v =
-      kv * target_rotor_rps + kp * (target_rotor_rps - r.velocity_rps);
-  return VoltageDrive(v, stator_limit_a, kt_nm_per_a);
-}
-
-std::array<PlantDrive, kMotorCount> ComputeDrives(const MujocoPlant& plant,
-                                                  const PoseCmd& cmd) {
-  std::array<PlantDrive, kMotorCount> drives{};
-  struct ModuleSpec {
-    std::size_t drive_idx;
-    std::size_t steer_idx;
-    double x_m;
-    double y_m;
-  };
-  constexpr std::array<ModuleSpec, 4> kModules = {{
-      {kBackLeftDrive, kBackLeftSteer, -kModuleOffsetM, kModuleOffsetM},
-      {kBackRightDrive, kBackRightSteer, -kModuleOffsetM, -kModuleOffsetM},
-      {kFrontLeftDrive, kFrontLeftSteer, kModuleOffsetM, kModuleOffsetM},
-      {kFrontRightDrive, kFrontRightSteer, kModuleOffsetM, -kModuleOffsetM},
-  }};
-  for (const auto& mod : kModules) {
-    const double mvx = cmd.vx_robot_mps - cmd.omega_radps * mod.y_m;
-    const double mvy = cmd.vy_robot_mps + cmd.omega_radps * mod.x_m;
-    const double speed = std::hypot(mvx, mvy);
-    const PlantRotor sr = plant.rotor(mod.steer_idx);
-    const double cur_rad = (sr.position_rot / kSteerGear) * kTau;
-    const double cur_rps = sr.velocity_rps / kSteerGear;
-    const double target_rad = speed > 1e-3 ? std::atan2(mvy, mvx) : cur_rad;
-    double err_rad = std::remainder(target_rad - cur_rad, kTau);
-    double dir_sign = 1.0;
-    if (std::fabs(err_rad) > 0.5 * std::numbers::pi) {
-      err_rad = std::remainder(err_rad + std::numbers::pi, kTau);
-      dir_sign = -1.0;
-    }
-    drives[mod.steer_idx] = VoltageDrive(
-        kSteerKpVPerRot * (err_rad / kTau) - kSteerKdVPerRps * cur_rps,
-        kSteerStatorLimitA, kX44KtNmPerA);
-    const double wheel_rps = (dir_sign * speed) / (kTau * kWheelRadiusM);
-    drives[mod.drive_idx] = VelocityDrive(
-        plant.rotor(mod.drive_idx), wheel_rps * kDriveGear, kDriveKvVPerRps,
-        kDriveKpVPerRps, kDriveStatorLimitA, kX60KtNmPerA);
-  }
-  {
-    const PlantRotor r = plant.rotor(kShoulderLeader);
-    const double cur_rad = (r.position_rot / kShoulderGear) * kTau;
-    const double goal_rot = (cmd.shoulder_rad / kTau) * kShoulderGear;
-    const double grav_ff_v = 0.65 * std::cos(cur_rad);
-    const double v =
-        grav_ff_v +
-        kShoulderKpVPerRot * (goal_rot - r.position_rot) / kShoulderGear -
-        kShoulderKdVPerRps * r.velocity_rps / kShoulderGear;
-    const PlantDrive d = VoltageDrive(v, kMechanismStatorLimitA, kX60KtNmPerA);
-    drives[kShoulderLeader] = d;
-    drives[kShoulderFollower] = d;
-  }
-  {
-    const PlantRotor sr = plant.rotor(kShoulderLeader);
-    const double sh_rad = (sr.position_rot / kShoulderGear) * kTau;
-    const PlantRotor r = plant.rotor(kExtensionLeader);
-    const double goal_rot =
-        (cmd.extension_m / kExtensionMetersPerRot) * kExtensionGear;
-    const double grav_ff_v = 0.35 * std::sin(sh_rad);
-    const double v =
-        grav_ff_v +
-        kExtensionKpVPerRot * (goal_rot - r.position_rot) / kExtensionGear -
-        kExtensionKdVPerRps * r.velocity_rps / kExtensionGear;
-    const PlantDrive d = VoltageDrive(v, kMechanismStatorLimitA, kX60KtNmPerA);
-    drives[kExtensionLeader] = d;
-    drives[kExtensionFollower] = d;
-  }
-  {
-    const PlantRotor r = plant.rotor(kWrist);
-    const double goal_rot = (cmd.wrist_rad / kTau) * kWristGear;
-    const double v =
-        kWristKpVPerRot * (goal_rot - r.position_rot) / kWristGear -
-        kWristKdVPerRps * r.velocity_rps / kWristGear;
-    drives[kWrist] = VoltageDrive(v, kMechanismStatorLimitA, kX60KtNmPerA);
-  }
-  drives[kCoralRoller] = VelocityDrive(
-      plant.rotor(kCoralRoller), cmd.coral_roller_rps * kRollerGear,
-      kRollerKvVPerRps, kRollerKpVPerRps, kRollerStatorLimitA, kX44KtNmPerA);
-  drives[kAlgaeRoller] = VelocityDrive(
-      plant.rotor(kAlgaeRoller), cmd.algae_roller_rps * kRollerGear,
-      kRollerKvVPerRps, kRollerKpVPerRps, kRollerStatorLimitA, kX44KtNmPerA);
-  return drives;
-}
-
-// Mirrors robot_physics_sim.toml's [[simulation.mujoco.manipulators]] contract
-// (`coral_roller` grasp with align_hold=1 + preload_capture=1, `algae_roller`
-// grasp) using only public WorldRules / contact-filter APIs.
-class SpectreManipulatorRule final : public WorldRules {
- public:
-  void Attach(const mjModel& model, mjData& /*data*/) override {
-    robot_root_ = -1;
-    for (int b = 1; b < model.nbody; ++b) {
-      if (model.body_jntnum[b] > 0 &&
-          model.jnt_type[model.body_jntadr[b]] == mjJNT_FREE) {
-        const char* nm = mj_id2name(&model, mjOBJ_BODY, b);
-        if (nm != nullptr &&
-            std::string_view(nm).find("chassis") != std::string_view::npos) {
-          robot_root_ = model.body_rootid[b];
-          break;
-        }
-      }
-    }
-    if (robot_root_ <= 0) {
-      throw std::invalid_argument("SpectreManipulatorRule: robot root missing");
-    }
-
-    auto site = [&](const char* name) {
-      const int id = mj_name2id(&model, mjOBJ_SITE, name);
-      if (id < 0) {
-        throw std::invalid_argument(std::string("missing site ") + name);
-      }
-      return id;
-    };
-    auto joint_dof = [&](const char* name) {
-      const int j = mj_name2id(&model, mjOBJ_JOINT, name);
-      if (j < 0) {
-        throw std::invalid_argument(std::string("missing joint ") + name);
-      }
-      return model.jnt_dofadr[j];
-    };
-
-    coral_capture_site_ = site("coral_capture");
-    coral_hold_site_ = site("coral_hold");
-    coral_eject_site_ = site("coral_eject");
-    coral_roller_dof_ = joint_dof("coral_roller_hinge");
-    wrist_body_ = model.site_bodyid[coral_hold_site_];
-
-    algae_capture_site_ = site("algae_capture");
-    algae_hold_site_ = site("algae_hold");
-    algae_eject_site_ = site("algae_eject");
-    algae_roller_dof_ = joint_dof("algae_roller_hinge");
-
-    pieces_.clear();
-    body_to_piece_.assign(static_cast<std::size_t>(model.nbody), -1);
-    for (int b = 1; b < model.nbody; ++b) {
-      if (model.body_rootid[b] == robot_root_ || model.body_jntnum[b] < 1) {
-        continue;
-      }
-      const int j = model.body_jntadr[b];
-      if (model.jnt_type[j] != mjJNT_FREE) continue;
-      const char* nm = mj_id2name(&model, mjOBJ_BODY, b);
-      const std::string_view sv =
-          nm != nullptr ? std::string_view(nm) : std::string_view{};
-      Piece p;
-      p.body = b;
-      p.qpos = model.jnt_qposadr[j];
-      p.dof = model.jnt_dofadr[j];
-      p.mass_kg = model.body_mass[b];
-      p.is_coral = sv.starts_with("coral_");
-      p.is_algae = sv.starts_with("algae_");
-      body_to_piece_[static_cast<std::size_t>(b)] =
-          static_cast<int>(pieces_.size());
-      pieces_.push_back(p);
-    }
-
-    coral_grasp_ = -1;
-    algae_grasp_ = -1;
-    preloads_scanned_ = false;
-  }
-
-  bool IsBodyCarriedByRobot(int body_id) const noexcept override {
-    if (body_id <= 0 ||
-        static_cast<std::size_t>(body_id) >= body_to_piece_.size()) {
-      return false;
-    }
-    const int idx = body_to_piece_[static_cast<std::size_t>(body_id)];
-    return idx >= 0 && (idx == coral_grasp_ || idx == algae_grasp_);
-  }
-
-  bool BeforeStep(mjModel& model, mjData& data, uint64_t step,
-                  const MatchInput& /*input*/) override {
-    if (!preloads_scanned_) {
-      preloads_scanned_ = true;
-      ClaimPreloadInGrasp(model, data);
-    }
-    for (const Piece& p : pieces_) {
-      std::fill_n(data.xfrc_applied + 6 * p.body, 6, 0.0);
-    }
-    StepGrasp(model, data, coral_grasp_, coral_hold_site_, coral_eject_site_,
-              coral_roller_dof_, /*eject_v_mps=*/1.20, coral_rel_quat_,
-              coral_cooldown_until_, step);
-    StepGrasp(model, data, algae_grasp_, algae_hold_site_, algae_eject_site_,
-              algae_roller_dof_, /*eject_v_mps=*/3.80, algae_rel_quat_,
-              algae_cooldown_until_, step);
-    return true;
-  }
-
-  bool AfterStep(mjModel& model, mjData& data, uint64_t step,
-                 const MatchInput& /*input*/) override {
-    if (coral_grasp_ < 0 && step >= coral_cooldown_until_ &&
-        data.qvel[coral_roller_dof_] >= 15.0) {
-      coral_grasp_ = TryCapture(model, data, coral_capture_site_,
-                                coral_hold_site_, /*want_coral=*/true,
-                                /*align_hold=*/true, coral_rel_quat_);
-    }
-    if (algae_grasp_ < 0 && step >= algae_cooldown_until_ &&
-        data.qvel[algae_roller_dof_] >= 15.0) {
-      algae_grasp_ = TryCapture(model, data, algae_capture_site_,
-                                algae_hold_site_, /*want_coral=*/false,
-                                /*align_hold=*/false, algae_rel_quat_);
-    }
-    return true;
-  }
-
-  std::string_view failure() const override { return {}; }
-  int coral_grasp() const { return coral_grasp_; }
-  int algae_grasp() const { return algae_grasp_; }
-
- private:
-  struct Piece {
-    int body{-1};
-    int qpos{-1};
-    int dof{-1};
-    double mass_kg{0.0};
-    bool is_coral{false};
-    bool is_algae{false};
-  };
-
-  static bool InsideBox(const mjModel& model, const mjData& data, int site,
-                        const mjtNum* p) {
-    const mjtNum* c = data.site_xpos + 3 * site;
-    const mjtNum* r = data.site_xmat + 9 * site;
-    const mjtNum* s = model.site_size + 3 * site;
-    const double dx = p[0] - c[0];
-    const double dy = p[1] - c[1];
-    const double dz = p[2] - c[2];
-    const double lx = r[0] * dx + r[3] * dy + r[6] * dz;
-    const double ly = r[1] * dx + r[4] * dy + r[7] * dz;
-    const double lz = r[2] * dx + r[5] * dy + r[8] * dz;
-    return std::fabs(lx) <= s[0] && std::fabs(ly) <= s[1] &&
-           std::fabs(lz) <= s[2];
-  }
-
-  void ClaimPreloadInGrasp(const mjModel& model, mjData& data) {
-    coral_grasp_ = TryCapture(model, data, coral_capture_site_,
-                              coral_hold_site_, /*want_coral=*/true,
-                              /*align_hold=*/true, coral_rel_quat_);
-  }
-
-  void StepGrasp(const mjModel& model, mjData& data, int& held_idx,
-                 int hold_site, int eject_site, int roller_dof,
-                 double eject_v_mps, const std::array<double, 4>& rel_quat,
-                 uint64_t& cooldown_until, uint64_t step) {
-    if (held_idx < 0) return;
-    const Piece& p = pieces_[static_cast<std::size_t>(held_idx)];
-    if (data.qvel[roller_dof] <= -20.0) {
-      RemoveBodyPairContactIgnore(data, p.body, wrist_body_);
-      const mjtNum* emat = data.site_xmat + 9 * eject_site;
-      data.qvel[p.dof + 0] += eject_v_mps * emat[0];
-      data.qvel[p.dof + 1] += eject_v_mps * emat[3];
-      data.qvel[p.dof + 2] += eject_v_mps * emat[6];
-      held_idx = -1;
-      cooldown_until = step + 160;
-      return;
-    }
-    const mjtNum* hp = data.site_xpos + 3 * hold_site;
-    const mjtNum* hm = data.site_xmat + 9 * hold_site;
-    std::array<mjtNum, 6> hv{};
-    std::array<mjtNum, 6> pv{};
-    mj_objectVelocity(&model, &data, mjOBJ_SITE, hold_site, hv.data(), 0);
-    mj_objectVelocity(&model, &data, mjOBJ_XBODY, p.body, pv.data(), 0);
-    const mjtNum* pp = data.xpos + 3 * p.body;
-    const mjtNum* pq = data.xquat + 4 * p.body;
-    mjtNum* xfrc = data.xfrc_applied + 6 * p.body;
-    constexpr double kKp = 450.0;
-    constexpr double kKd = 28.0;
-    xfrc[0] = kKp * (hp[0] - pp[0]) + kKd * (hv[3] - pv[3]);
-    xfrc[1] = kKp * (hp[1] - pp[1]) + kKd * (hv[4] - pv[4]);
-    xfrc[2] =
-        kKp * (hp[2] - pp[2]) + kKd * (hv[5] - pv[5]) + p.mass_kg * 9.81;
-
-    std::array<double, 4> qh{};
-    mju_mat2Quat(qh.data(), hm);
-    std::array<double, 4> qt{};
-    mju_mulQuat(qt.data(), qh.data(), rel_quat.data());
-    std::array<double, 4> pq_inv{};
-    mju_negQuat(pq_inv.data(), pq);
-    std::array<double, 4> qerr{};
-    mju_mulQuat(qerr.data(), qt.data(), pq_inv.data());
-    if (qerr[0] < 0.0) {
-      for (double& c : qerr) c = -c;
-    }
-    const double sin_half =
-        std::sqrt(qerr[1] * qerr[1] + qerr[2] * qerr[2] + qerr[3] * qerr[3]);
-    std::array<double, 3> rot_err{0.0, 0.0, 0.0};
-    if (sin_half > 1e-9) {
-      const double ang = 2.0 * std::atan2(sin_half, qerr[0]);
-      rot_err = {ang * qerr[1] / sin_half, ang * qerr[2] / sin_half,
-                 ang * qerr[3] / sin_half};
-    }
-    xfrc[3] = 6.0 * rot_err[0] + 0.08 * (hv[0] - pv[0]);
-    xfrc[4] = 6.0 * rot_err[1] + 0.08 * (hv[1] - pv[1]);
-    xfrc[5] = 6.0 * rot_err[2] + 0.08 * (hv[2] - pv[2]);
-  }
-
-  int TryCapture(const mjModel& model, mjData& data, int cap_site,
-                 int hold_site, bool want_coral, bool align_hold,
-                 std::array<double, 4>& rel_quat_out) {
-    const mjtNum* hp = data.site_xpos + 3 * hold_site;
-    const mjtNum* hm = data.site_xmat + 9 * hold_site;
-    int best = -1;
-    double best_d2 = 1e9;
-    for (std::size_t i = 0; i < pieces_.size(); ++i) {
-      const Piece& p = pieces_[i];
-      if ((want_coral && !p.is_coral) || (!want_coral && !p.is_algae)) continue;
-      if (static_cast<int>(i) == coral_grasp_ ||
-          static_cast<int>(i) == algae_grasp_) {
-        continue;
-      }
-      const mjtNum* pos = data.qpos + p.qpos;
-      if (!InsideBox(model, data, cap_site, pos)) continue;
-      const double d2 = (pos[0] - hp[0]) * (pos[0] - hp[0]) +
-                        (pos[1] - hp[1]) * (pos[1] - hp[1]) +
-                        (pos[2] - hp[2]) * (pos[2] - hp[2]);
-      if (d2 < best_d2) {
-        best_d2 = d2;
-        best = static_cast<int>(i);
-      }
-    }
-    if (best < 0) return -1;
-    const Piece& p = pieces_[static_cast<std::size_t>(best)];
-    AddBodyPairContactIgnore(data, p.body, wrist_body_);
-    if (align_hold) {
-      const mjtNum* pm = data.xmat + 9 * p.body;
-      const double dot_z = pm[2] * hm[2] + pm[5] * hm[5] + pm[8] * hm[8];
-      rel_quat_out = (dot_z < 0.0) ? std::array<double, 4>{0.0, 1.0, 0.0, 0.0}
-                                   : std::array<double, 4>{1.0, 0.0, 0.0, 0.0};
-    } else {
-      std::array<double, 4> qh{};
-      mju_mat2Quat(qh.data(), hm);
-      std::array<double, 4> qh_inv{};
-      mju_negQuat(qh_inv.data(), qh.data());
-      mju_mulQuat(rel_quat_out.data(), qh_inv.data(), data.xquat + 4 * p.body);
-    }
-    return best;
-  }
-
-  int robot_root_{-1};
-  int wrist_body_{-1};
-  int coral_capture_site_{-1};
-  int coral_hold_site_{-1};
-  int coral_eject_site_{-1};
-  int coral_roller_dof_{-1};
-  int algae_capture_site_{-1};
-  int algae_hold_site_{-1};
-  int algae_eject_site_{-1};
-  int algae_roller_dof_{-1};
-
-  int coral_grasp_{-1};
-  int algae_grasp_{-1};
-  uint64_t coral_cooldown_until_{0};
-  uint64_t algae_cooldown_until_{0};
-  std::array<double, 4> coral_rel_quat_{1.0, 0.0, 0.0, 0.0};
-  std::array<double, 4> algae_rel_quat_{1.0, 0.0, 0.0, 0.0};
-  bool preloads_scanned_{false};
-  std::vector<Piece> pieces_;
-  std::vector<int> body_to_piece_;
+struct ArmPose {
+  double shoulder_rad{0.0};
+  double extension_m{0.0};
+  double wrist_rad{0.0};
 };
 
-std::unique_ptr<MujocoPlant> MakeRobotOnField(double start_x_m,
-                                              double start_y_m,
-                                              double start_yaw_rad,
-                                              bool sleeping = true) {
-  InstallMujocoProcessHandlers();
-  const auto motors = RobotMotors();
-  const auto inputs = RobotInputs();
-  PlantModel model;
-  model.field_xml = FieldXml();
-  model.robot_xml = RobotXml();
-  model.start_x_m = start_x_m;
-  model.start_y_m = start_y_m;
-  model.start_yaw_rad = start_yaw_rad;
-  model.sleeping = sleeping;
-  auto plant = MakePlant(model, motors);
-  std::array<bool, kMotorCount> owned{};
-  hardware::ConfigError error{};
-  if (!plant->Bind(motors, inputs, owned, error)) {
-    throw std::runtime_error(hardware::FormatConfigError(error));
-  }
-  for (std::size_t i = 0; i < owned.size(); ++i) {
-    if (!owned[i]) {
-      throw std::runtime_error("motor " + std::string(motors[i].name) +
-                               " not owned");
-    }
-  }
-  return plant;
+ArmPose Pose(const std::string& name) {
+  static const toml::table params = config::detail::ParseTomlFile(
+      talos::testing::RunfileFromEnv("ROBOT_PARAMS"));
+  const auto pose = params.at_path("kinematics.poses." + name);
+  return {pose["shoulder_rad"].value<double>().value(),
+          pose["extension_m"].value<double>().value(),
+          pose["wrist_rad"].value<double>().value()};
 }
 
-void StepTicks(MujocoPlant& plant, int substeps, int& step, int count,
-               Mode mode, const PoseCmd& cmd) {
-  for (int i = 0; i < count; ++i) {
+// A motor's own motion profile (TalonFX Motion Magic), in mechanism units.
+struct Profile {
+  double cruise;
+  double accel;
+  double position{0.0};
+  double velocity{0.0};
+
+  void Step(double goal) {
+    const double error = goal - position;
+    const double want = std::copysign(
+        std::min(cruise, std::sqrt(2.0 * accel * std::fabs(error))), error);
+    const double dv = accel * kPhysicsStepS;
+    velocity += std::clamp(want - velocity, -dv, dv);
+    if (std::fabs(error) <= std::fabs(velocity * kPhysicsStepS) + 1e-6) {
+      position = goal;
+      velocity = 0.0;
+    } else {
+      position += velocity * kPhysicsStepS;
+    }
+  }
+};
+
+struct FieldPose {
+  double x_m{0.0};
+  double y_m{0.0};
+  double yaw_rad{0.0};
+
+  // `forward_m` along the robot's heading, `left_m` to its left.
+  FieldPose Offset(double forward_m, double left_m = 0.0) const {
+    return {x_m + std::cos(yaw_rad) * forward_m - std::sin(yaw_rad) * left_m,
+            y_m + std::sin(yaw_rad) * forward_m + std::cos(yaw_rad) * left_m,
+            yaw_rad};
+  }
+};
+
+int Id(const mjModel& m, mjtObj type, const std::string& name) {
+  const int id = mj_name2id(&m, type, name.c_str());
+  if (id < 0) throw std::invalid_argument("no element '" + name + "'");
+  return id;
+}
+
+std::string Numbered(const char* prefix, int index) {
+  return std::string(prefix) + (index < 10 ? "0" : "") + std::to_string(index);
+}
+
+// Moves pieces before the next step.
+class Placer final : public WorldRules {
+ public:
+  void Attach(const mjModel_& /*model*/, mjData_& /*data*/) override {}
+  bool BeforeStep(mjModel_& model, mjData_& data, uint64_t /*step*/,
+                  const MatchInput& /*input*/) override {
+    for (const auto& [body, qpos] : moves_) {
+      const int joint = model.body_jntadr[body];
+      std::copy(qpos.begin(), qpos.end(), data.qpos + model.jnt_qposadr[joint]);
+      std::fill_n(data.qvel + model.jnt_dofadr[joint], 6, 0.0);
+    }
+    moves_.clear();
+    return true;
+  }
+  bool AfterStep(mjModel_& /*model*/, mjData_& /*data*/, uint64_t /*step*/,
+                 const MatchInput& /*input*/) override {
+    return true;
+  }
+  std::string_view failure() const override { return {}; }
+
+  // The body's local z (a Coral's axis) points along `axis`.
+  void Move(int body, const std::array<double, 3>& pos,
+            const std::array<double, 3>& axis = {0.0, 0.0, 1.0}) {
+    std::array<double, 7> qpos{pos[0], pos[1], pos[2]};
+    mju_quatZ2Vec(qpos.data() + 3, axis.data());
+    moves_.emplace_back(body, qpos);
+  }
+  void MoveTo(int body, const std::array<double, 7>& qpos) {
+    moves_.emplace_back(body, qpos);
+  }
+
+ private:
+  std::vector<std::pair<int, std::array<double, 7>>> moves_;
+};
+
+// The whole robot on the field, holding a preloaded Coral (coral_06).
+class Spectre {
+ public:
+  explicit Spectre(const FieldPose& start, Mode period = Mode::kAutonomous)
+      : goal_{start}, period_{period} {
+    InstallMujocoProcessHandlers();
+    PlantModel model;
+    model.field_xml = talos::testing::RunfileFromEnv("FIELD_XML");
+    model.robot_xml = talos::testing::RunfileFromEnv("ROBOT_XML");
+    model.start_x_m = start.x_m;
+    model.start_y_m = start.y_m;
+    model.start_yaw_rad = start.yaw_rad;
+    const auto motors = RobotMotors();
+    plant_ = MakePlant(model, motors);
+    std::array<bool, kMotorCount> owned{};
+    hardware::ConfigError error{};
+    if (!plant_->Bind(motors, kRanges, owned, error)) {
+      throw std::runtime_error(hardware::FormatConfigError(error));
+    }
+    if (!std::ranges::all_of(owned, std::identity{})) {
+      throw std::runtime_error("the model does not drive every motor");
+    }
+    rules_ = MakeReefscape2025Rules(GameOptions{1});
+    plant_->AddRules(placer_);
+    plant_->AddRules(*rules_);
+  }
+
+  void Arm(const std::string& pose) { arm_ = Pose(pose); }
+  void Arm(const ArmPose& pose) { arm_ = pose; }
+  void Intake(IntakeMode mode) { mode_ = mode; }
+  void DriveTo(const FieldPose& goal, double max_speed_mps = 1.5) {
+    goal_ = goal;
+    max_speed_mps_ = max_speed_mps;
+  }
+
+  // Steps until `done` (when given) or for `duration_s`; true when done, or
+  // when there was no condition.
+  bool Run(double duration_s, const std::function<bool()>& done = nullptr) {
+    const int steps = static_cast<int>(std::lround(duration_s / kPhysicsStepS));
+    for (int i = 0; i < steps; ++i) {
+      Step();
+      if (done && done()) return true;
+    }
+    return !done;
+  }
+
+  void ClearAlgaeFromReefs() {
+    // Beside the Blue wall, clear of every scenario here.
+    for (int k = 0; k < 12; ++k) {
+      placer_.Move(Id(m(), mjOBJ_BODY, Numbered("algae_", k)),
+                   {8.0, -1.5 + 0.45 * (k % 6), 0.21 + 0.45 * (k / 6)});
+    }
+  }
+  // Follows a Coral already on the field in place of the preload, which goes
+  // away.
+  void FollowCoral(const std::string& name) {
+    PlaceCoral({5.0, -3.0, 0.0575}, {1.0, 0.0, 0.0});
+    coral_name_ = name;
+  }
+  void PlaceCoral(const std::array<double, 3>& pos,
+                  const std::array<double, 3>& axis) {
+    placer_.Move(coral(), pos, axis);
+  }
+  // Turns the preloaded Coral about its own axis, where it lies.
+  void RollCoral(double angle_rad) {
+    const mjtNum* now = d().qpos + m().jnt_qposadr[m().body_jntadr[coral()]];
+    std::array<double, 7> qpos{};
+    std::copy_n(now, qpos.size(), qpos.begin());
+    const std::array<mjtNum, 3> axis{0.0, 0.0, 1.0};
+    std::array<mjtNum, 4> roll{};
+    mju_axisAngle2Quat(roll.data(), axis.data(), angle_rad);
+    mju_mulQuat(qpos.data() + 3, now + 3, roll.data());
+    placer_.MoveTo(coral(), qpos);
+  }
+  FieldPose Chassis() const {
+    const auto chassis = plant_->chassis().value();
+    return {chassis.x_m, chassis.y_m, chassis.yaw_rad};
+  }
+  void PlaceAlgae(int index, const std::array<double, 3>& pos) {
+    placer_.Move(Id(m(), mjOBJ_BODY, Numbered("algae_", index)), pos);
+  }
+
+  const IntakeSensors& sensors() const { return sensors_; }
+  bool has_algae() const { return controller_.has_algae(); }
+  Reefscape2025MatchSnapshot score() const {
+    return rules_->reefscape_match_snapshot();
+  }
+  const mjModel& m() const { return *plant_->model(); }
+  const mjData& d() const { return *plant_->data(); }
+  int coral() const { return Id(m(), mjOBJ_BODY, coral_name_); }
+  std::array<double, 3> Site(const std::string& name) const {
+    const mjtNum* p = d().site_xpos + 3 * Id(m(), mjOBJ_SITE, name);
+    return {p[0], p[1], p[2]};
+  }
+  // A body's centre in the claw: x out of its mouth, y left, z up.
+  std::array<double, 3> InClaw(int body) const {
+    const int wrist = Id(m(), mjOBJ_BODY, "wrist");
+    std::array<mjtNum, 3> d_world{};
+    mju_sub3(d_world.data(), d().xpos + 3 * body, d().xpos + 3 * wrist);
+    std::array<mjtNum, 3> local{};
+    mju_mulMatTVec3(local.data(), d().xmat + 9 * wrist, d_world.data());
+    return {local[0], local[1], local[2]};
+  }
+  // The Coral is in the claw, off the floor, and lies along its mouth
+  // (straight) or across it.
+  bool HoldsCoral(bool straight) const {
+    constexpr double kMaxLateralM = 2.5 * kMPerIn;
+    constexpr double kMaxReachM = 14.0 * kMPerIn;
+    constexpr double kOffFloorM = 0.30;
+    constexpr double kMinAlignment = 0.95;
+    const auto p = InClaw(coral());
+    const mjtNum* cx = d().xmat + 9 * coral();
+    const mjtNum* wx = d().xmat + 9 * Id(m(), mjOBJ_BODY, "wrist");
+    const int along = straight ? 0 : 1;
+    double dot = 0.0;
+    for (int i = 0; i < 3; ++i) dot += cx[3 * i + 2] * wx[3 * i + along];
+    return p[0] > 0.0 && p[0] < kMaxReachM && std::fabs(p[1]) < kMaxLateralM &&
+           d().xpos[3 * coral() + 2] > kOffFloorM &&
+           std::fabs(dot) > kMinAlignment;
+  }
+  std::string Where(int body) const {
+    const auto p = InClaw(body);
+    const mjtNum* w = d().xpos + 3 * body;
+    const auto chassis = plant_->chassis().value();
+    return "claw (" + std::to_string(p[0]) + ", " + std::to_string(p[1]) +
+           ", " + std::to_string(p[2]) + "), field (" + std::to_string(w[0]) +
+           ", " + std::to_string(w[1]) + ", " + std::to_string(w[2]) +
+           "), robot (" + std::to_string(chassis.x_m) + ", " +
+           std::to_string(chassis.y_m) + ", " +
+           std::to_string(chassis.yaw_rad) + "), arm (" +
+           std::to_string(Angle(kShoulderLeader, kShoulderGear)) + ", " +
+           std::to_string(plant_->rotor(kExtensionLeader).position_rot /
+                          kExtensionGear * kExtensionMPerRot) +
+           ", " + std::to_string(Angle(kWrist, kWristGear)) + ")";
+  }
+
+ private:
+  double Angle(std::size_t motor, double gear) const {
+    return plant_->rotor(motor).position_rot / gear * kTau;
+  }
+
+  void Step() {
+    if (steps_ % kStepsPerIntakeTick == 0) UpdateIntake();
     MatchInput input;
-    input.mode = mode;
+    input.mode = period_;
     input.enabled = true;
     input.scheduled = true;
-    input.schedule_us = static_cast<uint64_t>(step) * kStepUs;
-    plant.SetMatchInput(input);
-    const auto drives = ComputeDrives(plant, cmd);
-    ASSERT_TRUE(plant.Step(substeps, drives)) << plant.failure();
-    ++step;
+    input.schedule_us =
+        static_cast<uint64_t>(std::llround(steps_ * kPhysicsStepS * 1e6));
+    plant_->SetMatchInput(input);
+    std::array<PlantDrive, kMotorCount> drives{};
+    DriveChassis(drives);
+    DriveArm(drives);
+    DriveRollers(drives);
+    if (!plant_->Step(1, drives)) {
+      throw std::runtime_error(std::string(plant_->failure()));
+    }
+    ++steps_;
   }
+
+  void UpdateIntake() {
+    std::array<bool*, kRangeCount> seen = {&sensors_.back, &sensors_.front,
+                                           &sensors_.front_left,
+                                           &sensors_.front_right};
+    for (std::size_t i = 0; i < kRangeCount; ++i) {
+      const auto distance_m = plant_->input_distance_m(i);
+      *seen[i] =
+          distance_m.has_value() &&
+          *distance_m < kRangeDetectM[i] + (*seen[i] ? kRangeHysteresisM : 0.0);
+    }
+    sensors_.valid = true;
+    // Positive draws a Coral in: the config's `inverted` motors turn their
+    // joints negative.
+    sensors_.top_rotor_rps = -plant_->rotor(kIntakeTop).velocity_rps;
+    sensors_.top_supply_a = std::min(
+        kRollerSupplyA,
+        SupplyCurrentA(-volts_.top_v, kX60, plant_->rotor(kIntakeTop)));
+    sensors_.left_rotor_rps = plant_->rotor(kIntakeLeft).velocity_rps;
+    sensors_.right_rotor_rps = -plant_->rotor(kIntakeRight).velocity_rps;
+    volts_ = controller_.Update(
+        mode_, sensors_,
+        static_cast<uint64_t>(std::llround(steps_ * kPhysicsStepS * 1e9)));
+  }
+
+  void DriveRollers(std::array<PlantDrive, kMotorCount>& drives) const {
+    const auto roller = [&](std::size_t motor, const MotorCurve& curve,
+                            double volts) {
+      drives[motor] = LimitedDrive(volts, curve, plant_->rotor(motor),
+                                   kRollerStatorA, kRollerSupplyA);
+    };
+    roller(kIntakeTop, kX60, -volts_.top_v);
+    roller(kIntakeLeft, kX44, volts_.left_v);
+    roller(kIntakeRight, kX44, -volts_.right_v);
+  }
+
+  void DriveArm(std::array<PlantDrive, kMotorCount>& drives) {
+    // V per mechanism rotation and rotation/s: the config's slot0.
+    const auto servo = [&](std::size_t motor, const MotorCurve& curve,
+                           double gear, Profile& profile, double goal_rot,
+                           double kp, double kd, double kv, double hold_v) {
+      profile.Step(goal_rot);
+      const PlantRotor r = plant_->rotor(motor);
+      const double volts = hold_v + kv * profile.velocity +
+                           kp * (profile.position - r.position_rot / gear) +
+                           kd * (profile.velocity - r.velocity_rps / gear);
+      return LimitedDrive(volts, curve, r, kArmStatorA);
+    };
+    const double shoulder_rad = Angle(kShoulderLeader, kShoulderGear);
+    drives[kShoulderLeader] = drives[kShoulderFollower] =
+        servo(kShoulderLeader, kX60, kShoulderGear, shoulder_,
+              arm_.shoulder_rad / kTau, 450.0, 8.0, 14.5,
+              0.55 * std::cos(shoulder_rad));
+    drives[kExtensionLeader] = drives[kExtensionFollower] =
+        servo(kExtensionLeader, kX60, kExtensionGear, extension_,
+              arm_.extension_m / kExtensionMPerRot, 18.0, 0.4, 0.31,
+              0.22 * std::sin(shoulder_rad));
+    drives[kWrist] = servo(kWrist, kX44, kWristGear, wrist_,
+                           arm_.wrist_rad / kTau, 260.0, 4.5, 6.8, 0.0);
+  }
+
+  void DriveChassis(std::array<PlantDrive, kMotorCount>& drives) const {
+    constexpr double kXyGain = 4.0;
+    constexpr double kYawGain = 5.0;
+    constexpr double kMaxTurnRadps = 3.0;
+    constexpr double kHoldSpeedMps = 0.01;
+    const auto chassis = plant_->chassis().value();
+    double vx = kXyGain * (goal_.x_m - chassis.x_m);
+    double vy = kXyGain * (goal_.y_m - chassis.y_m);
+    const double speed = std::hypot(vx, vy);
+    if (speed > max_speed_mps_) {
+      vx *= max_speed_mps_ / speed;
+      vy *= max_speed_mps_ / speed;
+    }
+    const double omega = std::clamp(
+        kYawGain * std::remainder(goal_.yaw_rad - chassis.yaw_rad, kTau),
+        -kMaxTurnRadps, kMaxTurnRadps);
+    const double c = std::cos(chassis.yaw_rad);
+    const double s = std::sin(chassis.yaw_rad);
+    const double forward = c * vx + s * vy;
+    const double left = -s * vx + c * vy;
+    struct Module {
+      std::size_t drive;
+      std::size_t steer;
+      double x_m;
+      double y_m;
+    };
+    constexpr std::array<Module, 4> kModules = {{
+        {kBackLeftDrive, kBackLeftSteer, -kModuleXM, kModuleYM},
+        {kBackRightDrive, kBackRightSteer, -kModuleXM, -kModuleYM},
+        {kFrontLeftDrive, kFrontLeftSteer, kModuleXM, kModuleYM},
+        {kFrontRightDrive, kFrontRightSteer, kModuleXM, -kModuleYM},
+    }};
+    for (const Module& mod : kModules) {
+      const double mvx = forward - omega * mod.y_m;
+      const double mvy = left + omega * mod.x_m;
+      const double wheel_mps = std::hypot(mvx, mvy);
+      const double angle_rad = Angle(mod.steer, kSteerGear);
+      double error_rad =
+          wheel_mps > kHoldSpeedMps
+              ? std::remainder(std::atan2(mvy, mvx) - angle_rad, kTau)
+              : 0.0;
+      double sign = 1.0;
+      if (std::fabs(error_rad) > 0.25 * kTau) {
+        error_rad = std::remainder(error_rad + 0.5 * kTau, kTau);
+        sign = -1.0;
+      }
+      const PlantRotor steer = plant_->rotor(mod.steer);
+      drives[mod.steer] = LimitedDrive(
+          45.0 * error_rad / kTau - steer.velocity_rps / kSteerGear, kX44,
+          steer, kSteerStatorA);
+      const PlantRotor drive = plant_->rotor(mod.drive);
+      const double target_rps = sign * wheel_mps * std::cos(error_rad) /
+                                (kTau * kWheelRadiusM) * kDriveGear;
+      drives[mod.drive] = LimitedDrive(
+          0.12 * target_rps + 0.15 * (target_rps - drive.velocity_rps), kX60,
+          drive, kDriveStatorA);
+    }
+  }
+
+  Placer placer_;
+  std::unique_ptr<Reefscape2025Rules> rules_;
+  std::unique_ptr<MujocoPlant> plant_;
+  IntakeController controller_;
+  IntakeSensors sensors_;
+  IntakeOutput volts_;
+  IntakeMode mode_{IntakeMode::HOLD_CORAL_STRAIGHT};
+  // cruise_velocity_rps and acceleration_rps2.
+  Profile shoulder_{0.65, 2.6};
+  Profile extension_{14.0, 64.0};
+  Profile wrist_{1.5, 8.0};
+  ArmPose arm_{};
+  FieldPose goal_;
+  double max_speed_mps_{1.5};
+  std::string coral_name_{"coral_06"};  // the preload
+  Mode period_;
+  int steps_{0};
+};
+
+// Facing a Blue Reef face from `standoff_m` off it, `left_m` to the robot's
+// left of the face's centre.
+FieldPose AtReef(const Spectre& robot, int face, double standoff_m) {
+  const auto centre = robot.Site("blue_reef");
+  const auto l1 = robot.Site("blue_reef_l1_f" + std::to_string(face));
+  const double out = std::atan2(l1[1] - centre[1], l1[0] - centre[0]);
+  return {centre[0] + std::cos(out) * (kReefFaceM + standoff_m),
+          centre[1] + std::sin(out) * (kReefFaceM + standoff_m),
+          std::remainder(out + std::numbers::pi, kTau)};
 }
 
-void DriveToFieldPose(MujocoPlant& plant, int substeps, int& step, Mode mode,
-                      double target_x_m, double target_y_m,
-                      double target_yaw_rad, const PoseCmd& base_cmd,
-                      int max_ticks = 600, double pos_tol_m = 0.05,
-                      double yaw_tol_rad = 0.04) {
-  for (int i = 0; i < max_ticks; ++i) {
-    const auto ch = plant.chassis();
-    ASSERT_TRUE(ch.has_value());
-    const double dx = target_x_m - ch->x_m;
-    const double dy = target_y_m - ch->y_m;
-    const double dyaw = std::remainder(target_yaw_rad - ch->yaw_rad, kTau);
-    const double dist = std::hypot(dx, dy);
-    if (dist <= pos_tol_m && std::fabs(dyaw) <= yaw_tol_rad &&
-        std::hypot(ch->vx_mps, ch->vy_mps) <= 0.15) {
-      break;
-    }
-    const double vx_f = std::clamp(3.0 * dx, -2.5, 2.5);
-    const double vy_f = std::clamp(3.0 * dy, -2.5, 2.5);
-    const double c = std::cos(ch->yaw_rad);
-    const double s = std::sin(ch->yaw_rad);
-    PoseCmd cmd = base_cmd;
-    cmd.vx_robot_mps = c * vx_f + s * vy_f;
-    cmd.vy_robot_mps = -s * vx_f + c * vy_f;
-    cmd.omega_radps = std::clamp(4.0 * dyaw, -4.0, 4.0);
-    StepTicks(plant, substeps, step, 1, mode, cmd);
-  }
+const Spectre& Reference() {
+  static const Spectre robot{{kPreloadXM, 0.0, 0.0}};
+  return robot;
 }
 
-// REQ-R2, REQ-R3: Preload hollow Coral (coral_06) claimed directly inside
-// Spectre wrist -> raises to CORAL_L4 -> sleeves coaxially down onto vertical
-// L4 purple pipe -> scores 7 pts in Auto.
-TEST(FullGame2025, PreloadHollowCoralSleevesOntoBlueReefL4) {
-  // Start 0.32 m outside scoring standoff so preloaded Coral at q=0 clears the
-  // Reef base wall, lift to L4 (bottom clear above 1.829 m pipe tip), then
-  // drive smoothly to 22 in (x = 5.880 m) standoff and eject.
-  auto plant = MakeRobotOnField(6.200, 3.862, std::numbers::pi);
-  const int substeps = SubstepsPerTick(*plant);
-  SpectreManipulatorRule manip;
-  auto rules = MakeReefscape2025Rules(GameOptions{1});
-  plant->AddRules(manip);
-  plant->AddRules(*rules);
+struct Branch {
+  int level;
+  int face;
+  char column;
+  double lateral_error_m{0.0};
+};
 
-  int step = 0;
-  StepTicks(*plant, substeps, step, 5, Mode::kAutonomous, kPoseStow);
-  ASSERT_GE(manip.coral_grasp(), 0)
-      << "preload hollow Coral not claimed directly by coral_roller";
-  EXPECT_TRUE(plant->input_closed(kCoralBeam))
-      << "coral_beam did not break on preloaded hollow Coral";
-
-  // Raise 3-DOF Spectre arm to L4 clearance pose, then drive to scoring pose.
-  StepTicks(*plant, substeps, step, 240, Mode::kAutonomous, kPoseCoralL4);
-  DriveToFieldPose(*plant, substeps, step, Mode::kAutonomous, 5.880, 3.862,
-                   std::numbers::pi, kPoseCoralL4, 300, 0.02, 0.03);
-  StepTicks(*plant, substeps, step, 30, Mode::kAutonomous, kPoseCoralL4);
-  PoseCmd eject = kPoseCoralL4;
-  eject.coral_roller_rps = -16.0;
-  StepTicks(*plant, substeps, step, 60, Mode::kAutonomous, eject);
-  EXPECT_LT(manip.coral_grasp(), 0)
-      << "coral_roller did not release hollow Coral on eject";
-
-  StepTicks(*plant, substeps, step, 280, Mode::kAutonomous, kPoseCoralL4);
-  const auto snap = rules->reefscape_match_snapshot();
-  const int c6 = mj_name2id(plant->model(), mjOBJ_BODY, "coral_06");
-  const mjtNum* p6 = plant->data()->xpos + 3 * c6;
-  const mjtNum* hp = plant->data()->site_xpos + 3 * mj_name2id(plant->model(), mjOBJ_SITE, "coral_hold");
-  EXPECT_GE(snap.blue_coral_l4_count, 1u)
-      << "hollow Coral did not sleeve and score on Blue Reef L4 vertical pipe; "
-      << "coral_06=(" << p6[0] << "," << p6[1] << "," << p6[2] << ") "
-      << "coral_hold=(" << hp[0] << "," << hp[1] << "," << hp[2] << ")";
-  EXPECT_GE(rules->match_state().blue_points_count(), 7u);
+FieldPose AtBranch(const Branch& b, double standoff_m) {
+  const FieldPose face = AtReef(Reference(), b.face, standoff_m);
+  const auto site =
+      Reference().Site("blue_reef_l" + std::to_string(std::max(b.level, 2)) +
+                       "_f" + std::to_string(b.face) + "_" + b.column);
+  double left_m = -std::sin(face.yaw_rad) * (site[0] - face.x_m) +
+                  std::cos(face.yaw_rad) * (site[1] - face.y_m);
+  if (b.level == 1) left_m = std::copysign(kL1LateralM, left_m);
+  return face.Offset(0.0, left_m + b.lateral_error_m);
 }
 
-// REQ-R2, REQ-R3: Hollow Coral sleeves coaxially onto 35-deg L2 and L3 purple
-// pipes, settles into L1 trough, and captures reserve Coral from Blue Coral
-// Station 12.
-TEST(FullGame2025, HollowCoralSleevesL2L3L1AndStationReserveIntake) {
-  // Part A: L2 35-deg concentric pipe sleeving on Blue Tag 18 (Face 0, where
-  // official FE-2025 stages Reef Algae at L3, leaving the L2 pipes clear).
-  {
-    auto plant = MakeRobotOnField(2.779, 4.190, 0.0);
-    const int substeps = SubstepsPerTick(*plant);
-    SpectreManipulatorRule manip;
-    auto rules = MakeReefscape2025Rules(GameOptions{2});
-    plant->AddRules(manip);
-    plant->AddRules(*rules);
-    int step = 0;
-    StepTicks(*plant, substeps, step, 180, Mode::kTeleop, kPoseCoralL2);
-    ASSERT_GE(manip.coral_grasp(), 0);
-    DriveToFieldPose(*plant, substeps, step, Mode::kTeleop, 3.099, 4.190, 0.0,
-                     kPoseCoralL2, 300, 0.02, 0.03);
-    StepTicks(*plant, substeps, step, 30, Mode::kTeleop, kPoseCoralL2);
-    PoseCmd eject = kPoseCoralL2;
-    eject.coral_roller_rps = -16.0;
-    StepTicks(*plant, substeps, step, 60, Mode::kTeleop, eject);
-    StepTicks(*plant, substeps, step, 240, Mode::kTeleop, kPoseCoralL2);
-    const int c6 = mj_name2id(plant->model(), mjOBJ_BODY, "coral_06");
-    const mjtNum* p6 = plant->data()->xpos + 3 * c6;
-    const mjtNum* hp = plant->data()->site_xpos + 3 * mj_name2id(plant->model(), mjOBJ_SITE, "coral_hold");
-    EXPECT_GE(rules->reefscape_match_snapshot().blue_coral_l2_count, 1u)
-        << "hollow Coral did not sleeve onto Blue Reef L2 35-deg pipe; "
-        << "coral_06=(" << p6[0] << "," << p6[1] << "," << p6[2] << ") "
-        << "coral_hold=(" << hp[0] << "," << hp[1] << "," << hp[2] << ")";
-  }
-
-  // Part B: L3 35-deg concentric pipe sleeving (Blue Tag 21 Branch B).
-  {
-    auto plant = MakeRobotOnField(6.200, 4.190, std::numbers::pi);
-    const int substeps = SubstepsPerTick(*plant);
-    SpectreManipulatorRule manip;
-    auto rules = MakeReefscape2025Rules(GameOptions{3});
-    plant->AddRules(manip);
-    plant->AddRules(*rules);
-    int step = 0;
-    StepTicks(*plant, substeps, step, 220, Mode::kTeleop, kPoseCoralL3);
-    ASSERT_GE(manip.coral_grasp(), 0);
-    DriveToFieldPose(*plant, substeps, step, Mode::kTeleop, 5.880, 4.190,
-                     std::numbers::pi, kPoseCoralL3, 300, 0.02, 0.03);
-    StepTicks(*plant, substeps, step, 30, Mode::kTeleop, kPoseCoralL3);
-    PoseCmd eject = kPoseCoralL3;
-    eject.coral_roller_rps = -16.0;
-    StepTicks(*plant, substeps, step, 60, Mode::kTeleop, eject);
-    StepTicks(*plant, substeps, step, 240, Mode::kTeleop, kPoseCoralL3);
-    const int c6 = mj_name2id(plant->model(), mjOBJ_BODY, "coral_06");
-    const mjtNum* p6 = plant->data()->xpos + 3 * c6;
-    const mjtNum* hp = plant->data()->site_xpos + 3 * mj_name2id(plant->model(), mjOBJ_SITE, "coral_hold");
-    EXPECT_GE(rules->reefscape_match_snapshot().blue_coral_l3_count, 1u)
-        << "hollow Coral did not sleeve onto Blue Reef L3 35-deg pipe; "
-        << "coral_06=(" << p6[0] << "," << p6[1] << "," << p6[2] << ") "
-        << "coral_hold=(" << hp[0] << "," << hp[1] << "," << hp[2] << ")";
-  }
-
-  // Part C: L1 trough placement (Blue Tag 21).
-  {
-    auto plant = MakeRobotOnField(6.200, 4.026, std::numbers::pi);
-    const int substeps = SubstepsPerTick(*plant);
-    SpectreManipulatorRule manip;
-    auto rules = MakeReefscape2025Rules(GameOptions{4});
-    plant->AddRules(manip);
-    plant->AddRules(*rules);
-    int step = 0;
-    StepTicks(*plant, substeps, step, 160, Mode::kTeleop, kPoseCoralL1);
-    ASSERT_GE(manip.coral_grasp(), 0);
-    DriveToFieldPose(*plant, substeps, step, Mode::kTeleop, 5.880, 4.026,
-                     std::numbers::pi, kPoseCoralL1, 300, 0.02, 0.03);
-    StepTicks(*plant, substeps, step, 30, Mode::kTeleop, kPoseCoralL1);
-    PoseCmd eject = kPoseCoralL1;
-    eject.coral_roller_rps = -16.0;
-    StepTicks(*plant, substeps, step, 60, Mode::kTeleop, eject);
-    StepTicks(*plant, substeps, step, 240, Mode::kTeleop, kPoseCoralL1);
-    const int c6 = mj_name2id(plant->model(), mjOBJ_BODY, "coral_06");
-    const mjtNum* p6 = plant->data()->xpos + 3 * c6;
-    const mjtNum* hp = plant->data()->site_xpos + 3 * mj_name2id(plant->model(), mjOBJ_SITE, "coral_hold");
-    EXPECT_GE(rules->reefscape_match_snapshot().blue_coral_l1_count, 1u)
-        << "hollow Coral did not settle in Blue Reef L1 trough; "
-        << "coral_06=(" << p6[0] << "," << p6[1] << "," << p6[2] << ") "
-        << "coral_hold=(" << hp[0] << "," << hp[1] << "," << hp[2] << ")";
-  }
-
-  // Part D: Coral Station 12 reserve chute capture (facing into chute yaw=-126 deg).
-  {
-    auto plant = MakeRobotOnField(1.180, 1.108, -2.199115);
-    const int substeps = SubstepsPerTick(*plant);
-    SpectreManipulatorRule manip;
-    auto rules = MakeReefscape2025Rules(GameOptions{5});
-    plant->AddRules(manip);
-    plant->AddRules(*rules);
-    int step = 0;
-    StepTicks(*plant, substeps, step, 20, Mode::kTeleop, kPoseStow);
-    ASSERT_GE(manip.coral_grasp(), 0);
-    PoseCmd eject_pre = kPoseStow;
-    eject_pre.coral_roller_rps = -16.0;
-    StepTicks(*plant, substeps, step, 60, Mode::kTeleop, eject_pre);
-    ASSERT_LT(manip.coral_grasp(), 0);
-
-    PoseCmd station = kPoseCoralStation;
-    station.coral_roller_rps = 12.0;
-    for (int i = 0; i < 420 && manip.coral_grasp() < 0; ++i) {
-      StepTicks(*plant, substeps, step, 1, Mode::kTeleop, station);
-    }
-    EXPECT_GE(manip.coral_grasp(), 0)
-        << "Spectre claw did not capture reserve Coral from Blue Coral Station 12";
-    StepTicks(*plant, substeps, step, 30, Mode::kTeleop, kPoseCoralStation);
-    EXPECT_TRUE(plant->input_closed(kCoralBeam))
-        << "coral_beam did not break on captured Station 12 Coral";
-    // Lift captured Station 12 Coral to STOW -> CORAL_L4 and verify coaxial
-    // alignment (|z_coral . z_world| > 0.99) before scoring!
-    StepTicks(*plant, substeps, step, 120, Mode::kTeleop, kPoseStow);
-    StepTicks(*plant, substeps, step, 220, Mode::kTeleop, kPoseCoralL4);
-    const int c7 = mj_name2id(plant->model(), mjOBJ_BODY, "coral_07");
-    const mjtNum* m7 = plant->data()->xmat + 9 * c7;
-    const mjtNum* p7 = plant->data()->xpos + 3 * c7;
-    const mjtNum* hp = plant->data()->site_xpos + 3 * mj_name2id(plant->model(), mjOBJ_SITE, "coral_hold");
-    EXPECT_GT(std::fabs(m7[8]), 0.98)
-        << "Station 12 Coral not vertical at CORAL_L4; z_axis=("
-        << m7[2] << "," << m7[5] << "," << m7[8] << ") "
-        << "c7=(" << p7[0] << "," << p7[1] << "," << p7[2] << ") "
-        << "hold=(" << hp[0] << "," << hp[1] << "," << hp[2] << ")";
-  }
+uint32_t Count(const Reefscape2025MatchSnapshot& s, int level) {
+  return std::array{s.blue_coral_l1_count, s.blue_coral_l2_count,
+                    s.blue_coral_l3_count,
+                    s.blue_coral_l4_count}[static_cast<std::size_t>(level - 1)];
 }
 
-// REQ-R2, REQ-R3: Strip Reef Algae directly off bare purple pipes on official
-// Face 3 L2 -> Blue Processor (6 pts), and Face 0 L3 -> Blue Barge Net (4 pts,
-// Blue alliance half y in [4.19, 7.85]).
-TEST(FullGame2025, ReefAlgaeStripScoresInBlueProcessorAndBlueBargeNet) {
-  // Part A: Strip Blue Reef Face 3 (Tag 21) L2 Algae -> Blue Processor (6 pts).
-  {
-    auto plant = MakeRobotOnField(5.880, 4.026, std::numbers::pi);
-    const int substeps = SubstepsPerTick(*plant);
-    SpectreManipulatorRule manip;
-    auto rules = MakeReefscape2025Rules(GameOptions{6});
-    plant->AddRules(manip);
-    plant->AddRules(*rules);
+class ReefBranch : public ::testing::TestWithParam<Branch> {};
 
-    int step = 0;
-    PoseCmd strip = kPoseAlgaeReefL2;
-    strip.algae_roller_rps = 14.0;
-    for (int i = 0; i < 240 && manip.algae_grasp() < 0; ++i) {
-      StepTicks(*plant, substeps, step, 1, Mode::kTeleop, strip);
-    }
-    ASSERT_GE(manip.algae_grasp(), 0)
-        << "algae_roller failed to strip bare-pipe Face 3 L2 Reef Algae";
-    StepTicks(*plant, substeps, step, 40, Mode::kTeleop, kPoseAlgaeReefL2);
-    EXPECT_TRUE(plant->input_closed(kAlgaeBeam))
-        << "algae_beam did not break on Reef Algae";
-
-    DriveToFieldPose(*plant, substeps, step, Mode::kTeleop, 6.35, 4.026,
-                     std::numbers::pi, kPoseAlgaeReefL2, 260, 0.12, 0.15);
-    EXPECT_GE(rules->reefscape_match_snapshot().blue_reef_algae_stripped_count,
-              1u);
-
-    DriveToFieldPose(*plant, substeps, step, Mode::kTeleop, 5.988, 1.15,
-                     -0.5 * std::numbers::pi, kPoseAlgaeProcessor, 550, 0.10,
-                     0.08);
-    DriveToFieldPose(*plant, substeps, step, Mode::kTeleop, 5.988, 0.65,
-                     -0.5 * std::numbers::pi, kPoseAlgaeProcessor, 300, 0.05,
-                     0.04);
-
-    PoseCmd eject = kPoseAlgaeProcessor;
-    eject.algae_roller_rps = -20.0;
-    StepTicks(*plant, substeps, step, 50, Mode::kTeleop, eject);
-    EXPECT_LT(manip.algae_grasp(), 0);
-    StepTicks(*plant, substeps, step, 140, Mode::kTeleop, kPoseAlgaeProcessor);
-
-    const auto snap = rules->reefscape_match_snapshot();
-    EXPECT_EQ(snap.blue_processor_count, 1u)
-        << "Algae did not score in Blue Processor";
-    EXPECT_EQ(rules->match_state().blue_points_count(), 6u);
+// REQ-R2, REQ-R3: a preloaded Coral, carried up by the rollers' grip alone, is
+// left on each kind of branch and in the trough, as 2910's arm poses place it.
+TEST_P(ReefBranch, PreloadScores) {
+  const Branch b = GetParam();
+  const bool trough = b.level == 1;
+  const FieldPose at = AtBranch(b, trough         ? kL1StandoffM
+                                   : b.level == 4 ? kL4StandoffM
+                                                  : kReefStandoffM);
+  const FieldPose away = at.Offset(-kApproachM);
+  Spectre robot{away};
+  robot.Run(0.4);
+  ASSERT_TRUE(robot.sensors().front || robot.sensors().back)
+      << "preload not in the claw: " << robot.Where(robot.coral());
+  robot.Arm("CORAL_L" + std::to_string(b.level));
+  // As SuperstructureNode sends them: held for the swing, then moved to the
+  // mouth.
+  robot.Intake(trough ? IntakeMode::INDEX_CORAL_BACKWARD
+                      : IntakeMode::HOLD_CORAL_STRAIGHT);
+  robot.Run(1.6);
+  if (!trough) {
+    robot.Intake(IntakeMode::INDEX_CORAL_FORWARD);
+    robot.Run(0.3);
   }
+  EXPECT_TRUE(robot.HoldsCoral(/*straight=*/true))
+      << robot.Where(robot.coral());
+  robot.DriveTo(at);
+  robot.Run(1.3);
+  EXPECT_EQ(Count(robot.score(), b.level), 0u) << "scored while still held";
+  robot.Intake(trough ? IntakeMode::EJECT_CORAL_L1
+                      : IntakeMode::EJECT_CORAL_BACKWARD);
+  robot.Run(0.6);
+  robot.DriveTo(away);
+  robot.Run(1.2);
+  EXPECT_EQ(Count(robot.score(), b.level), 1u) << robot.Where(robot.coral());
+}
 
-  // Part B: Strip Blue Reef Face 0 (Tag 18) L3 Algae -> Blue Barge Net
-  // (y = 5.60 m in Blue alliance net half y in [4.19, 7.85], 4 pts).
-  {
-    auto plant = MakeRobotOnField(3.099, 4.026, 0.0);
-    const int substeps = SubstepsPerTick(*plant);
-    SpectreManipulatorRule manip;
-    auto rules = MakeReefscape2025Rules(GameOptions{7});
-    plant->AddRules(manip);
-    plant->AddRules(*rules);
+// L2 and L3 on faces without an Algae staged at that level, which stands in the
+// claw's way on the real field too.
+INSTANTIATE_TEST_SUITE_P(Blue, ReefBranch,
+                         ::testing::Values(Branch{1, 0, 'a'}, Branch{1, 3, 'b'},
+                                           Branch{2, 0, 'a'}, Branch{2, 4, 'b'},
+                                           Branch{3, 3, 'a'}, Branch{3, 1, 'b'},
+                                           Branch{4, 0, 'b'}, Branch{4, 3, 'a'},
+                                           Branch{4, 3, 'a', 0.0254},
+                                           Branch{4, 3, 'a', -0.0254}),
+                         [](const auto& info) {
+                           const Branch& b = info.param;
+                           return "L" + std::to_string(b.level) + "Face" +
+                                  std::to_string(b.face) + b.column +
+                                  (b.lateral_error_m > 0.0   ? "Left"
+                                   : b.lateral_error_m < 0.0 ? "Right"
+                                                             : "");
+                         });
 
-    int step = 0;
-    PoseCmd strip = kPoseAlgaeReefL3;
-    strip.algae_roller_rps = 14.0;
-    for (int i = 0; i < 260 && manip.algae_grasp() < 0; ++i) {
-      StepTicks(*plant, substeps, step, 1, Mode::kTeleop, strip);
-    }
-    ASSERT_GE(manip.algae_grasp(), 0)
-        << "algae_roller failed to strip bare-pipe Face 0 L3 Reef Algae";
+struct RolledCoral {
+  const char* name;
+  double roll_deg;
+  double standoff_m;
+  double lateral_error_m;
+};
 
-    DriveToFieldPose(*plant, substeps, step, Mode::kTeleop, 2.50, 5.60, 0.0,
-                     kPoseAlgaeReefL3, 450, 0.15, 0.15);
-    EXPECT_GE(rules->reefscape_match_snapshot().blue_reef_algae_stripped_count,
-              1u);
+class L4Release : public ::testing::TestWithParam<RolledCoral> {};
 
-    DriveToFieldPose(*plant, substeps, step, Mode::kTeleop, 7.65, 5.60, 0.0,
-                     kPoseAlgaeBarge, 650, 0.06, 0.04);
-    StepTicks(*plant, substeps, step, 160, Mode::kTeleop, kPoseAlgaeBarge);
+// REQ-R2, REQ-R3: let go of as the robot arrives, whichever way the Coral is
+// rolled, it leaves the claw. A Coral tilted by the pipe used to wedge between
+// the claw's lower guides.
+TEST_P(L4Release, CoralDoesNotWedgeInTheClaw) {
+  constexpr double kArrivedM = 0.02;  // autonomous.toml position_tolerance_m
+  const RolledCoral& c = GetParam();
+  const FieldPose at = AtBranch({4, 3, 'a', c.lateral_error_m}, c.standoff_m);
+  const FieldPose away = at.Offset(-kApproachM);
+  Spectre robot{away};
+  robot.RollCoral(c.roll_deg * std::numbers::pi / 180.0);
+  robot.Run(0.4);
+  robot.Arm("CORAL_L4");
+  robot.Intake(IntakeMode::HOLD_CORAL_STRAIGHT);
+  robot.Run(1.6);
+  robot.Intake(IntakeMode::INDEX_CORAL_FORWARD);
+  robot.Run(0.3);
+  robot.DriveTo(at);
+  ASSERT_TRUE(robot.Run(3.0, [&] {
+    const FieldPose now = robot.Chassis();
+    return std::hypot(now.x_m - at.x_m, now.y_m - at.y_m) < kArrivedM;
+  }));
+  robot.Intake(IntakeMode::EJECT_CORAL_BACKWARD);
+  robot.Run(0.45);  // autonomous.toml eject_duration_us
+  EXPECT_FALSE(robot.sensors().back || robot.sensors().front)
+      << robot.Where(robot.coral());
+  robot.DriveTo(away);
+  robot.Run(1.2);
+  EXPECT_EQ(Count(robot.score(), 4), 1u) << robot.Where(robot.coral());
+}
 
-    PoseCmd eject = kPoseAlgaeBarge;
-    eject.algae_roller_rps = -20.0;
-    StepTicks(*plant, substeps, step, 50, Mode::kTeleop, eject);
-    EXPECT_LT(manip.algae_grasp(), 0);
-    StepTicks(*plant, substeps, step, 180, Mode::kTeleop, kPoseAlgaeBarge);
+INSTANTIATE_TEST_SUITE_P(
+    Blue, L4Release,
+    ::testing::Values(RolledCoral{"Roll0", 0.0, 21.0 * kMPerIn, -0.004},
+                      RolledCoral{"Roll8", 8.0, 21.0 * kMPerIn, 0.004},
+                      RolledCoral{"Roll22", 22.0, 20.5 * kMPerIn, -0.004},
+                      RolledCoral{"Roll26", 26.0, 21.0 * kMPerIn, 0.004}),
+    [](const auto& info) { return std::string(info.param.name); });
 
-    const auto snap = rules->reefscape_match_snapshot();
-    const int a0 = mj_name2id(plant->model(), mjOBJ_BODY, "algae_00");
-    const mjtNum* pa = plant->data()->xpos + 3 * a0;
-    const mjtNum* ha = plant->data()->site_xpos + 3 * mj_name2id(plant->model(), mjOBJ_SITE, "algae_hold");
-    EXPECT_EQ(snap.blue_barge_count, 1u)
-        << "Algae did not score in Blue Barge Net (Blue half y in [4.19, 7.85]); "
-        << "algae_00=(" << pa[0] << "," << pa[1] << "," << pa[2] << ") "
-        << "algae_hold=(" << ha[0] << "," << ha[1] << "," << ha[2] << ")";
-    EXPECT_EQ(rules->match_state().blue_points_count(), 4u);
-  }
+struct GroundCoral {
+  const char* name;
+  bool crosswise;
+  double lateral_m;
+  double yaw_deg;
+};
+
+class GroundIntake : public ::testing::TestWithParam<GroundCoral> {};
+
+// REQ-R3, REQ-CONTRACT-47: the robot drives at a Coral lying on the carpet, off
+// centre and turned, and the CANranges steer the three motors until it is
+// seated; lifted, it stays in the claw.
+TEST_P(GroundIntake, SeatsAndLiftsTheCoral) {
+  constexpr double kGapM = 0.30;
+  constexpr double kReachM = 1.05;  // chassis centre to the claw's mouth, down
+  constexpr double kOnCarpetM = 0.0575;
+  const GroundCoral& c = GetParam();
+  const FieldPose start{5.6, 1.6, 0.0};
+  Spectre robot{start, Mode::kTeleop};
+  robot.Arm(c.crosswise ? "CORAL_GROUND_HORIZONTAL" : "CORAL_GROUND_INTAKE");
+  robot.PlaceCoral(
+      {start.x_m + kReachM + kGapM, start.y_m + c.lateral_m, kOnCarpetM},
+      {std::cos(c.yaw_deg * kRadPerDeg), std::sin(c.yaw_deg * kRadPerDeg),
+       0.0});
+  robot.Intake(c.crosswise ? IntakeMode::COLLECT_CORAL_HORIZONTAL
+                           : IntakeMode::COLLECT_CORAL_STRAIGHT);
+  robot.Run(0.8);
+  ASSERT_FALSE(robot.sensors().straight()) << "seen before it was reached";
+  robot.DriveTo(start.Offset(1.2));
+  const auto seated = [&] {
+    return c.crosswise ? robot.sensors().horizontal() : robot.sensors().back;
+  };
+  ASSERT_TRUE(robot.Run(3.0, seated)) << robot.Where(robot.coral());
+  robot.Intake(c.crosswise ? IntakeMode::HOLD_CORAL_HORIZONTAL
+                           : IntakeMode::HOLD_CORAL_STRAIGHT);
+  robot.Run(kPieceDebounceS);
+  robot.Arm(c.crosswise ? "CORAL_L1" : "HOLD_CORAL");
+  robot.Run(1.2);
+  EXPECT_TRUE(robot.HoldsCoral(!c.crosswise)) << robot.Where(robot.coral());
+}
+
+INSTANTIATE_TEST_SUITE_P(
+    Carpet, GroundIntake,
+    ::testing::Values(
+        GroundCoral{"Straight", false, 0.0, 0.0},
+        GroundCoral{"StraightLeft", false, 2.0 * kMPerIn, 0.0},
+        GroundCoral{"StraightRight", false, -2.0 * kMPerIn, 0.0},
+        GroundCoral{"Turned30", false, 0.0, 30.0},
+        GroundCoral{"Turned45Right", false, -1.0 * kMPerIn, 45.0},
+        GroundCoral{"TurnedMinus60", false, 0.0, -60.0},
+        GroundCoral{"Crosswise", true, 0.0, 90.0},
+        GroundCoral{"CrosswiseLeftTurned", true, 1.5 * kMPerIn, 75.0},
+        GroundCoral{"CrosswiseRightTurned", true, -1.5 * kMPerIn, 105.0}),
+    [](const auto& info) { return info.param.name; });
+
+struct MarkApproach {
+  const char* name;
+  double lateral_m;
+  double yaw_deg;
+};
+
+class MarkIntake : public ::testing::TestWithParam<MarkApproach> {};
+
+// REQ-R3, REQ-CONTRACT-47: a Coral stands on its mark with an Algae on top. As
+// ground_coral_cycle does, the raised claw knocks it over with its rollers off,
+// backs off for it to fall flat, and drops behind it to take it in on the move.
+// It comes up to L4 as the robot backs away, and leaves the claw when ejected.
+TEST_P(MarkIntake, TipsTakesAndReleasesTheCoral) {
+  constexpr double kMarkXM = 7.5549;
+  constexpr double kMarkYM = 1.8288;
+  constexpr double kDriveMps = 1.52;  // 2910's 5 ft/s
+  constexpr double kApproachM = 1.55;
+  constexpr double kPunchM = 0.60;
+  constexpr double kClearM = 0.80;
+  constexpr double kPastMarkM = 0.15;
+  constexpr double kBackOffM = 0.35;
+  constexpr double kArriveM = 0.03;
+  constexpr double kLowerClawS = 0.2;
+  // The claw's guides carry the Coral at -0.135 m. Taken in while it leans, it
+  // hangs under them from the wheels alone, and jams when ejected.
+  constexpr double kSeatedLowestM = -0.145;
+  const MarkApproach& c = GetParam();
+  const FieldPose mark{kMarkXM, kMarkYM + c.lateral_m, c.yaw_deg * kRadPerDeg};
+  Spectre robot{mark.Offset(-kApproachM), Mode::kAutonomous};
+  robot.FollowCoral("coral_00");
+  robot.Arm("MARK_PUNCH");
+  robot.Intake(IntakeMode::OFF);
+  robot.Run(0.8);
+  const auto drive_to = [&](const FieldPose& goal) {
+    robot.DriveTo(goal, kDriveMps);
+    return robot.Run(3.0, [&] {
+      const FieldPose at = robot.Chassis();
+      return std::hypot(goal.x_m - at.x_m, goal.y_m - at.y_m) < kArriveM;
+    });
+  };
+  ASSERT_TRUE(drive_to(mark.Offset(-kPunchM)));
+  ASSERT_TRUE(drive_to(mark.Offset(-kClearM)));
+  robot.Arm("CORAL_GROUND_INTAKE");
+  robot.Intake(IntakeMode::COLLECT_CORAL_STRAIGHT);
+  robot.Run(kLowerClawS);
+  robot.DriveTo(mark.Offset(kPastMarkM), kDriveMps);
+  double seen_s = 0.0;
+  ASSERT_TRUE(robot.Run(3.0, [&] {
+    const IntakeSensors& s = robot.sensors();
+    seen_s = s.back && !s.skewed() ? seen_s + kPhysicsStepS : 0.0;
+    return seen_s >= kPieceDebounceS;
+  })) << robot.Where(robot.coral());
+  robot.Intake(IntakeMode::HOLD_CORAL_STRAIGHT);
+  EXPECT_TRUE(drive_to(mark.Offset(-kBackOffM)));  // clear of the Algae
+  robot.Arm("CORAL_L4");
+  robot.DriveTo(mark.Offset(-kApproachM));
+  robot.Run(2.0);
+  EXPECT_TRUE(robot.HoldsCoral(/*straight=*/true))
+      << robot.Where(robot.coral());
+  EXPECT_GT(robot.InClaw(robot.coral())[2], kSeatedLowestM)
+      << robot.Where(robot.coral());
+  robot.Intake(IntakeMode::EJECT_CORAL_FORWARD);
+  robot.Run(0.6);
+  EXPECT_FALSE(robot.sensors().back || robot.sensors().front)
+      << "still in the claw: " << robot.Where(robot.coral());
+}
+
+INSTANTIATE_TEST_SUITE_P(Blue, MarkIntake,
+                         ::testing::Values(MarkApproach{"Square", 0.0, 0.0},
+                                           MarkApproach{"Left", 0.03, 0.0},
+                                           MarkApproach{"Right", -0.03, 0.0},
+                                           MarkApproach{"TurnedLeft", 0.0, 2.0},
+                                           MarkApproach{"TurnedRight", 0.0,
+                                                        -2.0}),
+                         [](const auto& info) { return info.param.name; });
+
+// REQ-R3: nothing but the rollers takes a piece: unpowered, the claw drives
+// over the same Coral and lifts away without it.
+TEST(FullGame2025, UnpoweredRollersDoNotPickUpACoral) {
+  const FieldPose start{5.6, 1.6, 0.0};
+  Spectre robot{start, Mode::kTeleop};
+  robot.Arm("CORAL_GROUND_INTAKE");
+  robot.PlaceCoral({start.x_m + 1.35, start.y_m, 0.0575}, {1.0, 0.0, 0.0});
+  robot.Intake(IntakeMode::OFF);
+  robot.Run(0.8);
+  robot.DriveTo(start.Offset(1.2));
+  robot.Run(1.8);
+  robot.Arm("HOLD_CORAL");
+  robot.Run(1.2);
+  EXPECT_FALSE(robot.HoldsCoral(/*straight=*/true));
+}
+
+// REQ-R2, REQ-R3: a Coral the human player drops down the chute is drawn in and
+// carried off.
+TEST(FullGame2025, CoralStationFeedsTheClaw) {
+  // autonomous.toml's coral_station_12: 0.42 m off the station's wall.
+  const FieldPose at{7.6761, 3.0308, 0.942478};
+  Spectre robot{at.Offset(-0.8), Mode::kTeleop};
+  robot.PlaceCoral({5.0, -3.0, 0.0575}, {1.0, 0.0, 0.0});  // no preload
+  robot.Arm("CORAL_STATION");
+  robot.Intake(IntakeMode::COLLECT_CORAL_STATION);
+  robot.Run(0.8);
+  robot.DriveTo(at);
+  ASSERT_TRUE(robot.Run(5.0, [&] { return robot.sensors().back; }));
+  robot.Intake(IntakeMode::HOLD_CORAL_STRAIGHT);
+  robot.Run(0.2);
+  robot.DriveTo(at.Offset(-0.8));
+  robot.Arm("HOLD_CORAL");
+  robot.Run(1.5);
+  EXPECT_TRUE(robot.sensors().straight());
+  EXPECT_GE(robot.score().held_coral_count, 1u);
+}
+
+// The shoulder goes first, as SuperstructureNode sends it: the wrist turning
+// under a ball at full reach throws it.
+void LiftAlgae(Spectre& robot, ArmPose from, const std::string& to) {
+  const ArmPose goal = Pose(to);
+  robot.Arm(ArmPose{goal.shoulder_rad, 0.0, from.wrist_rad});
+  robot.Run(0.8);
+  robot.Arm(goal);
+  robot.Run(1.4);
+}
+
+struct ReefAlgae {
+  int face;
+  int level;
+};
+class AlgaeCycle : public ::testing::TestWithParam<ReefAlgae> {};
+
+// REQ-R2, REQ-R3: the top rollers take a Reef Algae, the stall of their motor
+// reports it, and it is carried to the Processor.
+TEST_P(AlgaeCycle, ReefToProcessor) {
+  const auto [face, level] = GetParam();
+  const std::string pose = "ALGAE_REEF_L" + std::to_string(level);
+  const double standoff_m = level == 2 ? kAlgaeL2StandoffM : kAlgaeL3StandoffM;
+  const FieldPose at = AtReef(Reference(), face, standoff_m);
+  const FieldPose away = at.Offset(-0.6);
+  Spectre robot{away, Mode::kTeleop};
+  robot.PlaceCoral({5.0, -3.0, 0.0575}, {1.0, 0.0, 0.0});
+  robot.Arm(pose);
+  robot.Intake(IntakeMode::COLLECT_ALGAE);
+  robot.Run(1.5);
+  ASSERT_FALSE(robot.has_algae());
+  robot.DriveTo(at);
+  robot.Run(1.5);  // arrive, as autonomous does, before trusting the stall
+  ASSERT_TRUE(robot.Run(1.5, [&] { return robot.has_algae(); }));
+  robot.DriveTo(at.Offset(-0.9));
+  robot.Run(1.0);
+  LiftAlgae(robot, Pose(pose), "HOLD_ALGAE");
+  EXPECT_TRUE(robot.has_algae());
+  EXPECT_EQ(robot.score().held_algae_count, 1u);
+  EXPECT_EQ(robot.score().blue_reef_algae_stripped_count, 1u);
+
+  const auto processor = robot.Site("blue_processor_score");
+  constexpr double kProcessorStandoffM = 0.50;
+  constexpr double kWallYM = 4.0259;
+  const FieldPose score{processor[0], kWallYM - kProcessorStandoffM,
+                        0.25 * kTau};
+  // Round the Blue wall's side of the Reef, which is in the way from face 1.
+  robot.DriveTo(AtReef(Reference(), 0, standoff_m + 0.9));
+  robot.Run(2.5);
+  robot.DriveTo(score.Offset(-0.9));
+  robot.Run(5.0);
+  robot.Arm("ALGAE_PROCESSOR");
+  robot.Run(1.5);
+  ASSERT_TRUE(robot.has_algae());
+  robot.DriveTo(score);
+  robot.Run(1.5);
+  robot.Intake(IntakeMode::EJECT_ALGAE_PROCESSOR);
+  robot.Run(1.0);
+  robot.DriveTo(score.Offset(-0.9));
+  robot.Run(1.0);
+  EXPECT_EQ(robot.score().blue_processor_count, 1u);
+}
+
+INSTANTIATE_TEST_SUITE_P(Blue, AlgaeCycle,
+                         ::testing::Values(ReefAlgae{1, 2}, ReefAlgae{0, 3}),
+                         [](const auto& info) {
+                           return "L" + std::to_string(info.param.level);
+                         });
+
+// REQ-R2, REQ-R3: an Algae off the carpet is thrown into the Net.
+TEST(FullGame2025, GroundAlgaeScoresInTheNet) {
+  constexpr int kAlgae = 12;
+  constexpr double kNetStandoffM = 0.85;
+  const auto net = Reference().Site("blue_barge_score");
+  const FieldPose start{3.6, net[1], std::numbers::pi};
+  Spectre robot{start, Mode::kTeleop};
+  robot.PlaceCoral({5.0, -3.0, 0.0575}, {1.0, 0.0, 0.0});
+  robot.PlaceAlgae(kAlgae, {start.x_m - 1.35, start.y_m, 0.206});
+  robot.Arm("ALGAE_GROUND");
+  robot.Intake(IntakeMode::COLLECT_ALGAE);
+  robot.Run(1.0);
+  robot.DriveTo(start.Offset(0.8));
+  ASSERT_TRUE(robot.Run(3.0, [&] { return robot.has_algae(); }));
+  robot.Run(0.3);
+  LiftAlgae(robot, Pose("ALGAE_GROUND"), "HOLD_ALGAE");
+  ASSERT_TRUE(robot.has_algae());
+  robot.DriveTo({net[0] + kNetStandoffM, net[1], std::numbers::pi});
+  robot.Run(2.5);
+  robot.Arm("ALGAE_BARGE");
+  robot.Run(1.8);
+  ASSERT_TRUE(robot.has_algae());
+  robot.Intake(IntakeMode::EJECT_ALGAE_NET);
+  robot.Run(2.0);
+  EXPECT_EQ(robot.score().blue_barge_count, 1u);
 }
 
 }  // namespace

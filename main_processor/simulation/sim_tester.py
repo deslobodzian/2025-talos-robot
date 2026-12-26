@@ -10,13 +10,13 @@ Virtual Driver Station API across five scored acceptance checks:
   C2. Virtual DS Keyboard Drive & Stop Fidelity (`POST /api/sim/ds`)
   C3. Real-Time Pacing, Sleep Recovery & Coral+Algae Multi-Piece Interaction
   C4. Virtual DS Teleop E2E Manipulation & Scoring (Coral L4 + Algae Reef L3 Strip/Processor)
-  C5. Live Studio `/api/auto` & `/api/auto/select` (200/409) + All 5 Autonomous Routines
+  C5. Live Studio `/api/auto` & `/api/auto/select` (200/409) + All 6 Autonomous Routines
 
 Supports deterministic domain randomization via `--tier T0|T1|T2` and
 `--seed N` using `@talos//frc/simulation:gauntlet`.
 
 REQ-R2, REQ-R3, REQ-R4, REQ-DEV-05, REQ-DEV-37, REQ-DEV-38, REQ-DEV-43,
-REQ-DEV-57, REQ-SAFE-33, REQ-SAFE-49.
+REQ-DEV-62, REQ-SAFE-33, REQ-SAFE-49.
 """
 
 from __future__ import annotations
@@ -73,7 +73,7 @@ from sim_tester_scenarios import (
 )
 
 # Check 2 (Drive & Stop Fidelity): open flat Blue-side zone clear of Reef & Barge.
-DRIVE_START_POSE = "5.8,2.4,0.0"
+DRIVE_START_POSE = "2.9741,1.6259,3.141593"
 DRIVE_ARM_DURATION_S = 0.30
 DRIVE_FORWARD_DURATION_S = 0.55
 DRIVE_STRAFE_DURATION_S = 0.45
@@ -86,8 +86,9 @@ DRIVE_STRAFE_AXIS_CMD = 0.85
 DRIVE_YAW_AXIS_CMD = -0.80
 
 # Check 3 (Coral + Algae field piece interaction & sleep recovery):
-# Sweeps straight +X through Blue mark Coral (1.219, 2.197) and Algae (1.570, 2.197).
-INTERACTION_START_POSE = "0.65,2.197,0.0"
+# Sweeps straight -X from the Blue wall through a mark's Coral (7.555, 1.829) and
+# Algae (7.204, 1.829), in the field frame.
+INTERACTION_START_POSE = "8.1241,1.8289,3.141593"
 INTERACTION_ARM_DURATION_S = 0.25
 INTERACTION_DRIVE_DURATION_S = 2.00
 INTERACTION_BRAKE_DURATION_S = 0.35

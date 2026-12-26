@@ -8,6 +8,7 @@
 #include <string_view>
 
 #include "end_effector/end_effector_generated.h"
+#include "end_effector/intake_controller.h"
 #include "end_effector/topics.h"
 #include "talOS/devices/devices.h"
 #include "talOS/mechanisms/params.h"
@@ -15,122 +16,206 @@
 
 namespace end_effector {
 
-inline constexpr int kDefaultSlot = 0;
-inline constexpr int kMaxSlotIndex = 2;
-
-// Team 2910 Spectre 3-roller pass-through Coral tunnel & top-roller Algae jaw
-// with Coral and Algae beam-break inputs. Enforces REQ-CONTRACT-47 on both
-// beam breaks and fails closed via motor.stop() on disabled, disconnected, or
-// non-finite inputs.
+// Team 2910 Spectre's intake: a top motor (two counter-rotating horizontal
+// rollers), a left and a right motor (two vertical wheels each), and four
+// CANranges looking down through the claw's roof. IntakeController decides the
+// voltages; this node reads devices, enforces REQ-CONTRACT-47 on the CANranges
+// and neutralises the rollers when disabled, untargeted, disconnected or fed
+// non-finite feedback.
 class EndEffector {
  public:
   explicit EndEffector(talos::Node& node)
       : node_{node},
-        coral_roller_{node, "coral_roller"},
-        algae_roller_{node, "algae_roller"},
-        coral_beam_{node, "coral_beam"},
-        algae_beam_{node, "algae_beam"},
+        top_{node, "intake_top"},
+        left_{node, "intake_left"},
+        right_{node, "intake_right"},
+        back_range_{node, "coral_back"},
+        front_range_{node, "coral_front"},
+        front_left_range_{node, "coral_front_left"},
+        front_right_range_{node, "coral_front_right"},
         target_{node},
         state_{node.publish<EndEffectorState>(topics::kState)},
-        max_coral_rps_{talos::mechanisms::MotorConfigOf(node, "coral_roller")
-                           .max_velocity_rps},
-        max_algae_rps_{talos::mechanisms::MotorConfigOf(node, "algae_roller")
-                           .max_velocity_rps},
-        coral_beam_inverted_{node.param<bool>("coral_beam_inverted", false)},
-        algae_beam_inverted_{node.param<bool>("algae_beam_inverted", false)},
-        slot_{ReadSlot(node, "slot", kDefaultSlot)} {}
+        top_gear_{RotorRotPerRollerRot(node, "intake_top")},
+        left_gear_{RotorRotPerRollerRot(node, "intake_left")},
+        right_gear_{RotorRotPerRollerRot(node, "intake_right")},
+        controller_{ReadVoltages(node), ReadAlgae(node), ReadUnjam(node)} {}
 
   void update() {
-    const talos::Time now = node_.now();
+    const std::uint64_t now_ns =
+        static_cast<std::uint64_t>(node_.now().nanos());
 
-    const bool coral_beam_valid = coral_beam_.connected();
-    if (coral_beam_valid) {
-      has_coral_ =
-          coral_beam_inverted_ ? !coral_beam_.get() : coral_beam_.get();
+    const bool ranges_valid = back_range_.valid() && front_range_.valid() &&
+                              front_left_range_.valid() &&
+                              front_right_range_.valid();
+    if (ranges_valid) {
+      sensors_.back = back_range_.detected();
+      sensors_.front = front_range_.detected();
+      sensors_.front_left = front_left_range_.detected();
+      sensors_.front_right = front_right_range_.detected();
     }
-    const bool algae_beam_valid = algae_beam_.connected();
-    if (algae_beam_valid) {
-      has_algae_ =
-          algae_beam_inverted_ ? !algae_beam_.get() : algae_beam_.get();
-    }
+    sensors_.valid = ranges_valid;
 
-    const bool motor_connected =
-        coral_roller_.connected() && algae_roller_.connected();
-    const double raw_coral_vel = coral_roller_.velocity();
-    const double raw_algae_vel = algae_roller_.velocity();
+    const bool motors_connected =
+        top_.connected() && left_.connected() && right_.connected();
+    const double top_rps = top_.velocity();
+    const double left_rps = left_.velocity();
+    const double right_rps = right_.velocity();
+    const double top_supply_a = top_.supply_current_a();
     const bool feedback_finite =
-        std::isfinite(raw_coral_vel) && std::isfinite(raw_algae_vel);
-    const double coral_vel = std::isfinite(raw_coral_vel) ? raw_coral_vel : 0.0;
-    const double algae_vel = std::isfinite(raw_algae_vel) ? raw_algae_vel : 0.0;
+        std::isfinite(top_rps) && std::isfinite(left_rps) &&
+        std::isfinite(right_rps) && std::isfinite(top_supply_a);
 
-    const EndEffectorTarget* t = target_.get();
-    const bool valid_target = t != nullptr &&
-                              std::isfinite(t->coral_velocity_rps()) &&
-                              std::isfinite(t->algae_velocity_rps());
-    const bool can_drive = valid_target && motor_connected && feedback_finite &&
-                           talos::robot_enabled(node_);
+    const EndEffectorTarget* target = target_.get();
+    const bool drive = target != nullptr && IsKnown(target->mode()) &&
+                       motors_connected && feedback_finite &&
+                       talos::robot_enabled(node_);
+    const IntakeMode mode = drive ? target->mode() : IntakeMode::OFF;
 
-    bool spinning = false;
-    if (can_drive) {
-      const double coral_cmd =
-          std::clamp(t->coral_velocity_rps(), -max_coral_rps_, max_coral_rps_);
-      const double algae_cmd =
-          std::clamp(t->algae_velocity_rps(), -max_algae_rps_, max_algae_rps_);
-      if (coral_cmd != 0.0) {
-        coral_roller_.set_velocity(coral_cmd, 0.0, slot_);
-        spinning = true;
-      } else {
-        coral_roller_.stop();
-      }
-      if (algae_cmd != 0.0) {
-        algae_roller_.set_velocity(algae_cmd, 0.0, slot_);
-        spinning = true;
-      } else {
-        algae_roller_.stop();
-      }
+    IntakeOutput out{};
+    if (drive) {
+      sensors_.top_rotor_rps = top_rps * top_gear_;
+      sensors_.left_rotor_rps = left_rps * left_gear_;
+      sensors_.right_rotor_rps = right_rps * right_gear_;
+      sensors_.top_supply_a = top_supply_a;
+      out = controller_.Update(mode, sensors_, now_ns);
     } else {
-      coral_roller_.stop();
-      algae_roller_.stop();
+      controller_.Reset();
     }
+    Apply(top_, out.top_v);
+    Apply(left_, out.left_v);
+    Apply(right_, out.right_v);
 
     state_.send(EndEffectorState{
-        static_cast<std::uint64_t>(now.nanos()),
-        coral_vel,
-        algae_vel,
-        has_coral_,
-        has_algae_,
-        coral_beam_valid,
-        algae_beam_valid,
-        spinning,
-        motor_connected,
+        now_ns,
+        feedback_finite ? top_rps : 0.0,
+        feedback_finite ? left_rps : 0.0,
+        feedback_finite ? right_rps : 0.0,
+        mode,
+        out.action,
+        sensors_.back,
+        sensors_.front,
+        sensors_.front_left,
+        sensors_.front_right,
+        ranges_valid,
+        sensors_.straight() || sensors_.horizontal(),
+        sensors_.horizontal() && !sensors_.back,
+        controller_.has_algae(),
+        drive,
+        motors_connected,
     });
   }
 
  private:
-  static int ReadSlot(const talos::Node& node, std::string_view key,
-                      int fallback) {
-    const int value = node.param<int>(key, fallback);
-    if (value < 0 || value > kMaxSlotIndex) {
+  static bool IsKnown(IntakeMode mode) noexcept {
+    return mode >= IntakeMode::MIN && mode <= IntakeMode::MAX;
+  }
+
+  static void Apply(talos::Motor& motor, double volts) {
+    if (volts == 0.0) {
+      motor.stop();
+    } else {
+      motor.set_voltage(volts);
+    }
+  }
+
+  static double RotorRotPerRollerRot(talos::Node& node, std::string_view name) {
+    const talos::hardware::MotorConfig& config =
+        talos::mechanisms::MotorConfigOf(node, name);
+    return config.rotor_to_sensor_ratio * config.sensor_to_mechanism_ratio;
+  }
+
+  static double ReadFinite(const talos::Node& node, std::string_view key,
+                           double fallback) {
+    const double value = node.param<double>(key, fallback);
+    if (!std::isfinite(value)) {
       throw std::invalid_argument(std::string{node.name()} + ": parameter '" +
-                                  std::string{key} + "' must be 0, 1, or 2");
+                                  std::string{key} + "' must be finite");
     }
     return value;
   }
 
+  static double ReadNonNegative(const talos::Node& node, std::string_view key,
+                                double fallback) {
+    const double value = ReadFinite(node, key, fallback);
+    if (value < 0.0) {
+      throw std::invalid_argument(std::string{node.name()} + ": parameter '" +
+                                  std::string{key} + "' must be >= 0");
+    }
+    return value;
+  }
+
+  static IntakeVoltages ReadVoltages(const talos::Node& node) {
+    IntakeVoltages v;
+    const auto read = [&node](std::string_view key, double& value) {
+      value =
+          ReadFinite(node, std::string{"voltages."} + std::string{key}, value);
+    };
+    read("collect_vertical_v", v.collect_vertical_v);
+    read("collect_station_vertical_v", v.collect_station_vertical_v);
+    read("collect_top_v", v.collect_top_v);
+    read("hold_horizontal_top_v", v.hold_horizontal_top_v);
+    read("index_forward_v", v.index_forward_v);
+    read("index_backward_v", v.index_backward_v);
+    read("index_side_v", v.index_side_v);
+    read("index_side_fast_v", v.index_side_fast_v);
+    read("straight_to_horizontal_v", v.straight_to_horizontal_v);
+    read("eject_vertical_v", v.eject_vertical_v);
+    read("eject_top_v", v.eject_top_v);
+    read("eject_l1_vertical_v", v.eject_l1_vertical_v);
+    read("eject_l1_top_v", v.eject_l1_top_v);
+    read("eject_l1_horizontal_top_v", v.eject_l1_horizontal_top_v);
+    read("algae_collect_top_v", v.algae_collect_top_v);
+    read("algae_eject_net_top_v", v.algae_eject_net_top_v);
+    read("algae_eject_processor_top_v", v.algae_eject_processor_top_v);
+    return v;
+  }
+
+  static AlgaeDetection ReadAlgae(const talos::Node& node) {
+    AlgaeDetection a;
+    a.spinning_rps =
+        ReadFinite(node, "algae_detection.spinning_rps", a.spinning_rps);
+    a.captured_rps =
+        ReadFinite(node, "algae_detection.captured_rps", a.captured_rps);
+    a.lost_rps = ReadFinite(node, "algae_detection.lost_rps", a.lost_rps);
+    a.max_spinning_supply_a = ReadNonNegative(
+        node, "algae_detection.max_spinning_supply_a", a.max_spinning_supply_a);
+    // Out of order, the latch would set and clear on one speed.
+    if (!(a.spinning_rps <= a.lost_rps && a.lost_rps < a.captured_rps &&
+          a.captured_rps < 0.0)) {
+      throw std::invalid_argument(
+          std::string{node.name()} +
+          ": algae_detection needs spinning_rps <= lost_rps < captured_rps < "
+          "0");
+    }
+    return a;
+  }
+
+  static UnjamParams ReadUnjam(const talos::Node& node) {
+    UnjamParams u;
+    u.enabled = node.param<bool>("unjam.enabled", u.enabled);
+    u.stall_rps = ReadNonNegative(node, "unjam.stall_rps", u.stall_rps);
+    u.stall_s = ReadNonNegative(node, "unjam.stall_s", u.stall_s);
+    u.release_s = ReadNonNegative(node, "unjam.release_s", u.release_s);
+    u.spin_up_s = ReadNonNegative(node, "unjam.spin_up_s", u.spin_up_s);
+    u.straight_s = ReadNonNegative(node, "unjam.straight_s", u.straight_s);
+    return u;
+  }
+
   talos::Node& node_;
-  talos::Motor coral_roller_;
-  talos::Motor algae_roller_;
-  talos::DigitalInput coral_beam_;
-  talos::DigitalInput algae_beam_;
+  talos::Motor top_;
+  talos::Motor left_;
+  talos::Motor right_;
+  talos::CANrange back_range_;
+  talos::CANrange front_range_;
+  talos::CANrange front_left_range_;
+  talos::CANrange front_right_range_;
   talos::Target<EndEffectorTarget> target_;
   talos::Publisher<EndEffectorState> state_;
-  double max_coral_rps_{0.0};
-  double max_algae_rps_{0.0};
-  bool coral_beam_inverted_{false};
-  bool algae_beam_inverted_{false};
-  int slot_{kDefaultSlot};
-  bool has_coral_{false};
-  bool has_algae_{false};
+  double top_gear_{1.0};
+  double left_gear_{1.0};
+  double right_gear_{1.0};
+  IntakeController controller_;
+  IntakeSensors sensors_{};
 };
 
 }  // namespace end_effector

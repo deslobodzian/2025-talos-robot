@@ -15,7 +15,7 @@ autonomous = ["super", "auto"]
 
 [motors.extension_leader]
 type = "TalonFX"
-bus = "rio"
+bus = "can_s2"
 can_id = 11
 inverted = false
 brake = true
