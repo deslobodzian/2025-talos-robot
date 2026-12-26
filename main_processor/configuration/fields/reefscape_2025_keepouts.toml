@@ -1,0 +1,77 @@
+# Fixed structures of the 2025 REEFSCAPE field, for Studio Auto's bumper clearance
+# checks (REQ-DEV-51, REQ-DEV-57). Field frame: origin at the field centre, +X toward
+# the Blue alliance wall, +Y toward the Blue Processor.
+#
+# From the constants of main_processor/simulation/reefscape_2025/generate_field.py,
+# moved to that frame. The hanging Cages are not here: they swing.
+
+# The Reef base, a hexagon 1.663 m across its faces. The branches lean out no further.
+[[keepout]]
+name = "blue_reef"
+kind = "polygon"
+vertices = [
+  [5.1162, 0.4801],
+  [4.2847, 0.9601],
+  [3.4532, 0.4801],
+  [3.4532, -0.4801],
+  [4.2847, -0.9601],
+  [5.1162, -0.4801],
+]
+
+[[keepout]]
+name = "red_reef"
+kind = "polygon"
+vertices = [
+  [-3.4532, 0.4801],
+  [-4.2847, 0.9601],
+  [-5.1162, 0.4801],
+  [-5.1162, -0.4801],
+  [-4.2847, -0.9601],
+  [-3.4532, -0.4801],
+]
+
+# The Coral Stations' lower walls, their faces at Tags 12, 13, 2 and 1.
+[[keepout]]
+name = "blue_station_processor_side"
+kind = "box"
+x_m = 7.9375
+y_m = 3.3909
+length_m = 0.05
+width_m = 2.25
+yaw_rad = 0.942478
+
+[[keepout]]
+name = "blue_station_barge_side"
+kind = "box"
+x_m = 7.9375
+y_m = -3.3909
+length_m = 0.05
+width_m = 2.25
+yaw_rad = -0.942478
+
+[[keepout]]
+name = "red_station_processor_side"
+kind = "box"
+x_m = -7.9375
+y_m = -3.3909
+length_m = 0.05
+width_m = 2.25
+yaw_rad = -2.199115
+
+[[keepout]]
+name = "red_station_barge_side"
+kind = "box"
+x_m = -7.9375
+y_m = 3.3909
+length_m = 0.05
+width_m = 2.25
+yaw_rad = 2.199115
+
+# The Barge's middle column.
+[[keepout]]
+name = "barge_column"
+kind = "box"
+x_m = 0.0
+y_m = 0.0
+length_m = 0.3048
+width_m = 0.3048

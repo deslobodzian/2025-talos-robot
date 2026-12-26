@@ -1,3 +1,4 @@
+#include <gmock/gmock.h>
 #include <gtest/gtest.h>
 #include <sys/mman.h>
 
@@ -6,6 +7,7 @@
 #include <numbers>
 #include <stdexcept>
 #include <string>
+#include <vector>
 
 #include "autonomous/autonomous_test_support.h"
 #include "frc/autonomous/progress.h"
@@ -24,6 +26,7 @@ using frc::autonomous::kProgressObject;
 using frc::autonomous::ProgressShmName;
 using superstructure::ManipulatorCmd;
 using superstructure::SuperstructureGoal;
+using ::testing::ElementsAre;
 
 // REQ-CONTRACT-01
 TEST(AutonomousBinaryTest, DescribeIncludesStateAndTargetLanes) {
@@ -391,9 +394,18 @@ TEST_F(AutonomousTest, ReefCoralCycleIntakesFromStationAndScoresSecondCoral) {
   }
   ASSERT_EQ(Phase(), autonomous::Phase::DRIVE);
 
-  reach(kReefApproachXM, kBranchAYM, kStartYawRad);
-  reach(kBypassXM, kBypassYM, kStationYawRad);
-  reach(kStationXM, kStationYM, kStationYawRad);
+  // Backs out with the rollers still ejecting, stows, and lowers the claw to
+  // the chute on the way.
+  std::vector<SuperstructureGoal> goals;
+  const auto record_goals = [&](double /*s_m*/) {
+    const auto goal = SuperCmd().goal();
+    if (goals.empty() || goals.back() != goal) goals.push_back(goal);
+  };
+  EXPECT_EQ(SuperCmd().coral_cmd(), ManipulatorCmd::EJECT);
+  FollowPath("reef_a_to_station", /*red=*/false, record_goals);
+  EXPECT_THAT(
+      goals, ElementsAre(SuperstructureGoal::CORAL_L4, SuperstructureGoal::STOW,
+                         SuperstructureGoal::CORAL_STATION));
   ASSERT_EQ(Phase(), autonomous::Phase::RUNNING);
   EXPECT_EQ(SuperCmd().goal(), SuperstructureGoal::CORAL_STATION);
   EXPECT_EQ(SuperCmd().coral_cmd(), ManipulatorCmd::INTAKE);
@@ -402,8 +414,10 @@ TEST_F(AutonomousTest, ReefCoralCycleIntakesFromStationAndScoresSecondCoral) {
   sim.step(20ms);
   ASSERT_EQ(Phase(), autonomous::Phase::DRIVE);
 
-  reach(kBypassXM, kBypassYM, kStationYawRad);
-  reach(kReefApproachXM, kBranchBYM, kStartYawRad);
+  goals.clear();
+  FollowPath("station_to_reef_b", /*red=*/false, record_goals);
+  EXPECT_THAT(goals, ElementsAre(SuperstructureGoal::STOW,
+                                 SuperstructureGoal::CORAL_L4));
   ASSERT_EQ(Phase(), autonomous::Phase::RUNNING);
   EXPECT_EQ(SuperCmd().goal(), SuperstructureGoal::CORAL_L4);
   Super(SuperstructureGoal::CORAL_L4, true, true);
@@ -488,9 +502,7 @@ TEST_F(AutonomousTest, CoralAndAlgaeCycleCompletesOnRedAlliance) {
   sim.step(20ms);
   ASSERT_EQ(Phase(), autonomous::Phase::DRIVE);
 
-  reach(kAlgaeBackoffXM, kStartYM, kStartYawRad);
-  reach(kProcessorXM, kProcessorApproachYM, kProcessorYawRad);
-  reach(kProcessorXM, kProcessorScoreYM, kProcessorYawRad);
+  FollowPath("algae_to_processor", /*red=*/true);
   ASSERT_EQ(Phase(), autonomous::Phase::SPINUP);
   for (int i = 0; i < 26 && Phase() != autonomous::Phase::DRIVE; ++i) {
     Super(SuperstructureGoal::ALGAE_PROCESSOR, true, false, true);
@@ -537,15 +549,17 @@ TEST_F(AutonomousTest, GroundCoralCycleKnocksOverThenIntakesFromTheMark) {
   };
   score(kReefApproachXM, kBranchAYM, kReefScoreXM, kBranchAYM, kStartYawRad);
   if (HasFatalFailure()) return;
-  reach(kReefApproachXM, kBranchAYM, kStartYawRad);
 
   Super(SuperstructureGoal::STOW, true, /*has_coral=*/false);
-  reach(kBypassXM, kBypassYM, kStationYawRad);
-  for (const double x_m : {kMarkPunchXM, kMarkClearXM}) {
+  FollowPath("reef_a_to_mark_1", /*red=*/false, [&](double s_m) {
+    // The knock comes at the end, with the claw up well before it.
+    constexpr double kClawUpByM = 4.0;
+    if (s_m < kClawUpByM) return;
     EXPECT_EQ(SuperCmd().goal(), SuperstructureGoal::MARK_PUNCH);
     EXPECT_EQ(SuperCmd().coral_cmd(), ManipulatorCmd::IDLE);
-    reach(x_m, kMarkYM, kStartYawRad);
-  }
+  });
+  EXPECT_EQ(SuperCmd().goal(), SuperstructureGoal::MARK_PUNCH);
+  reach(kMarkClearXM, kMarkYM, kStartYawRad);
   ASSERT_EQ(Phase(), autonomous::Phase::RUNNING);  // the claw comes down
   for (int i = 0; i < 15 && Phase() == autonomous::Phase::RUNNING; ++i) {
     EXPECT_EQ(SuperCmd().goal(), SuperstructureGoal::CORAL_GROUND_INTAKE);

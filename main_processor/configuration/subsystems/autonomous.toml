@@ -29,6 +29,9 @@ replan_step_rad = 0.10
 # up at L4, and the Coral missed the branch.
 xy_feedback_per_m_mps = 3.0
 yaw_feedback_per_rad_radps = 7.0
+# How far the chassis speed trails its command on a path, fitted to the simulated
+# drivetrain. Without it a path ran 5 cm past its end. Measure it on the real robot.
+velocity_lag_compensation_s = 0.03
 autonomous_period_us = 15000000
 start_pose_tolerance_m = 0.50
 start_heading_tolerance_rad = 0.35
@@ -40,6 +43,21 @@ release_level_s = 0.1
 spinup_timeout_s = 3.5
 collect_timeout_s = 4.5
 drive_timeout_s = 10.0
+
+# The long drives, drawn and timed in Studio Auto (tools/studio_auto.sh) for Blue, like
+# the poses. Their event markers move the arm on the way. Each keeps the bumpers 0.2 m
+# from the Reef as it rounds the corner, and:
+# - reef_a_*: starts straight back, for a raised claw dragged sideways hooks on the
+#   branches.
+# - reef_a_to_station: squares up to Tag 12's Station before its wall. Sliding along
+#   the wall instead, the bumper stuck 3 cm to one side in 1 run in 15. It ends 0.02 m
+#   off the wall: 2910's station pose lines the claw up with the chute only this close.
+# - station_to_reef_b, reef_a_to_mark_1: raise the claw once past the Reef's corner.
+[trajectories]
+reef_a_to_station = "../trajectories/reef_a_to_station.path.json"
+station_to_reef_b = "../trajectories/station_to_reef_b.path.json"
+reef_a_to_mark_1 = "../trajectories/reef_a_to_mark_1.path.json"
+algae_to_processor = "../trajectories/algae_to_processor.path.json"
 
 # Waypoints for Blue (auto-mirrored 180 deg for Red Alliance).
 [subsystem.pose.taxi_target]
@@ -88,23 +106,9 @@ x_m = 2.5741
 y_m = -0.1643
 yaw_rad = 0.0
 
-# Clear of the Blue Reef's corner on the Processor side by > 0.20 m, outbound and
-# returning.
-[subsystem.pose.reef_south_bypass]
-x_m = 2.7241
-y_m = 1.6759
-yaw_rad = 0.942478
-
-# Blue Coral Station, Tag 12: facing into the chute, bumper 0.02 m off the wall.
-# 2910's station pose lines the claw up with the chute only this close.
-[subsystem.pose.coral_station_12]
-x_m = 7.6761
-y_m = 3.0308
-yaw_rad = 0.942478
-
 # The same face carries a low (L2) Algae. 2910's standoffs from the tag: 30 in to
-# raise the arm and 50 in backed out; 21 in to take the Algae, not 18, which
-# is caught before the robot gets there.
+# raise the arm; 21 in to take the Algae, not 18, which is caught before the robot
+# gets there.
 [subsystem.pose.reef_algae_f3_approach]
 x_m = 2.6913
 y_m = 0.0
@@ -115,23 +119,7 @@ x_m = 2.9199
 y_m = 0.0
 yaw_rad = 0.0
 
-[subsystem.pose.reef_algae_backoff]
-x_m = 2.1833
-y_m = 0.0
-yaw_rad = 0.0
-
-# Blue Processor, Tag 16, in the y = +4.026 m wall; opening z in
-# [0.051, 0.686] m.
-[subsystem.pose.processor_approach]
-x_m = 2.7866
-y_m = 2.8759
-yaw_rad = 1.570796
-
-[subsystem.pose.processor_score]
-x_m = 2.7866
-y_m = 3.5259
-yaw_rad = 1.570796
-
+# Blue Processor, Tag 16, in the y = +4.026 m wall.
 [subsystem.pose.processor_backoff]
 x_m = 2.7866
 y_m = 2.8759
@@ -143,11 +131,6 @@ yaw_rad = 1.570796
 # that lands on the Coral while it still leans, about half the time, and it seats under
 # the claw's guides. Here the robot backs off for it to fall flat, lowers the claw
 # behind it, and drives in at 2910's 5 ft/s, fast enough to knock the Algae clear.
-[subsystem.pose.mark_1_punch]
-x_m = 6.9549
-y_m = 1.8288
-yaw_rad = 0.0
-
 [subsystem.pose.mark_1_clear]
 x_m = 6.7549
 y_m = 1.8288
@@ -207,8 +190,7 @@ steps = [
   "do stow",
 ]
 
-# Ends clear of the Reef with the arm up: that takes the 15 s, and a stow after it
-# would be cut off half way. The driver's idle goal stows the arm.
+# Ends clear of the Reef with the arm up; the driver's idle goal stows it.
 [subsystem.routine.reef_coral_cycle]
 start_x_m = 1.6241
 start_y_m = 0.0
@@ -218,12 +200,9 @@ steps = [
   "do settle_coral_l4",
   "deadline drive_to reef_l4_a & do prepare_coral_l4",
   "do score_coral_l4",
-  "deadline drive_to reef_backoff & do release_coral_l4",
-  "deadline drive_to reef_south_bypass & do hold_stow",
-  "deadline drive_to coral_station_12 & do prepare_coral_station",
+  "mpcc reef_a_to_station",
   "do intake_coral_station",
-  "deadline drive_to reef_south_bypass & do hold_stow",
-  "deadline drive_to reef_l4_b_approach & do prepare_coral_l4",
+  "mpcc station_to_reef_b",
   "do settle_coral_l4",
   "deadline drive_to reef_l4_b & do prepare_coral_l4",
   "do score_coral_l4",
@@ -247,9 +226,7 @@ steps = [
   "deadline drive_to reef_algae_f3_approach & do prepare_algae_l2",
   "do settle_algae_l2",
   "deadline do strip_algae_l2 & drive_to reef_algae_f3",
-  "deadline drive_to reef_algae_backoff & do hold_algae_l2",
-  "deadline drive_to processor_approach & do prepare_algae_processor",
-  "deadline drive_to processor_score & do prepare_algae_processor",
+  "mpcc algae_to_processor",
   "do score_algae_processor",
   "deadline drive_to processor_backoff & do hold_stow",
 ]
@@ -264,9 +241,7 @@ steps = [
   "do settle_coral_l4",
   "deadline drive_to reef_l4_a & do prepare_coral_l4",
   "do score_coral_l4",
-  "deadline drive_to reef_backoff & do release_coral_l4",
-  "deadline drive_to reef_south_bypass & do hold_stow",
-  "deadline drive_to mark_1_punch & do prepare_mark_punch",
+  "mpcc reef_a_to_mark_1",
   "deadline drive_to mark_1_clear & do prepare_mark_punch",
   "deadline wait 0.2 & do prepare_coral_ground",
   "deadline do intake_coral_ground & drive_to mark_1_collect",

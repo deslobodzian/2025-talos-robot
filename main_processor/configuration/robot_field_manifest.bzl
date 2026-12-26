@@ -26,6 +26,7 @@ NODES = [
 # Every file robot_field.toml reads besides itself.
 CONFIG_FILES = [
     "//main_processor/configuration:dashboard.toml",
+    "//main_processor/configuration:fields/reefscape_2025_keepouts.toml",
     "//main_processor/configuration:robot.toml",
     "//main_processor/configuration:subsystems/autonomous.toml",
     "//main_processor/configuration:subsystems/driver.toml",
@@ -41,4 +42,8 @@ CONFIG_FILES = [
     "//main_processor/configuration:subsystems/vision.toml",
     "//main_processor/configuration:subsystems/world.toml",
     "//main_processor/configuration:subsystems/wrist.toml",
+    "//main_processor/configuration:trajectories/algae_to_processor.path.json",
+    "//main_processor/configuration:trajectories/reef_a_to_mark_1.path.json",
+    "//main_processor/configuration:trajectories/reef_a_to_station.path.json",
+    "//main_processor/configuration:trajectories/station_to_reef_b.path.json",
 ]

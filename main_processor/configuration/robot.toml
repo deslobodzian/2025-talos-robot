@@ -23,6 +23,7 @@ test = []
 [field]
 length_m = 17.548
 width_m = 8.052
+keepouts = "fields/reefscape_2025_keepouts.toml"
 
 # Chassis and battery parameters for Studio Auto path timing and `--sim`
 # physics (matching mujoco/robot_params.toml: 56.0 kg / mu 1.2).

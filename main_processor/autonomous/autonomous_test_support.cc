@@ -1,6 +1,11 @@
 #include "autonomous/autonomous_test_support.h"
 
+#include <algorithm>
+#include <cmath>
+
 #include "drivetrain/topics.h"
+#include "frc/trajectory/spatial_path.h"
+#include "talOS/configuration/config_parser.h"
 
 namespace autonomous {
 namespace {
@@ -97,6 +102,31 @@ void AutonomousTest::StartPose(bool red, double yaw_offset) {
     Pose(-kStartXM, -kStartYM, kStartYawRad - std::numbers::pi + yaw_offset);
   } else {
     Pose(kStartXM, kStartYM, kStartYawRad + yaw_offset);
+  }
+}
+
+void AutonomousTest::FollowPath(const std::string& name, bool red,
+                                const std::function<void(double s_m)>& at) {
+  constexpr double kStepM = 0.05;
+  constexpr int kMaxSettleTicks = 10;
+  const auto config =
+      talos::config::ParseRobotConfig(Runfile("TALOS_TEST_CONFIG"));
+  const auto loaded = frc::trajectory::LoadSpatialPathFile(
+      config.trajectories.at("autonomous").at(name));
+  ASSERT_TRUE(loaded.ok()) << loaded.error;
+  const double length_m = loaded.path.total_length_m();
+  const int ticks = static_cast<int>(std::ceil(length_m / kStepM));
+  for (int i = 0; i < ticks + kMaxSettleTicks; ++i) {
+    if (Phase() != autonomous::Phase::DRIVE) return;
+    const double s_m = std::min(i * kStepM, length_m);
+    const auto p = loaded.path.sample(s_m);
+    if (red) {
+      Pose(-p.x_m, -p.y_m, p.heading_rad - std::numbers::pi);
+    } else {
+      Pose(p.x_m, p.y_m, p.heading_rad);
+    }
+    sim.step(20ms);
+    if (at && Phase() == autonomous::Phase::DRIVE) at(s_m);
   }
 }
 
