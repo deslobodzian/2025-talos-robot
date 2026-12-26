@@ -4,6 +4,7 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <cmath>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -30,6 +31,7 @@ constexpr RectangularFootprint kBumpers{.length_m = 0.85344,
                                         .width_m = 0.80264};
 // Scoring at L4 puts the bumpers 0.12 m from the Reef's face.
 constexpr double kMinReefClearanceM = 0.10;
+constexpr double kMaxCurvatureRadPerM = 4.5;
 constexpr double kStructureToleranceM = 0.001;
 constexpr std::string_view kReefSuffix = "_reef";
 constexpr double kTagSizeM = 0.1651;
@@ -131,6 +133,29 @@ TEST(TrajectoriesTest, PathsDoNotPenetrateAnyKeepoutOrPerimeter) {
             << sample.structure_name << " at (" << sample.pose.x_m << ", "
             << sample.pose.y_m << ")";
       }
+    }
+  }
+}
+
+// REQ-R4, REQ-DEV-57: every autonomous path is configured and free of hairpin
+// curvature spikes (> 4.5 rad/m).
+TEST(TrajectoriesTest, AllAutonomousPathsArePresentAndSmooth) {
+  const auto config = ParseRobotConfig(kConfig);
+  const auto paths = config.trajectories.find("autonomous");
+  ASSERT_NE(paths, config.trajectories.end());
+  for (const char* expected :
+       {"algae_to_processor", "mark_1_to_reef_kl", "reef_a_to_algae_f3",
+        "reef_a_to_mark_1", "reef_a_to_station", "station_to_reef_b"}) {
+    EXPECT_TRUE(paths->second.contains(expected)) << "missing path " << expected;
+  }
+  for (const auto& [name, file] : paths->second) {
+    SCOPED_TRACE(name);
+    const auto loaded = LoadSpatialPathFile(file);
+    ASSERT_TRUE(loaded.ok()) << loaded.error;
+    for (const auto& sample : loaded.path.samples()) {
+      EXPECT_LE(std::abs(sample.curvature_radpm), kMaxCurvatureRadPerM)
+          << "s=" << sample.s_m << " m at (" << sample.x_m << ", " << sample.y_m
+          << ")";
     }
   }
 }

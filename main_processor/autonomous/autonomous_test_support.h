@@ -41,7 +41,11 @@ inline constexpr double kProcessorXM = 2.7866;
 inline constexpr double kProcessorApproachYM = 2.8759;
 inline constexpr double kProcessorScoreYM = 3.5259;
 inline constexpr double kProcessorYawRad = std::numbers::pi / 2.0;
+inline constexpr std::chrono::milliseconds kAutoPeriod{5};
+inline constexpr std::chrono::milliseconds kDsPeriod{20};
 inline constexpr std::chrono::milliseconds kDefaultEjectDuration{450};
+inline constexpr std::chrono::milliseconds kDefaultEjectTail{100};
+inline constexpr std::chrono::milliseconds kDefaultProcessorEjectTail{260};
 
 std::string Runfile(const char* env);
 

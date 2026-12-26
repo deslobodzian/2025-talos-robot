@@ -63,7 +63,7 @@ void AutonomousTest::Mode(unsigned flags, bool red) {
   packet.fms.alliance = red ? ds::Alliance::kRed : ds::Alliance::kBlue;
   packet.fms.match_number = match_number_;
   hw.set_driver_station(packet);
-  sim.step(20ms);
+  sim.step(kDsPeriod);
 }
 
 void AutonomousTest::Pov(int angle, unsigned flags) {
@@ -73,7 +73,7 @@ void AutonomousTest::Pov(int angle, unsigned flags) {
   packet.joysticks[0].pov_count = 1;
   packet.joysticks[0].povs[0] = static_cast<std::int16_t>(angle);
   hw.set_driver_station(packet);
-  sim.step(20ms);
+  sim.step(kDsPeriod);
 }
 
 std::uint8_t AutonomousTest::Routine() {
@@ -109,7 +109,7 @@ void AutonomousTest::StartPose(bool red, double yaw_offset) {
 void AutonomousTest::FollowPath(const std::string& name, bool red,
                                 const std::function<void(double s_m)>& at) {
   constexpr double kStepM = 0.05;
-  constexpr int kMaxSettleTicks = 10;
+  constexpr int kMaxSettleTicks = 20;
   const auto config =
       talos::config::ParseRobotConfig(Runfile("TALOS_TEST_CONFIG"));
   const auto loaded = frc::trajectory::LoadSpatialPathFile(
@@ -128,7 +128,7 @@ void AutonomousTest::FollowPath(const std::string& name, bool red,
     } else {
       Pose(p.x_m, p.y_m, p.heading_rad);
     }
-    sim.step(20ms);
+    sim.step(kAutoPeriod);
     if (StepIndex() != start_step || Phase() != autonomous::Phase::DRIVE) {
       advanced = true;
       break;
@@ -190,7 +190,7 @@ void Life::Mode(unsigned flags, std::uint16_t match_number, bool red) {
   packet.fms.alliance = red ? ds::Alliance::kRed : ds::Alliance::kBlue;
   packet.fms.match_number = match_number;
   hw_.set_driver_station(packet);
-  sim_.step(20ms);
+  sim_.step(kDsPeriod);
 }
 
 void Life::Step(talos::Duration dt) { sim_.step(dt); }

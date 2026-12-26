@@ -7,16 +7,19 @@
   "default_max_accel_mps2": 6.5,
   "waypoints": [
     {"x_m": 2.9072, "y_m": 0.1643, "yaw_rad": 0, "tangent_rad": 3.1416, "stop": true},
-    {"x_m": 2.44, "y_m": 0.15, "yaw_rad": 0, "tangent_rad": 2.51},
-    {"x_m": 3.19, "y_m": 1.45, "yaw_rad": 0, "tangent_rad": 0.47},
-    {"x_m": 4.47, "y_m": 1.72, "yaw_rad": 0},
-    {"x_m": 6.9549, "y_m": 1.8288, "yaw_rad": 0, "tangent_rad": 0, "stop": true}
+    {"x_m": 2.15, "y_m": 0.52, "yaw_rad": 0, "tangent_rad": 1.75},
+    {"x_m": 3.19, "y_m": 1.45, "yaw_rad": 0, "tangent_rad": 0.45},
+    {"x_m": 4.60, "y_m": 1.78, "yaw_rad": 0},
+    {"x_m": 5.80, "y_m": 1.8288, "yaw_rad": 0, "tangent_rad": 0, "corridor_m": 0.03},
+    {"x_m": 6.9549, "y_m": 1.8288, "yaw_rad": 0, "corridor_m": 0.03, "stop": true},
+    {"x_m": 6.7549, "y_m": 1.8288, "yaw_rad": 0, "corridor_m": 0.03, "stop": true}
   ],
   "zones": [],
   "obstacles": [],
   "events": [
     {"name": "eject", "s_m": 0, "action": "release_coral_l4"},
     {"name": "stow", "s_m": 0.3, "action": "hold_stow"},
-    {"name": "claw_up", "s_m": 2.78, "action": "prepare_mark_punch"}
+    {"name": "claw_up", "s_m": 3.0, "action": "prepare_mark_punch"},
+    {"name": "ground", "s_m": 6.22, "action": "prepare_coral_ground"}
   ]
 }

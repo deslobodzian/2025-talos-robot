@@ -38,19 +38,24 @@ void RegisterPrepareAction(frc::autonomous::ActionRegistry& registry,
 void RegisterScoreAction(frc::autonomous::ActionRegistry& registry,
                          RobotContext& robot, std::string_view name,
                          std::string_view summary, SuperstructureGoal goal,
-                         ManipulatorCmd coral_cmd, ManipulatorCmd algae_cmd) {
+                         ManipulatorCmd coral_cmd, ManipulatorCmd algae_cmd,
+                         bool require_level = true, bool is_processor = false) {
   // Do not reset the eject timer in Start or Cancel so a disable or restart
   // mid-eject preserves accumulated eject time (REQ-SAFE-33).
+  const bool check_coral = coral_cmd == ManipulatorCmd::EJECT;
+  const bool check_algae = algae_cmd == ManipulatorCmd::EJECT;
   const ActionId id = registry.RegisterFn(
       name, summary, nullptr,
-      [&robot, goal, coral_cmd, algae_cmd](const ActionContext& ctx) {
-        if (robot.eject_completed()) {
+      [&robot, goal, coral_cmd, algae_cmd, require_level, is_processor,
+       check_coral, check_algae](const ActionContext& ctx) {
+        if (robot.eject_completed(is_processor)) {
           robot.reset_eject_timer();
           robot.command_superstructure(goal, ManipulatorCmd::IDLE,
                                        ManipulatorCmd::IDLE);
           return ActionStatus::kSucceeded;
         }
-        if (!robot.superstructure_at_goal(goal) || !robot.level_for_release()) {
+        if (!robot.superstructure_at_goal(goal) ||
+            (require_level && !robot.level_for_release())) {
           ctx.SetPhaseTag(static_cast<std::uint8_t>(Phase::SPINUP));
           robot.command_superstructure(goal, ManipulatorCmd::IDLE,
                                        ManipulatorCmd::IDLE);
@@ -58,7 +63,9 @@ void RegisterScoreAction(frc::autonomous::ActionRegistry& registry,
         }
         ctx.SetPhaseTag(static_cast<std::uint8_t>(Phase::FEED));
         robot.command_superstructure(goal, coral_cmd, algae_cmd);
-        robot.mark_ejecting(ctx.now);
+        const bool piece_present = (check_coral && robot.has_coral()) ||
+                                   (check_algae && robot.has_algae());
+        robot.mark_ejecting(ctx.now, piece_present);
         return ActionStatus::kRunning;
       },
       [&robot](const ActionContext&) { robot.release_superstructure(); },
@@ -273,7 +280,8 @@ void RegisterRobotActions(frc::autonomous::ActionRegistry& registry,
   RegisterScoreAction(registry, robot, "score_algae_processor",
                       "Settle at ALGAE_PROCESSOR and eject Algae",
                       SuperstructureGoal::ALGAE_PROCESSOR, ManipulatorCmd::IDLE,
-                      ManipulatorCmd::EJECT);
+                      ManipulatorCmd::EJECT, /*require_level=*/false,
+                      /*is_processor=*/true);
   RegisterScoreAction(registry, robot, "score_algae_barge",
                       "Settle at ALGAE_BARGE and eject Algae",
                       SuperstructureGoal::ALGAE_BARGE, ManipulatorCmd::IDLE,

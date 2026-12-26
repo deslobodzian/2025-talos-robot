@@ -1,0 +1,19 @@
+{
+  "version": 2,
+  "name": "mark_1_to_reef_kl",
+  "sample_spacing_m": 0.05,
+  "default_corridor_m": 0.10,
+  "default_max_speed_mps": 4,
+  "default_max_accel_mps2": 6.5,
+  "waypoints": [
+    {"x_m": 7.7049, "y_m": 1.8288, "yaw_rad": 0, "tangent_rad": 3.1416, "stop": true},
+    {"x_m": 7.2000, "y_m": 1.8288, "yaw_rad": 0, "tangent_rad": 3.1416},
+    {"x_m": 5.2829, "y_m": 1.3996, "yaw_rad": -2.0944, "stop": true}
+  ],
+  "zones": [],
+  "obstacles": [],
+  "events": [
+    {"name": "hold", "s_m": 0, "action": "hold_coral_ground"},
+    {"name": "raise", "s_m": 0.505, "action": "prepare_coral_l4"}
+  ]
+}

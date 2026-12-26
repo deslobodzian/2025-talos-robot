@@ -245,7 +245,7 @@ talos_mujoco_stepped_sim(
 )
 
 # component (REQ-R2, REQ-R3, REQ-R4): every scoring routine on the stepped
-# simulator, 15 runs of 7 to 18 simulated seconds.
+# simulator, 27 runs of 7 to 18 simulated seconds.
 py_test(
     name = "stepped_sim_test",
     size = "medium",

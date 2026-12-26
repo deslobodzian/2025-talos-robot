@@ -43,6 +43,8 @@ CONFIG_FILES = [
     "//main_processor/configuration:subsystems/world.toml",
     "//main_processor/configuration:subsystems/wrist.toml",
     "//main_processor/configuration:trajectories/algae_to_processor.path.json",
+    "//main_processor/configuration:trajectories/mark_1_to_reef_kl.path.json",
+    "//main_processor/configuration:trajectories/reef_a_to_algae_f3.path.json",
     "//main_processor/configuration:trajectories/reef_a_to_mark_1.path.json",
     "//main_processor/configuration:trajectories/reef_a_to_station.path.json",
     "//main_processor/configuration:trajectories/station_to_reef_b.path.json",
