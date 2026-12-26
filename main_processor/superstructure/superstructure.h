@@ -103,6 +103,9 @@ class Superstructure {
   // Shoulder angle kept while the extension retracts.
   std::optional<double> shoulder_hold_rad_{};
   std::optional<double> algae_wrist_hold_rad_{};
+  // Slew-limited acceleration ceiling published on `/superstructure/state`.
+  std::optional<double> smoothed_stable_accel_mps2_{};
+  std::optional<std::uint64_t> last_balance_time_ns_{};
 
   PoseSetpoint stow_pose_{};
   PoseSetpoint coral_ground_intake_pose_{};

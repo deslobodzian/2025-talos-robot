@@ -26,10 +26,14 @@ width_m = 8.052
 keepouts = "fields/reefscape_2025_keepouts.toml"
 
 # Chassis and battery parameters for Studio Auto path timing and `--sim`
-# physics (matching mujoco/robot_params.toml: 56.0 kg / mu 1.2).
+# physics (matching mujoco/robot_params.toml & robot.xml: 56.0 kg, mu 1.2,
+# yaw Iz ~6.14 kg*m^2 stowed [5.83..6.89 across poses], nominal transit CoM
+# height 0.26 m [0.192 m stowed, 0.269 m hold_coral, 0.389 m L4]).
 [simulation.chassis]
 mass_kg = 56.0
+moment_of_inertia_kg_m2 = 6.14
 traction_coefficient = 1.2
+cg_height_m = 0.26
 
 [simulation.battery]
 nominal_voltage_v = 12.8
