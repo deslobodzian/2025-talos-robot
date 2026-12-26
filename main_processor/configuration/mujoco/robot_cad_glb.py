@@ -7,7 +7,7 @@ that moves it. It is for looking at only: the physics is `robot.xml`.
 
 The export is some 400 MB and not kept here, so this is run by hand, outside Bazel:
 
-    pip install numpy fast-simplification
+    pip install numpy meshoptimizer
     M=main_processor/configuration/mujoco
     python3 $M/robot_cad_glb.py --cad 2025_2910_Singleton.glb \\
         --robot $M/robot.glb --parameters $M/robot_params.toml \\
@@ -30,7 +30,7 @@ import re
 import struct
 import tomllib
 
-import fast_simplification
+import meshoptimizer
 import numpy as np
 
 _GLB_MAGIC = b"glTF"
@@ -40,28 +40,38 @@ _CHUNK_BIN = b"BIN\0"
 _TRIANGLES = 4
 _ARRAY_BUFFER = 34962
 _ELEMENT_ARRAY_BUFFER = 34963
+_BYTE = 5120
 _UNSIGNED_SHORT = 5123
 _UNSIGNED_INT = 5125
 _DTYPES = {5121: "u1", 5123: "<u2", 5125: "<u4", 5126: "<f4"}
 _WIDTHS = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4}
 _UINT16_MAX = 65535
+_INT8_MAX = 127
 _DEFAULT_COLOUR = (1.0, 1.0, 1.0, 1.0)
 
-# Parts too small to see at Studio's viewing distance, by their longest side.
+# Parts too small to see at Studio's viewing distance, by their longest side, and
+# those that are no part of the robot.
 _MIN_PART_M = 0.012
 _HARDWARE = re.compile(
-    r"screw|bolt|\bnut\b|washer|rivet|shim|\bpca\b|91251a|91255a|97763a|90377a|9(0|1|2|3|4|5|6|7|8)\d{3}a\d{3}",
+    r"origin cube|screw|bolt|\bnut\b|washer|rivet|shim|\bpca\b|91251a|91255a|97763a|90377a|9(0|1|2|3|4|5|6|7|8)\d{3}a\d{3}",
     re.IGNORECASE,
 )
-# Triangles a part may keep: a floor, and more for more surface.
-_MIN_TRIANGLES = 60
-_TRIANGLES_PER_M2 = 12000.0
-_MAX_TRIANGLES = 3000
-# Vertices closer than this are one. The first only mends the export's split edges.
-# The coarser ones are for parts made of many loose shells, motors above all, which
-# do not simplify any further until those have merged.
-_WELDS_M = (1e-5, 5e-4, 1e-3, 2e-3, 4e-3)
-_CLOSE_ENOUGH = 1.3
+# How far a simplified surface may stray from the CAD's. Wheels and gears are what one
+# looks at, and their round outlines show it first.
+_ROUND = re.compile(r"wheel|tread|gear|pulley|sprocket", re.IGNORECASE)
+_ROUND_ERROR_M = 1e-4
+_ERROR_M = 5e-4
+# Motors and electronics carry engraving and insides that cost more than every wheel
+# together: past this many triangles a part gives up accuracy, step by step.
+_MAX_TRIANGLES = 4000
+_COARSER = 2.0
+_COARSEST_ERROR_M = 4e-3
+# Points closer than this are one, which mends the export's split edges.
+_WELD_M = 1e-5
+# A corner takes the CAD's normal there that is nearest its new face's, if within
+# 60 deg; else the face's own.
+_MIN_NORMAL_COS = 0.5
+_NORMAL_STEPS = 127
 _MIN_SPAN_M = 1e-5
 
 # The CAD's x is lateral, its -y forward and its z up.
@@ -117,21 +127,25 @@ class Glb:
 
     def triangles(
         self, mesh: int
-    ) -> list[tuple[np.ndarray, np.ndarray, tuple[float, ...]]]:
-        """A mesh's (vertices, faces, colour), one of each colour.
+    ) -> list[tuple[np.ndarray, np.ndarray, np.ndarray, tuple[float, ...]]]:
+        """A mesh's (vertices, normals, faces, colour), one of each colour.
 
         The export has every face of a solid as a primitive of its own.
         """
         groups: dict = {}
-        for vertices, faces, colour in self._primitives(mesh):
-            points, kept = groups.setdefault(colour, ([], []))
+        for vertices, normals, faces, colour in self._primitives(mesh):
+            points, facing, kept = groups.setdefault(colour, ([], [], []))
             kept.append(faces + sum(len(v) for v in points))
             points.append(vertices)
-        return [(np.vstack(v), np.vstack(f), c) for c, (v, f) in groups.items()]
+            facing.append(normals)
+        return [
+            (np.vstack(v), np.vstack(n), np.vstack(f), c)
+            for c, (v, n, f) in groups.items()
+        ]
 
     def _primitives(
         self, mesh: int
-    ) -> Iterator[tuple[np.ndarray, np.ndarray, tuple[float, ...]]]:
+    ) -> Iterator[tuple[np.ndarray, np.ndarray, np.ndarray, tuple[float, ...]]]:
         for primitive in self.json["meshes"][mesh]["primitives"]:
             if primitive.get("mode", _TRIANGLES) != _TRIANGLES:
                 continue
@@ -148,6 +162,7 @@ class Glb:
                 colour = tuple(pbr.get("baseColorFactor", _DEFAULT_COLOUR))
             yield (
                 vertices.astype(np.float64),
+                self.accessor(primitive["attributes"]["NORMAL"]).astype(np.float64),
                 faces.reshape(-1, 3).astype(np.int64),
                 colour,
             )
@@ -267,7 +282,7 @@ class Dresser:
         return next(p for p in self.parts if p.name == name)
 
     def _points(self, part: Part) -> np.ndarray:
-        points = np.vstack([v for v, _, _ in self._cad.triangles(part.mesh)])
+        points = np.vstack([v for v, _, _, _ in self._cad.triangles(part.mesh)])
         return points @ part.to_robot[:3, :3].T + part.to_robot[:3, 3]
 
     def _centre(self, part: Part) -> np.ndarray:
@@ -339,42 +354,78 @@ class Dresser:
         return math.atan2(axis[0], axis[2]) if axis[2] > 0 else math.atan2(-axis[0], -axis[2])
 
 
-def _welded(
-    vertices: np.ndarray, faces: np.ndarray, weld_m: float
-) -> tuple[np.ndarray, np.ndarray]:
-    keys, inverse = np.unique(
-        np.round(vertices / weld_m).astype(np.int64), axis=0, return_inverse=True
+def _rows(keys: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    unique, first, inverse = np.unique(
+        keys, axis=0, return_index=True, return_inverse=True
     )
-    faces = inverse.reshape(-1)[faces]
-    faces = faces[
-        (faces[:, 0] != faces[:, 1])
-        & (faces[:, 1] != faces[:, 2])
-        & (faces[:, 0] != faces[:, 2])
-    ]
-    _, first = np.unique(np.sort(faces, axis=1), axis=0, return_index=True)
-    return keys * weld_m, faces[first]
+    return unique, first, inverse.reshape(-1)
+
+
+def _face_normals(points: np.ndarray, faces: np.ndarray) -> np.ndarray:
+    a, b, c = (points[faces[:, i]] for i in range(3))
+    normals = np.cross(b - a, c - a)
+    length = np.linalg.norm(normals, axis=1, keepdims=True)
+    return normals / np.maximum(length, np.finfo(float).tiny)
+
+
+def _corner_normals(
+    points: np.ndarray, faces: np.ndarray, at: np.ndarray, normals: np.ndarray
+) -> np.ndarray:
+    """A normal for each corner of `faces`, from the CAD's `normals` at points `at`."""
+    own = np.repeat(_face_normals(points, faces), 3, axis=0)
+    order = np.argsort(at, kind="stable")
+    at, normals = at[order], normals[order]
+    corner = faces.reshape(-1)
+    first = np.searchsorted(at, corner, side="left")
+    count = np.searchsorted(at, corner, side="right") - first
+    best, chosen = np.full(len(corner), _MIN_NORMAL_COS), own.copy()
+    for i in range(int(count.max())):
+        live = np.flatnonzero(count > i)
+        candidate = normals[first[live] + i]
+        # The export's faces are wound either way; its normals are not to be trusted
+        # more than that.
+        fit = np.einsum("ij,ij->i", candidate, own[live])
+        better = np.abs(fit) > best[live]
+        best[live[better]] = np.abs(fit)[better]
+        chosen[live[better]] = candidate[better] * np.sign(fit[better])[:, None]
+    return chosen
 
 
 def _simplified(
-    vertices: np.ndarray, faces: np.ndarray
-) -> tuple[np.ndarray, np.ndarray]:
-    """The same shape in about as many triangles as its surface deserves."""
-    a, b, c = (vertices[faces[:, i]] for i in range(3))
-    area_m2 = 0.5 * float(np.linalg.norm(np.cross(b - a, c - a), axis=1).sum())
-    target = int(np.clip(_TRIANGLES_PER_M2 * area_m2, _MIN_TRIANGLES, _MAX_TRIANGLES))
-    points, kept = vertices, faces
-    for weld_m in _WELDS_M:
-        points, kept = _welded(points, kept, weld_m)
-        if len(kept) <= target:
-            break
-        points, kept = fast_simplification.simplify(
-            points.astype(np.float32), kept.astype(np.int32), 1.0 - target / len(kept)
+    vertices: np.ndarray, normals: np.ndarray, faces: np.ndarray, error_m: float
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """The same shape to within `error_m`, with the CAD's own normals."""
+    keys, _, at = _rows(np.round(vertices / _WELD_M).astype(np.int64))
+    points, kept = keys * _WELD_M, at[faces]
+    kept = kept[
+        (kept[:, 0] != kept[:, 1])
+        & (kept[:, 1] != kept[:, 2])
+        & (kept[:, 0] != kept[:, 2])
+    ]
+    if not len(kept):
+        return points[:0], normals[:0], kept
+    indices = np.zeros(kept.size, dtype=np.uint32)
+    while True:
+        count = meshoptimizer.simplify(
+            indices,
+            kept.astype(np.uint32).reshape(-1),
+            points.astype(np.float32),
+            target_index_count=0,
+            target_error=error_m,
+            options=meshoptimizer.SIMPLIFY_ERROR_ABSOLUTE
+            | meshoptimizer.SIMPLIFY_PRUNE,
         )
-        points, kept = points.astype(np.float64), kept.astype(np.int64)
-        if len(kept) <= _CLOSE_ENOUGH * target:
+        if count <= 3 * _MAX_TRIANGLES or error_m * _COARSER > _COARSEST_ERROR_M:
             break
-    used, faces = np.unique(kept, return_inverse=True)
-    return points[used], faces.reshape(-1, 3)
+        error_m *= _COARSER
+    faces = indices[:count].reshape(-1, 3).astype(np.int64)
+    if not len(faces):
+        return points[:0], normals[:0], faces
+    facing = _corner_normals(points, faces, at, normals)
+    corner = faces.reshape(-1)
+    steps = np.round(facing * _NORMAL_STEPS).astype(np.int64)
+    _, first, inverse = _rows(np.column_stack([corner, steps]))
+    return points[corner[first]], facing[first], inverse.reshape(-1, 3)
 
 
 def _linear(colour: tuple[float, ...]) -> list[float]:
@@ -423,6 +474,21 @@ class Writer:
         )
         return len(self.accessors) - 1
 
+    def normals(self, normals: np.ndarray) -> int:
+        """Unit normals in 1/127ths, padded to 4 bytes."""
+        padded = np.zeros((len(normals), 4), dtype="i1")
+        padded[:, :3] = np.round(normals * _INT8_MAX)
+        self.accessors.append(
+            {
+                "bufferView": self._add(padded, _ARRAY_BUFFER, 4),
+                "componentType": _BYTE,
+                "normalized": True,
+                "count": len(normals),
+                "type": "VEC3",
+            }
+        )
+        return len(self.accessors) - 1
+
     def indices(self, faces: np.ndarray, vertex_count: int) -> int:
         small = vertex_count < _UINT16_MAX
         flat = faces.reshape(-1).astype("<u2" if small else "<u4")
@@ -439,7 +505,7 @@ class Writer:
 
 def dress(cad: Glb, robot: Glb, parameters: dict) -> bytes:
     dresser = Dresser(cad, robot, parameters)
-    # joint -> colour -> [(vertices, faces)]
+    # joint -> colour -> [(vertices, normals, faces)]
     bodies: dict = collections.defaultdict(lambda: collections.defaultdict(list))
     for part in dresser.parts:
         if _HARDWARE.search(part.name):
@@ -450,11 +516,18 @@ def dress(cad: Glb, robot: Glb, parameters: dict) -> bytes:
         joint, placement = dresser.place(part)
         matrix = placement @ part.to_robot
         matrix = _shift(-dresser.origins.get(joint, np.zeros(3))) @ matrix
-        for vertices, faces, colour in cad.triangles(part.mesh):
-            points, kept = _simplified(vertices, faces)
+        scale = float(np.linalg.norm(part.to_robot[:3, 0]))
+        error_m = _ROUND_ERROR_M if _ROUND.search(part.name) else _ERROR_M
+        for vertices, normals, faces, colour in cad.triangles(part.mesh):
+            points, facing, kept = _simplified(
+                vertices, normals, faces, error_m / scale
+            )
             if len(kept):
                 points = points @ matrix[:3, :3].T + matrix[:3, 3]
-                bodies[joint][colour].append((points, kept))
+                facing = facing @ matrix[:3, :3].T
+                length = np.linalg.norm(facing, axis=1, keepdims=True)
+                facing = facing / np.maximum(length, _MIN_SPAN_M)
+                bodies[joint][colour].append((points, facing, kept))
 
     writer = Writer()
     materials: list[dict] = []
@@ -468,9 +541,10 @@ def dress(cad: Glb, robot: Glb, parameters: dict) -> bytes:
         colours = bodies.pop(joint, None)
         if not colours:
             return None
-        everything = np.vstack([v for group in colours.values() for v, _ in group])
+        everything = np.vstack([v for group in colours.values() for v, _, _ in group])
         low = everything.min(axis=0)
-        span = np.maximum(everything.max(axis=0) - low, _MIN_SPAN_M)
+        # The same along every axis, or it would turn the normals.
+        span = max(float(np.ptp(everything, axis=0).max()), _MIN_SPAN_M)
         primitives = []
         for colour in sorted(colours):
             if colour not in material_of:
@@ -485,16 +559,20 @@ def dress(cad: Glb, robot: Glb, parameters: dict) -> bytes:
                         },
                     }
                 )
-            points, faces, base = [], [], 0
-            for vertices, kept in colours[colour]:
+            points, facing, faces, base = [], [], [], 0
+            for vertices, normals, kept in colours[colour]:
                 points.append(vertices)
+                facing.append(normals)
                 faces.append(kept + base)
                 base += len(vertices)
             grid = np.round((np.vstack(points) - low) / span * _UINT16_MAX)
             triangles = np.vstack(faces)
             primitives.append(
                 {
-                    "attributes": {"POSITION": writer.positions(grid.astype("<u2"))},
+                    "attributes": {
+                        "POSITION": writer.positions(grid.astype("<u2")),
+                        "NORMAL": writer.normals(np.vstack(facing)),
+                    },
                     "indices": writer.indices(triangles, len(grid)),
                     "material": material_of[colour],
                 }
@@ -506,7 +584,7 @@ def dress(cad: Glb, robot: Glb, parameters: dict) -> bytes:
                 "name": name,
                 "mesh": len(meshes) - 1,
                 "translation": low.tolist(),
-                "scale": span.tolist(),
+                "scale": [span, span, span],
             }
         )
         return len(nodes) - 1

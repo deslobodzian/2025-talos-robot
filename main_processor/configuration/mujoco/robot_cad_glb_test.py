@@ -58,6 +58,13 @@ class RobotCadGlbTest(unittest.TestCase):
             with self.subTest(joint=node["name"]):
                 self.assertTrue(any("mesh" in nodes[c] for c in node["children"]))
 
+    def test_every_surface_has_normals(self) -> None:
+        # Without them Studio shades each triangle flat, and wheels look faceted.
+        for mesh in _document("robot_cad.glb")["meshes"]:
+            for primitive in mesh["primitives"]:
+                with self.subTest(mesh=mesh["name"]):
+                    self.assertIn("NORMAL", primitive["attributes"])
+
 
 if __name__ == "__main__":
     unittest.main()
