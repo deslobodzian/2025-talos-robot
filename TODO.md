@@ -23,12 +23,6 @@ BACK poses, used to score without turning round.
 Close when: the BACK poses are in `superstructure.toml` and
 `full_game_test` scores L2 to L4 with them.
 
-**R25-9 — A Coral from the Station is sometimes seated askew.** About 1 in 30 of
-`reef_coral_cycle` runs then failed to release it at L4: the side wheels stalled. Not
-seen in the 12 runs since the un-jam, the robot's stop at the Reef and the human
-player's timing were corrected.
-Close when: 60 consecutive runs score both Corals.
-
 **R25-10 — `ground_coral_cycle` stops to lower the claw.** 2910 knock the Coral over
 and lower onto it without stopping. Here that traps a still-tipping Coral under the
 claw's guides about half the time, so the robot backs off 20 cm first.

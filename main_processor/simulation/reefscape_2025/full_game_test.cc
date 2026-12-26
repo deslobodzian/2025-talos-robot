@@ -368,6 +368,17 @@ class Spectre {
     placer_.Move(coral(), pos, axis);
   }
   // Turns the preloaded Coral about its own axis, where it lies.
+  // `pos` and `axis` in the wrist's frame.
+  void PlaceCoralInClaw(const std::array<mjtNum, 3>& pos,
+                        const std::array<mjtNum, 3>& axis) {
+    const int wrist = Id(m(), mjOBJ_BODY, "wrist");
+    std::array<mjtNum, 3> world{};
+    std::array<mjtNum, 3> world_axis{};
+    mju_mulMatVec3(world.data(), d().xmat + 9 * wrist, pos.data());
+    mju_addTo3(world.data(), d().xpos + 3 * wrist);
+    mju_mulMatVec3(world_axis.data(), d().xmat + 9 * wrist, axis.data());
+    PlaceCoral(world, world_axis);
+  }
   void RollCoral(double angle_rad) {
     const mjtNum* now = d().qpos + m().jnt_qposadr[m().body_jntadr[coral()]];
     std::array<double, 7> qpos{};
@@ -745,6 +756,26 @@ INSTANTIATE_TEST_SUITE_P(
                       RolledCoral{"Roll26", 26.0, 21.0 * kMPerIn, 0.004}),
     [](const auto& info) { return std::string(info.param.name); });
 
+// REQ-R3: a Coral on its way out, its outer end down between the claw's lower
+// guides, is pushed on through: the pipe gives. Between rigid guides it stuck.
+class GuideWedge : public ::testing::TestWithParam<int> {};
+
+TEST_P(GuideWedge, EjectingFreesTheCoral) {
+  const double tilt = GetParam() * kRadPerDeg;
+  Spectre robot{{5.6, 1.6, 0.0}, Mode::kTeleop};
+  robot.Arm("CORAL_L4");
+  robot.Intake(IntakeMode::OFF);
+  robot.Run(2.0);
+  robot.PlaceCoralInClaw({0.005, 0.0, -0.113},
+                         {std::cos(tilt), 0.0, -std::sin(tilt)});
+  robot.Intake(IntakeMode::EJECT_CORAL_BACKWARD);
+  robot.Run(0.45);  // autonomous.toml eject_duration_us
+  EXPECT_FALSE(robot.sensors().back || robot.sensors().front)
+      << robot.Where(robot.coral());
+}
+
+INSTANTIATE_TEST_SUITE_P(Tilt, GuideWedge, ::testing::Range(15, 20));
+
 struct GroundCoral {
   const char* name;
   bool crosswise;
@@ -893,10 +924,13 @@ TEST(FullGame2025, UnpoweredRollersDoNotPickUpACoral) {
 }
 
 // REQ-R2, REQ-R3: a Coral the human player drops down the chute is drawn in and
-// carried off.
-TEST(FullGame2025, CoralStationFeedsTheClaw) {
-  // autonomous.toml's coral_station_12: 0.42 m off the station's wall.
-  const FieldPose at{7.6761, 3.0308, 0.942478};
+// carried off, with the robot where it should stop and a little short of there.
+class StationIntake : public ::testing::TestWithParam<int> {};
+
+TEST_P(StationIntake, FeedsTheClaw) {
+  // The end of reef_a_to_station.path.json: 0.42 m off the station's wall.
+  const FieldPose station{7.6761, 3.0308, 0.942478};
+  const FieldPose at = station.Offset(-0.01 * GetParam());
   Spectre robot{at.Offset(-0.8), Mode::kTeleop};
   robot.PlaceCoral({5.0, -3.0, 0.0575}, {1.0, 0.0, 0.0});  // no preload
   robot.Arm("CORAL_STATION");
@@ -912,6 +946,8 @@ TEST(FullGame2025, CoralStationFeedsTheClaw) {
   EXPECT_TRUE(robot.sensors().straight());
   EXPECT_GE(robot.score().held_coral_count, 1u);
 }
+
+INSTANTIATE_TEST_SUITE_P(CmShort, StationIntake, ::testing::Values(0, 1, 2, 3));
 
 // The shoulder goes first, as SuperstructureNode sends it: the wrist turning
 // under a ball at full reach throws it.

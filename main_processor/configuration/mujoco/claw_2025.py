@@ -12,7 +12,9 @@ How the soft parts are modelled:
   cylinder is an analytic contact; a flat cylinder's rim gave spurious vertical
   normals that jammed the Coral.
 - The give of the wheels is in their shafts: each hangs on springs, so the
-  squeeze force follows the compression.
+  squeeze force follows the compression. Along its shaft a wheel is rigid, though
+  real rubber leans. Springs there too (2/3 as stiff) lost Coral lying crosswise on
+  the floor and did not stop the wedging that `_GUIDE_CONTACT` is about.
 - The claw touches only the massless solid `grip` geom of a piece, by contact
   bits of its own. Coral stays hollow to the Reef.
 - An Algae is rigid here, while the real ball gives and wraps round the rollers.
@@ -45,11 +47,15 @@ _PLATE_CONTACT = {
     "solref": "0.006 1",
     "friction": "0.3 0.005 0.0001",
 }
-# The guides' gap is only 2.7 mm a side narrower than a Coral: softer than this, the
-# claw coming up fast pushes the tube down through them, as rigid ones never let it.
+# The guides' gap is 2.7 mm a side narrower than a Coral, and a Coral pressed into it
+# squeezes oval. MuJoCo's contact stiffness at rest is m / (d * tc^2 * (1 - d)), with d
+# solimp's impedance and tc solref's time constant: some 2e5 N/m a contact here for a
+# Coral of 0.6 kg, two contacts a side. A thin ring of the Coral's PVC (6 mm wall,
+# 54 mm mean radius, 1.2 GPa, 0.17 m of it bearing) gives 3e5 N/m a side, an estimate.
+# At d = 0.98, six times as stiff, a Coral wedged there for good in 1 release of 60.
 _GUIDE_CONTACT = _PLATE_CONTACT | {
     "solref": "0.005 1",
-    "solimp": "0.95 0.98 0.001",
+    "solimp": "0.86 0.86 0.001",
 }
 
 _FLEX_INERTIA = "0.001 0.001 0.001"

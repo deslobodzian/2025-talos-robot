@@ -372,7 +372,7 @@ wrist_rad = -0.174533
 
 [kinematics.poses.CORAL_STATION]
 shoulder_rad = 1.204277
-extension_m = 0.142240
+extension_m = 0.121920
 wrist_rad = -0.541052
 
 [kinematics.poses.CORAL_L1]
