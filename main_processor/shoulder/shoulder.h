@@ -7,7 +7,6 @@
 #include <optional>
 #include <stdexcept>
 #include <string>
-#include <string_view>
 
 #include "shoulder/shoulder_generated.h"
 #include "shoulder/topics.h"
@@ -15,6 +14,7 @@
 #include "talOS/devices/devices.h"
 #include "talOS/mechanisms/params.h"
 #include "talOS/node/node.h"
+#include "talOS/node/params.h"
 
 namespace shoulder {
 
@@ -27,7 +27,6 @@ inline constexpr double kDefaultGravityZeroRad = 0.0;
 inline constexpr double kDefaultCancoderOffsetRot = 0.0;
 inline constexpr double kDefaultCancoderRatio = 1.0;
 inline constexpr int kDefaultSlot = 0;
-inline constexpr int kMaxSlotIndex = 2;
 
 // Team 2910 Spectre 1-DOF arm shoulder pivot controlled via MotionMagic or
 // closed-loop position with cosine arm gravity compensation, CANcoder/boot
@@ -39,18 +38,21 @@ class Shoulder {
         motor_{node, "shoulder_leader"},
         target_{node},
         state_{node.publish<ShoulderState>(topics::kState)},
-        min_angle_rad_{ReadFinite(node, "min_angle_rad", kDefaultMinAngleRad)},
-        max_angle_rad_{ReadFinite(node, "max_angle_rad", kDefaultMaxAngleRad)},
-        angle_tolerance_rad_{ReadPositive(node, "angle_tolerance_rad",
-                                          kDefaultAngleToleranceRad)},
-        gravity_ff_v_{ReadFinite(node, "gravity_ff_v", kDefaultGravityFfV)},
-        gravity_zero_rad_{
-            ReadFinite(node, "gravity_zero_rad", kDefaultGravityZeroRad)},
-        cancoder_offset_rot_{
-            ReadFinite(node, "cancoder_offset_rot", kDefaultCancoderOffsetRot)},
-        cancoder_rot_per_sensor_rot_{ReadNonZero(
+        min_angle_rad_{
+            talos::ReadFinite(node, "min_angle_rad", kDefaultMinAngleRad)},
+        max_angle_rad_{
+            talos::ReadFinite(node, "max_angle_rad", kDefaultMaxAngleRad)},
+        angle_tolerance_rad_{talos::ReadPositive(node, "angle_tolerance_rad",
+                                                 kDefaultAngleToleranceRad)},
+        gravity_ff_v_{
+            talos::ReadFinite(node, "gravity_ff_v", kDefaultGravityFfV)},
+        gravity_zero_rad_{talos::ReadFinite(node, "gravity_zero_rad",
+                                            kDefaultGravityZeroRad)},
+        cancoder_offset_rot_{talos::ReadFinite(node, "cancoder_offset_rot",
+                                               kDefaultCancoderOffsetRot)},
+        cancoder_rot_per_sensor_rot_{talos::ReadNonZero(
             node, "cancoder_rot_per_sensor_rot", kDefaultCancoderRatio)},
-        slot_{ReadSlot(node, "slot", kDefaultSlot)},
+        slot_{talos::ReadSlot(node, "slot", kDefaultSlot)},
         use_motion_magic_{node.param<bool>("use_motion_magic", true)},
         rezero_skew_{talos::RezeroAgeBound(
             node.extension<talos::HardwareLink>().config().hardware)} {
@@ -156,46 +158,6 @@ class Shoulder {
                       talos::Duration bound) noexcept {
     return a.has_value() && b.has_value() &&
            (*a > *b ? *a - *b : *b - *a) <= bound;
-  }
-
-  static double ReadFinite(const talos::Node& node, std::string_view key,
-                           double fallback) {
-    const double value = node.param<double>(key, fallback);
-    if (!std::isfinite(value)) {
-      throw std::invalid_argument(std::string{node.name()} + ": parameter '" +
-                                  std::string{key} + "' must be finite");
-    }
-    return value;
-  }
-
-  static double ReadPositive(const talos::Node& node, std::string_view key,
-                             double fallback) {
-    const double value = ReadFinite(node, key, fallback);
-    if (value <= 0.0) {
-      throw std::invalid_argument(std::string{node.name()} + ": parameter '" +
-                                  std::string{key} + "' must be > 0");
-    }
-    return value;
-  }
-
-  static double ReadNonZero(const talos::Node& node, std::string_view key,
-                            double fallback) {
-    const double value = ReadFinite(node, key, fallback);
-    if (value == 0.0) {
-      throw std::invalid_argument(std::string{node.name()} + ": parameter '" +
-                                  std::string{key} + "' must be nonzero");
-    }
-    return value;
-  }
-
-  static int ReadSlot(const talos::Node& node, std::string_view key,
-                      int fallback) {
-    const int value = node.param<int>(key, fallback);
-    if (value < 0 || value > kMaxSlotIndex) {
-      throw std::invalid_argument(std::string{node.name()} + ": parameter '" +
-                                  std::string{key} + "' must be 0, 1, or 2");
-    }
-    return value;
   }
 
   talos::Node& node_;

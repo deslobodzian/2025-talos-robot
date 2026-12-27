@@ -13,6 +13,7 @@
 #include "talOS/devices/devices.h"
 #include "talOS/mechanisms/params.h"
 #include "talOS/node/node.h"
+#include "talOS/node/params.h"
 
 namespace end_effector {
 
@@ -38,8 +39,8 @@ class EndEffector {
         top_gear_{RotorRotPerRollerRot(node, "intake_top")},
         left_gear_{RotorRotPerRollerRot(node, "intake_left")},
         right_gear_{RotorRotPerRollerRot(node, "intake_right")},
-        hold_latch_max_rps_{
-            ReadNonNegative(node, "hold_latch_max_rps", kDefaultHoldLatchMaxRps)},
+        hold_latch_max_rps_{talos::ReadNonNegative(node, "hold_latch_max_rps",
+                                                   kDefaultHoldLatchMaxRps)},
         controller_{ReadVoltages(node), ReadAlgae(node), ReadUnjam(node)} {}
 
   void update() {
@@ -165,31 +166,11 @@ class EndEffector {
     return config.rotor_to_sensor_ratio * config.sensor_to_mechanism_ratio;
   }
 
-  static double ReadFinite(const talos::Node& node, std::string_view key,
-                           double fallback) {
-    const double value = node.param<double>(key, fallback);
-    if (!std::isfinite(value)) {
-      throw std::invalid_argument(std::string{node.name()} + ": parameter '" +
-                                  std::string{key} + "' must be finite");
-    }
-    return value;
-  }
-
-  static double ReadNonNegative(const talos::Node& node, std::string_view key,
-                                double fallback) {
-    const double value = ReadFinite(node, key, fallback);
-    if (value < 0.0) {
-      throw std::invalid_argument(std::string{node.name()} + ": parameter '" +
-                                  std::string{key} + "' must be >= 0");
-    }
-    return value;
-  }
-
   static IntakeVoltages ReadVoltages(const talos::Node& node) {
+    const talos::Params voltages(node, "voltages");
     IntakeVoltages v;
-    const auto read = [&node](std::string_view key, double& value) {
-      value =
-          ReadFinite(node, std::string{"voltages."} + std::string{key}, value);
+    const auto read = [&voltages](std::string_view key, double& value) {
+      value = voltages.finite(key, value);
     };
     read("collect_vertical_v", v.collect_vertical_v);
     read("collect_station_vertical_v", v.collect_station_vertical_v);
@@ -214,14 +195,13 @@ class EndEffector {
   }
 
   static AlgaeDetection ReadAlgae(const talos::Node& node) {
+    const talos::Params algae(node, "algae_detection");
     AlgaeDetection a;
-    a.spinning_rps =
-        ReadFinite(node, "algae_detection.spinning_rps", a.spinning_rps);
-    a.captured_rps =
-        ReadFinite(node, "algae_detection.captured_rps", a.captured_rps);
-    a.lost_rps = ReadFinite(node, "algae_detection.lost_rps", a.lost_rps);
-    a.max_spinning_supply_a = ReadNonNegative(
-        node, "algae_detection.max_spinning_supply_a", a.max_spinning_supply_a);
+    a.spinning_rps = algae.finite("spinning_rps", a.spinning_rps);
+    a.captured_rps = algae.finite("captured_rps", a.captured_rps);
+    a.lost_rps = algae.finite("lost_rps", a.lost_rps);
+    a.max_spinning_supply_a =
+        algae.non_negative("max_spinning_supply_a", a.max_spinning_supply_a);
     // Out of order, the latch would set and clear on one speed.
     if (!(a.spinning_rps <= a.lost_rps && a.lost_rps < a.captured_rps &&
           a.captured_rps < 0.0)) {
@@ -234,13 +214,14 @@ class EndEffector {
   }
 
   static UnjamParams ReadUnjam(const talos::Node& node) {
+    const talos::Params unjam(node, "unjam");
     UnjamParams u;
-    u.enabled = node.param<bool>("unjam.enabled", u.enabled);
-    u.stall_rps = ReadNonNegative(node, "unjam.stall_rps", u.stall_rps);
-    u.stall_s = ReadNonNegative(node, "unjam.stall_s", u.stall_s);
-    u.release_s = ReadNonNegative(node, "unjam.release_s", u.release_s);
-    u.spin_up_s = ReadNonNegative(node, "unjam.spin_up_s", u.spin_up_s);
-    u.straight_s = ReadNonNegative(node, "unjam.straight_s", u.straight_s);
+    u.enabled = unjam.get<bool>("enabled", u.enabled);
+    u.stall_rps = unjam.non_negative("stall_rps", u.stall_rps);
+    u.stall_s = unjam.non_negative("stall_s", u.stall_s);
+    u.release_s = unjam.non_negative("release_s", u.release_s);
+    u.spin_up_s = unjam.non_negative("spin_up_s", u.spin_up_s);
+    u.straight_s = unjam.non_negative("straight_s", u.straight_s);
     return u;
   }
 

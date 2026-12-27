@@ -21,6 +21,7 @@
 #include "sim/sim_generated.h"
 #include "sim/topics.h"
 #include "talOS/hardware/sim_vision_id.h"
+#include "talOS/node/params.h"
 #include "vision/data/field_layout_2025.h"
 
 namespace stepped_vision {
@@ -107,51 +108,50 @@ struct SteppedVision::Impl {
         visibility{
             node.subscribe<sim::VisionVisibility>(sim::topics::kVision)} {
     std::string error;
+    const talos::Params params(node);
     if (!vision::LoadFieldLayoutFromJson(vision::kFieldLayoutJson,
-                                         node.param<double>("tag_size_m"),
-                                         &layout, &error)) {
+                                         params.positive("tag_size_m"), &layout,
+                                         &error)) {
       throw std::invalid_argument("stepped_vision: field layout: " + error);
     }
-    const auto names = node.param<std::vector<std::string>>("camera_names");
+    const auto names = params.get<std::vector<std::string>>("camera_names");
     for (std::size_t i = 0; i < names.size(); ++i) {
-      AddCamera(node, names[i], i);
+      AddCamera(node, params, names[i], i);
     }
   }
 
-  void AddCamera(talos::Node& node, const std::string& name, std::size_t i) {
-    const std::string key = "cameras." + name + ".";
-    const auto number = [&](const char* field) {
-      return node.param<double>(key + field);
-    };
-    const int width = static_cast<int>(node.param<std::int64_t>(key + "width"));
-    const int height =
-        static_cast<int>(node.param<std::int64_t>(key + "height"));
+  void AddCamera(talos::Node& node, const talos::Params& params,
+                 const std::string& name, std::size_t i) {
+    const talos::Params cam = params.section("cameras").section(name);
+    const int width = cam.positive_int("width");
+    const int height = cam.positive_int("height");
 
     vision::PipelineConfig config;
     config.camera_id = static_cast<std::uint32_t>(i);
     config.camera_name = name;
     config.camera_model = gpu_apriltags::CameraModel::make_pinhole(
-        number("fx"), number("fy"), number("cx"), number("cy"), width, height);
+        cam.positive("fx"), cam.positive("fy"), cam.finite("cx"),
+        cam.finite("cy"), width, height);
     config.extrinsics = vision::CameraExtrinsics{
-        number("x_m"),      number("y_m"),       number("z_m"),
-        number("roll_rad"), number("pitch_rad"), number("yaw_rad")};
+        cam.finite("x_m"),      cam.finite("y_m"),       cam.finite("z_m"),
+        cam.finite("roll_rad"), cam.finite("pitch_rad"), cam.finite("yaw_rad")};
     config.layout = layout;
     config.calibration_reproj_error_px =
         kCalibrationBasePx + kCalibrationStepPx * static_cast<double>(i);
-    config.max_tag_range_m = node.param<double>("max_range_m");
-    config.default_corner_sigma_px = node.param<double>("pixel_std_px");
-    config.floor_z_std_m = node.param<double>("floor_z_std_m");
-    config.floor_tilt_std_rad = node.param<double>("floor_tilt_std_rad");
-    config.mount_angle_std_rad = node.param<double>("mount_angle_std_rad");
+    config.max_tag_range_m = params.positive("max_range_m");
+    config.default_corner_sigma_px = params.positive("pixel_std_px");
+    config.floor_z_std_m = params.non_negative("floor_z_std_m");
+    config.floor_tilt_std_rad = params.non_negative("floor_tilt_std_rad");
+    config.mount_angle_std_rad = params.non_negative("mount_angle_std_rad");
     config.mount_translation_std_m =
-        node.param<double>("mount_translation_std_m");
-    config.min_xy_std_m = node.param<double>("min_xy_std_m");
-    config.min_yaw_std_rad = node.param<double>("min_yaw_std_rad");
+        params.non_negative("mount_translation_std_m");
+    config.min_xy_std_m = params.non_negative("min_xy_std_m");
+    config.min_yaw_std_rad = params.non_negative("min_yaw_std_rad");
 
     vision::SyntheticRenderOptions seen;
     seen.max_range_m = config.max_tag_range_m;
-    seen.min_facing_cos = node.param<double>("facing_min");
-    seen.min_tag_edge_px = node.param<double>("min_tag_px");
+    seen.min_facing_cos = params.in_range("facing_min", 0.0, 1.0);
+    seen.min_tag_edge_px = params.positive("min_tag_px");
 
     auto tags = std::make_shared<Tags>();
     auto pipeline = std::make_unique<vision::VisionPipeline>(
@@ -165,9 +165,9 @@ struct SteppedVision::Impl {
         .visibility = seen,
         .pixel_noise_px =
             std::normal_distribution<double>{
-                0.0, node.param<double>("pixel_noise_std")},
+                0.0, params.non_negative("pixel_noise_std")},
         .random = std::mt19937_64{static_cast<std::uint64_t>(
-            node.param<std::int64_t>(key + "rng_seed"))},
+            cam.get<std::int64_t>("rng_seed"))},
         .tags = std::move(tags),
         .pipeline = std::move(pipeline),
         .frames = 0,

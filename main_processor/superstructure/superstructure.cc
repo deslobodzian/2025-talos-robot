@@ -12,6 +12,7 @@
 #include "extension/topics.h"
 #include "shoulder/topics.h"
 #include "superstructure/topics.h"
+#include "talOS/node/params.h"
 #include "wrist/topics.h"
 
 namespace superstructure {
@@ -82,12 +83,10 @@ constexpr PoseSetpoint kDefaultHoldCoralPose = Pose2910(0.0, 70.5, 80.0);
 constexpr PoseSetpoint kDefaultHoldAlgaePose = Pose2910(0.0, 90.0, -20.0);
 
 std::string ReadTargetSource(const talos::Node& node) {
-  const std::string source = node.param<std::string>(
-      "target_source", std::string{kDefaultTargetSource});
-  if (source.empty() || source.size() > kMaxTargetSourceBytes) {
-    throw std::invalid_argument(
-        std::string{node.name()} +
-        ": parameter 'target_source' must be 1..10 characters");
+  const std::string source = talos::ReadNonEmptyString(
+      node, "target_source", std::string{kDefaultTargetSource});
+  if (source.size() > kMaxTargetSourceBytes) {
+    talos::ParamError(node, "target_source", "must be 1..10 characters");
   }
   return source;
 }
@@ -181,47 +180,48 @@ Superstructure::Superstructure(talos::Node& node)
       end_effector_lane_{node, "end_effector", target_source_},
       state_{node.publish<SuperstructureState>(topics::kState)},
       shoulder_retract_threshold_rad_{
-          ReadPositive(node, "shoulder_retract_threshold_rad",
-                       kDefaultShoulderRetractThresholdRad)},
-      safe_retract_extension_m_{ReadNonNegative(
+          talos::ReadPositive(node, "shoulder_retract_threshold_rad",
+                              kDefaultShoulderRetractThresholdRad)},
+      safe_retract_extension_m_{talos::ReadNonNegative(
           node, "safe_retract_extension_m", kDefaultSafeRetractExtensionM)},
-      max_slew_extension_m_{ReadNonNegative(node, "max_slew_extension_m",
-                                            kDefaultMaxSlewExtensionM)},
-      safe_slew_wrist_min_rad_{ReadFinite(node, "safe_slew_wrist_min_rad",
-                                          kDefaultSafeSlewWristMinRad)},
-      safe_slew_wrist_max_rad_{ReadFinite(node, "safe_slew_wrist_max_rad",
-                                          kDefaultSafeSlewWristMaxRad)},
+      max_slew_extension_m_{talos::ReadNonNegative(node, "max_slew_extension_m",
+                                                   kDefaultMaxSlewExtensionM)},
+      safe_slew_wrist_min_rad_{talos::ReadFinite(
+          node, "safe_slew_wrist_min_rad", kDefaultSafeSlewWristMinRad)},
+      safe_slew_wrist_max_rad_{talos::ReadFinite(
+          node, "safe_slew_wrist_max_rad", kDefaultSafeSlewWristMaxRad)},
       transit_extension_tolerance_m_{
-          ReadPositive(node, "transit_extension_tolerance_m",
-                       kDefaultTransitExtensionToleranceM)},
+          talos::ReadPositive(node, "transit_extension_tolerance_m",
+                              kDefaultTransitExtensionToleranceM)},
       pose_match_shoulder_tolerance_rad_{
-          ReadPositive(node, "pose_match_shoulder_tolerance_rad",
-                       kDefaultPoseMatchShoulderToleranceRad)},
+          talos::ReadPositive(node, "pose_match_shoulder_tolerance_rad",
+                              kDefaultPoseMatchShoulderToleranceRad)},
       pose_match_extension_tolerance_m_{
-          ReadPositive(node, "pose_match_extension_tolerance_m",
-                       kDefaultPoseMatchExtensionToleranceM)},
+          talos::ReadPositive(node, "pose_match_extension_tolerance_m",
+                              kDefaultPoseMatchExtensionToleranceM)},
       pose_match_wrist_tolerance_rad_{
-          ReadPositive(node, "pose_match_wrist_tolerance_rad",
-                       kDefaultPoseMatchWristToleranceRad)},
+          talos::ReadPositive(node, "pose_match_wrist_tolerance_rad",
+                              kDefaultPoseMatchWristToleranceRad)},
       branch_clear_min_extension_m_{
-          ReadPositive(node, "branch_clear_min_extension_m",
-                       kDefaultBranchClearMinExtensionM)},
-      branch_clear_min_retract_m_{ReadPositive(
+          talos::ReadPositive(node, "branch_clear_min_extension_m",
+                              kDefaultBranchClearMinExtensionM)},
+      branch_clear_min_retract_m_{talos::ReadPositive(
           node, "branch_clear_min_retract_m", kDefaultBranchClearMinRetractM)},
-      branch_clear_front_rad_{ReadFinite(node, "branch_clear_front_rad",
-                                         kDefaultBranchClearFrontRad)},
-      branch_clear_back_rad_{ReadFinite(node, "branch_clear_back_rad",
-                                        kDefaultBranchClearBackRad)},
-      branch_clear_tolerance_rad_{ReadPositive(
+      branch_clear_front_rad_{talos::ReadFinite(node, "branch_clear_front_rad",
+                                                kDefaultBranchClearFrontRad)},
+      branch_clear_back_rad_{talos::ReadFinite(node, "branch_clear_back_rad",
+                                               kDefaultBranchClearBackRad)},
+      branch_clear_tolerance_rad_{talos::ReadPositive(
           node, "branch_clear_tolerance_rad", kDefaultBranchClearToleranceRad)},
-      algae_wrist_follow_rad_{ReadPositive(node, "algae_wrist_follow_rad",
-                                           kDefaultAlgaeWristFollowRad)},
-      max_collect_extension_m_{ReadPositive(node, "max_collect_extension_m",
-                                            kDefaultMaxCollectExtensionM)},
+      algae_wrist_follow_rad_{talos::ReadPositive(
+          node, "algae_wrist_follow_rad", kDefaultAlgaeWristFollowRad)},
+      max_collect_extension_m_{talos::ReadPositive(
+          node, "max_collect_extension_m", kDefaultMaxCollectExtensionM)},
       balance_{ReadBalance(node)},
-      piece_debounce_ns_{static_cast<std::uint64_t>(std::llround(
-          ReadNonNegative(node, "piece_debounce_s", kDefaultPieceDebounceS) *
-          kNsPerS))},
+      piece_debounce_ns_{static_cast<std::uint64_t>(
+          std::llround(talos::ReadNonNegative(node, "piece_debounce_s",
+                                              kDefaultPieceDebounceS) *
+                       kNsPerS))},
       stow_pose_{ReadPose(node, "poses.stow", kDefaultStowPose)},
       coral_ground_intake_pose_{ReadPose(node, "poses.coral_ground_intake",
                                          kDefaultCoralGroundIntakePose)},
@@ -636,99 +636,55 @@ const PoseSetpoint& Superstructure::PoseForGoal(
 PoseSetpoint Superstructure::ReadPose(const talos::Node& node,
                                       std::string_view key,
                                       PoseSetpoint fallback) {
-  const std::string base{key};
+  const talos::Params pose(node, key);
   return PoseSetpoint{
-      ReadFinite(node, base + ".shoulder_angle_rad",
-                 fallback.shoulder_angle_rad),
-      ReadFinite(node, base + ".extension_length_m",
-                 fallback.extension_length_m),
-      ReadFinite(node, base + ".wrist_angle_rad", fallback.wrist_angle_rad),
+      pose.finite("shoulder_angle_rad", fallback.shoulder_angle_rad),
+      pose.finite("extension_length_m", fallback.extension_length_m),
+      pose.finite("wrist_angle_rad", fallback.wrist_angle_rad),
   };
 }
 
 Balance Superstructure::ReadBalance(const talos::Node& node) {
   constexpr Balance kDefault;
-  const double margin = ReadPositive(node, "balance.margin", kDefault.margin);
+  const talos::Params p(node, "balance");
+  const double margin = p.positive("margin", kDefault.margin);
   const double default_min_margin =
       std::min(kDefault.min_motion_margin, margin);
   const Balance balance{
-      .base_height_m =
-          ReadPositive(node, "balance.base_height_m", kDefault.base_height_m),
-      .arm_m = ReadNonNegative(node, "balance.arm_m", kDefault.arm_m),
-      .per_extension = ReadNonNegative(node, "balance.per_extension",
-                                       kDefault.per_extension),
-      .base_forward_m =
-          ReadFinite(node, "balance.base_forward_m", kDefault.base_forward_m),
-      .half_wheelbase_m = ReadPositive(node, "balance.half_wheelbase_m",
-                                       kDefault.half_wheelbase_m),
-      .half_track_m =
-          ReadPositive(node, "balance.half_track_m", kDefault.half_track_m),
+      .base_height_m = p.positive("base_height_m", kDefault.base_height_m),
+      .arm_m = p.non_negative("arm_m", kDefault.arm_m),
+      .per_extension = p.non_negative("per_extension", kDefault.per_extension),
+      .base_forward_m = p.finite("base_forward_m", kDefault.base_forward_m),
+      .half_wheelbase_m =
+          p.positive("half_wheelbase_m", kDefault.half_wheelbase_m),
+      .half_track_m = p.positive("half_track_m", kDefault.half_track_m),
       .margin = margin,
-      .shoulder_vel_margin_per_radps = ReadNonNegative(
-          node, "balance.shoulder_vel_margin_per_radps",
-          kDefault.shoulder_vel_margin_per_radps),
-      .extension_vel_margin_per_mps = ReadNonNegative(
-          node, "balance.extension_vel_margin_per_mps",
-          kDefault.extension_vel_margin_per_mps),
-      .min_motion_margin = ReadPositive(node, "balance.min_motion_margin",
-                                        default_min_margin),
-      .lookahead_s =
-          ReadNonNegative(node, "balance.lookahead_s", kDefault.lookahead_s),
-      .shoulder_speed_radps = ReadPositive(node, "balance.shoulder_speed_radps",
-                                           kDefault.shoulder_speed_radps),
-      .extension_speed_mps = ReadPositive(node, "balance.extension_speed_mps",
-                                          kDefault.extension_speed_mps),
-      .max_accel_fall_rate_mps3 = ReadNonNegative(
-          node, "balance.max_accel_fall_rate_mps3",
-          kDefault.max_accel_fall_rate_mps3),
-      .max_accel_rise_rate_mps3 = ReadNonNegative(
-          node, "balance.max_accel_rise_rate_mps3",
-          kDefault.max_accel_rise_rate_mps3)};
+      .shoulder_vel_margin_per_radps =
+          p.non_negative("shoulder_vel_margin_per_radps",
+                         kDefault.shoulder_vel_margin_per_radps),
+      .extension_vel_margin_per_mps =
+          p.non_negative("extension_vel_margin_per_mps",
+                         kDefault.extension_vel_margin_per_mps),
+      .min_motion_margin = p.positive("min_motion_margin", default_min_margin),
+      .lookahead_s = p.non_negative("lookahead_s", kDefault.lookahead_s),
+      .shoulder_speed_radps =
+          p.positive("shoulder_speed_radps", kDefault.shoulder_speed_radps),
+      .extension_speed_mps =
+          p.positive("extension_speed_mps", kDefault.extension_speed_mps),
+      .max_accel_fall_rate_mps3 = p.non_negative(
+          "max_accel_fall_rate_mps3", kDefault.max_accel_fall_rate_mps3),
+      .max_accel_rise_rate_mps3 = p.non_negative(
+          "max_accel_rise_rate_mps3", kDefault.max_accel_rise_rate_mps3)};
   if (std::abs(balance.base_forward_m) >= balance.half_wheelbase_m) {
-    throw std::invalid_argument(
-        std::string{node.name()} +
-        ": |balance.base_forward_m| must be < balance.half_wheelbase_m");
+    p.fail("base_forward_m", "magnitude must be < balance.half_wheelbase_m");
   }
   if (balance.margin > 1.0) {
-    throw std::invalid_argument(std::string{node.name()} +
-                                ": balance.margin must be <= 1");
+    p.fail("margin", "must be <= 1");
   }
   if (balance.min_motion_margin > balance.margin) {
-    throw std::invalid_argument(
-        std::string{node.name()} +
-        ": balance.min_motion_margin must be <= balance.margin");
+    p.fail("min_motion_margin", "must be <= balance.margin");
   }
   return balance;
-}
-
-double Superstructure::ReadFinite(const talos::Node& node, std::string_view key,
-                                  double fallback) {
-  const double value = node.param<double>(key, fallback);
-  if (!std::isfinite(value)) {
-    throw std::invalid_argument(std::string{node.name()} + ": parameter '" +
-                                std::string{key} + "' must be finite");
-  }
-  return value;
-}
-
-double Superstructure::ReadPositive(const talos::Node& node,
-                                    std::string_view key, double fallback) {
-  const double value = ReadFinite(node, key, fallback);
-  if (value <= 0.0) {
-    throw std::invalid_argument(std::string{node.name()} + ": parameter '" +
-                                std::string{key} + "' must be > 0");
-  }
-  return value;
-}
-
-double Superstructure::ReadNonNegative(const talos::Node& node,
-                                       std::string_view key, double fallback) {
-  const double value = ReadFinite(node, key, fallback);
-  if (value < 0.0) {
-    throw std::invalid_argument(std::string{node.name()} + ": parameter '" +
-                                std::string{key} + "' must be >= 0");
-  }
-  return value;
 }
 
 }  // namespace superstructure

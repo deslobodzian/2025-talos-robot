@@ -34,12 +34,6 @@ class Superstructure {
   static PoseSetpoint ReadPose(const talos::Node& node, std::string_view key,
                                PoseSetpoint fallback);
   static Balance ReadBalance(const talos::Node& node);
-  static double ReadFinite(const talos::Node& node, std::string_view key,
-                           double fallback);
-  static double ReadPositive(const talos::Node& node, std::string_view key,
-                             double fallback);
-  static double ReadNonNegative(const talos::Node& node, std::string_view key,
-                                double fallback);
 
   const PoseSetpoint& PoseForGoal(SuperstructureGoal goal) const noexcept;
   // The goal's pose, or the hold pose when a piece is already in the claw and

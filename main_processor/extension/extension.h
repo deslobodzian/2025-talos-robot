@@ -5,13 +5,13 @@
 #include <cstdint>
 #include <stdexcept>
 #include <string>
-#include <string_view>
 
 #include "extension/extension_generated.h"
 #include "extension/topics.h"
 #include "talOS/devices/devices.h"
 #include "talOS/mechanisms/params.h"
 #include "talOS/node/node.h"
+#include "talOS/node/params.h"
 
 namespace extension {
 
@@ -21,7 +21,6 @@ inline constexpr double kDefaultMetersPerRotation = 0.16;
 inline constexpr double kDefaultLengthToleranceM = 0.025;
 inline constexpr double kDefaultGravityFfV = 0.0;
 inline constexpr int kDefaultSlot = 0;
-inline constexpr int kMaxSlotIndex = 2;
 
 // Closed-loop 2-stage cascade telescoping arm extension controlled via
 // MotionMagic or closed-loop position. Applies boot re-zeroing on rezero-frame
@@ -34,14 +33,17 @@ class Extension {
         motor_{node, "extension_leader"},
         target_{node},
         state_{node.publish<ExtensionState>(topics::kState)},
-        min_length_m_{ReadFinite(node, "min_length_m", kDefaultMinLengthM)},
-        max_length_m_{ReadFinite(node, "max_length_m", kDefaultMaxLengthM)},
-        meters_per_rotation_{ReadPositive(node, "meters_per_rotation",
-                                          kDefaultMetersPerRotation)},
-        length_tolerance_m_{
-            ReadPositive(node, "length_tolerance_m", kDefaultLengthToleranceM)},
-        gravity_ff_v_{ReadFinite(node, "gravity_ff_v", kDefaultGravityFfV)},
-        slot_{ReadSlot(node, "slot", kDefaultSlot)},
+        min_length_m_{
+            talos::ReadFinite(node, "min_length_m", kDefaultMinLengthM)},
+        max_length_m_{
+            talos::ReadFinite(node, "max_length_m", kDefaultMaxLengthM)},
+        meters_per_rotation_{talos::ReadPositive(node, "meters_per_rotation",
+                                                 kDefaultMetersPerRotation)},
+        length_tolerance_m_{talos::ReadPositive(node, "length_tolerance_m",
+                                                kDefaultLengthToleranceM)},
+        gravity_ff_v_{
+            talos::ReadFinite(node, "gravity_ff_v", kDefaultGravityFfV)},
+        slot_{talos::ReadSlot(node, "slot", kDefaultSlot)},
         use_motion_magic_{node.param<bool>("use_motion_magic", true)} {
     if (max_length_m_ <= min_length_m_) {
       throw std::invalid_argument(std::string{node.name()} +
@@ -111,36 +113,6 @@ class Extension {
   }
 
  private:
-  static double ReadFinite(const talos::Node& node, std::string_view key,
-                           double fallback) {
-    const double value = node.param<double>(key, fallback);
-    if (!std::isfinite(value)) {
-      throw std::invalid_argument(std::string{node.name()} + ": parameter '" +
-                                  std::string{key} + "' must be finite");
-    }
-    return value;
-  }
-
-  static double ReadPositive(const talos::Node& node, std::string_view key,
-                             double fallback) {
-    const double value = ReadFinite(node, key, fallback);
-    if (value <= 0.0) {
-      throw std::invalid_argument(std::string{node.name()} + ": parameter '" +
-                                  std::string{key} + "' must be > 0");
-    }
-    return value;
-  }
-
-  static int ReadSlot(const talos::Node& node, std::string_view key,
-                      int fallback) {
-    const int value = node.param<int>(key, fallback);
-    if (value < 0 || value > kMaxSlotIndex) {
-      throw std::invalid_argument(std::string{node.name()} + ": parameter '" +
-                                  std::string{key} + "' must be 0, 1, or 2");
-    }
-    return value;
-  }
-
   talos::Node& node_;
   talos::Motor motor_;
   talos::Target<ExtensionTarget> target_;
