@@ -176,9 +176,11 @@ inline double SlewStableAccelMps2(const Balance& balance, double previous_mps2,
       !BalanceValid(balance)) {
     return 0.0;
   }
-  if (!std::isfinite(previous_mps2) || !(previous_mps2 > 0.0) ||
-      !std::isfinite(dt_s) || dt_s <= 0.0) {
+  if (!std::isfinite(previous_mps2) || !(previous_mps2 > 0.0)) {
     return target_mps2;
+  }
+  if (!std::isfinite(dt_s) || dt_s <= 0.0) {
+    return previous_mps2;
   }
   const double clamped_dt_s = std::min(dt_s, kMaxStepS);
   if (target_mps2 < previous_mps2 && balance.max_accel_fall_rate_mps3 > 0.0) {

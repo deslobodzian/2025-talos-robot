@@ -367,6 +367,83 @@ TEST_F(AutonomousTest, ScoreCoralFinishesEarlyAfterClearTail) {
   EXPECT_LT(feed_ticks, 40);
 }
 
+// REQ-R4: IntakeController clears stall-based has_algae_ on tick 0 of eject,
+// so score_algae_barge ignores !has_algae() and runs the full eject_duration_us
+// rather than cutting off early at eject_tail_us or processor_eject_tail_us.
+TEST(AutonomousBargeScoreTest, ScoreAlgaeBargeRunsFullEjectDuration) {
+  ::shm_unlink(ProgressShmName(kProgressObject).c_str());
+  const std::string toml = R"(
+[robot]
+name = "barge_score_test"
+period_us = 5000
+command_timeout_us = 100000
+[field]
+length_m = 17.548
+width_m = 8.052
+[subsystems.autonomous]
+period_us = 5000
+routines = ["barge_only"]
+default_routine = "barge_only"
+eject_duration_us = 450000
+eject_tail_us = 100000
+processor_eject_tail_us = 260000
+max_release_tilt_rad = 0.005
+release_level_s = 0.1
+[subsystems.autonomous.routine.barge_only]
+start_x_m = 1.6241
+start_y_m = 0.0
+start_yaw_rad = 0.0
+steps = ["do score_algae_barge"]
+)";
+  talos::testing::Sim barge_sim = talos::testing::Sim::FromToml(toml);
+  barge_sim.add<Autonomous>("autonomous");
+  talos::testing::SimHardware barge_hw{barge_sim};
+  auto set_mode = [&](unsigned flags) {
+    auto packet = talos::testing::DsPacket(flags);
+    packet.fms.alliance = ds::Alliance::kBlue;
+    barge_hw.set_driver_station(packet);
+    barge_sim.step(kDsPeriod);
+  };
+  auto phase = [&]() {
+    return barge_sim.latest<AutonomousState>(topics::kState)->phase();
+  };
+
+  set_mode(0);
+  PublishPose(barge_sim, kStartXM, kStartYM, kStartYawRad);
+  PublishAttitude(barge_sim, 0.0);
+  PublishSuperstructure(barge_sim, SuperstructureGoal::ALGAE_BARGE,
+                        /*at_goal=*/true, /*has_coral=*/false,
+                        /*has_algae=*/false);
+  set_mode(ds::kEnabled | ds::kAutonomous);
+
+  // Wait for release_level_s (100 ms) so score_algae_barge enters FEED.
+  for (int i = 0; i < 30 && phase() != autonomous::Phase::FEED; ++i) {
+    PublishPose(barge_sim, kStartXM, kStartYM, kStartYawRad);
+    PublishAttitude(barge_sim, 0.0);
+    PublishSuperstructure(barge_sim, SuperstructureGoal::ALGAE_BARGE,
+                          /*at_goal=*/true, /*has_coral=*/false,
+                          /*has_algae=*/false);
+    barge_sim.step(kAutoPeriod);
+  }
+  ASSERT_EQ(phase(), autonomous::Phase::FEED);
+
+  // Even with has_algae=false, Barge must stay in FEED well past both
+  // eject_tail_us (100 ms) and processor_eject_tail_us (260 ms).
+  int feed_ticks = 0;
+  for (int i = 0; i < 120 && phase() == autonomous::Phase::FEED; ++i) {
+    PublishPose(barge_sim, kStartXM, kStartYM, kStartYawRad);
+    PublishAttitude(barge_sim, 0.0);
+    PublishSuperstructure(barge_sim, SuperstructureGoal::ALGAE_BARGE,
+                          /*at_goal=*/true, /*has_coral=*/false,
+                          /*has_algae=*/false);
+    barge_sim.step(kAutoPeriod);
+    ++feed_ticks;
+  }
+  EXPECT_EQ(phase(), autonomous::Phase::HOLD);
+  EXPECT_GE(feed_ticks, 85);   // >= 425 ms (full 450 ms eject_duration_us)
+  EXPECT_LE(feed_ticks, 95);
+}
+
 // REQ-SAFE-33
 TEST_F(AutonomousTest, NoneRoutineEntersHoldImmediatelyAndReleasesLanes) {
   Select(0);  // none

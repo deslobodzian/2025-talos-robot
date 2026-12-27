@@ -33,13 +33,20 @@ Tag 16 is at y = -3.8 mm, and one negative coordinate decides it. It also publis
 the layout's own frame, so `vision/data/centre_field_layout.py` converts the file.
 Close when: `vision` reads either origin and publishes field-centre poses.
 
-**R25-12 — Production autonomous and superstructure configs carry simulation-fitted
-parameters that have not been verified on hardware.** `subsystems/superstructure.toml`
-uses `[poses.coral_station] extension_length_m = 0.121920` (4.8 in vs 2910's published
-5.6 in, adjusted for simulated chute contact) and a `[balance]` CG model fitted to
-MuJoCo's dry masses (which also omit the third shoulder and extension motors tracked in
-`R25-7`). `subsystems/autonomous.toml` sets `velocity_lag_compensation_s = 0.03` (fitted
-to the simulated drivetrain) and `path_max_linear_accel_mps2 = 6.5` (guarded by the
-sim-fitted `[balance]` bound).
+**R25-12 — Production robot, end-effector, superstructure, and autonomous configs
+carry simulation-fitted parameters that have not been verified on hardware.**
+`robot.toml` `[simulation.chassis]` sets `cg_height_m = 0.26` and
+`moment_of_inertia_kg_m2 = 6.14` from MuJoCo's `robot.xml` dry masses (which also omit
+the third shoulder and extension motors tracked in `R25-7`). `subsystems/end_effector.toml`
+sets `intake_left`/`intake_right` `slot0` position-hold gains (`p = 60.0`, `d = 0.25`)
+and relies on `hold_latch_max_rps = 0.5`. `subsystems/superstructure.toml` uses
+`[poses.coral_station] extension_length_m = 0.121920` (4.8 in vs 2910's published
+5.6 in, adjusted for simulated chute contact), `piece_debounce_s = 0.04`, and a
+`[balance]` CG/motion model (`margin = 0.54`, velocity-derate, lookahead, and slew-rate
+limits) fitted to MuJoCo's dry masses. `subsystems/autonomous.toml` sets
+`velocity_lag_compensation_s = 0.03` (fitted to the simulated drivetrain),
+`path_max_linear_accel_mps2 = 6.5` (guarded by the sim-fitted `[balance]` bound),
+`eject_tail_us = 100000`, and `processor_eject_tail_us = 260000`.
 Close when: each parameter is weighed or measured on the real robot and updated (or
-confirmed) in `superstructure.toml` and `autonomous.toml`.
+confirmed) in `robot.toml`, `end_effector.toml`, `superstructure.toml`, and
+`autonomous.toml`.

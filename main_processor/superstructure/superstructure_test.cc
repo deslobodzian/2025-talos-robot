@@ -1238,11 +1238,16 @@ TEST(BalanceTest, DynamicMotionDerateLookaheadAndSlewLimiting) {
       /*shoulder_retract_threshold_rad=*/0.698132);
   EXPECT_DOUBLE_EQ(retract_target, l4_a);
 
-  // Asymmetric slew-rate limiter enforces fall vs rise rates.
+  // Asymmetric slew-rate limiter enforces fall vs rise rates and holds the
+  // previous limit on non-positive or non-finite dt_s.
   EXPECT_DOUBLE_EQ(SlewStableAccelMps2(balance, 6.0, 3.0, 0.05),
                    6.0 - balance.max_accel_fall_rate_mps3 * 0.05);
   EXPECT_DOUBLE_EQ(SlewStableAccelMps2(balance, 3.0, 6.0, 0.05),
                    3.0 + balance.max_accel_rise_rate_mps3 * 0.05);
+  EXPECT_DOUBLE_EQ(SlewStableAccelMps2(balance, 3.0, 6.0, 0.0), 3.0);
+  EXPECT_DOUBLE_EQ(SlewStableAccelMps2(balance, 6.0, 3.0, 0.0), 6.0);
+  EXPECT_DOUBLE_EQ(SlewStableAccelMps2(balance, 3.0, 6.0, -0.01), 3.0);
+  EXPECT_DOUBLE_EQ(SlewStableAccelMps2(balance, 3.0, 6.0, kNan), 3.0);
   EXPECT_DOUBLE_EQ(SlewStableAccelMps2(balance, 0.0, 4.5, 0.05), 4.5);
   EXPECT_DOUBLE_EQ(SlewStableAccelMps2(balance, 4.5, 0.0, 0.05), 0.0);
 }
