@@ -16,6 +16,11 @@ struct IntakeVoltages {
   double hold_horizontal_top_v{5.0};
   double index_forward_v{-1.0};
   double index_backward_v{1.5};
+  // Surface-speed-matched top-roller voltages during Coral indexing:
+  // (v_side / v_top) = ((125.5 / 9.523810) * 0.0508) /
+  //                    ((100.0 / 7.111111) * 0.0254) ~= 1.874.
+  double index_forward_top_v{-1.87};
+  double index_backward_top_v{2.81};
   double index_side_v{5.0};
   double index_side_fast_v{10.0};
   double straight_to_horizontal_v{12.0};
@@ -79,11 +84,14 @@ struct IntakeSensors {
   }
 };
 
-// Volts, positive drawing Coral in.
+// Volts, positive drawing Coral in. When `hold_vertical` is true, the vertical
+// wheels actively hold their latched shaft angle instead of passively braking
+// at 0 V (`left_v` and `right_v` are 0).
 struct IntakeOutput {
   double top_v{0.0};
   double left_v{0.0};
   double right_v{0.0};
+  bool hold_vertical{false};
   IntakeAction action{IntakeAction::NEUTRAL};
 };
 
@@ -109,7 +117,7 @@ class IntakeController {
 
  private:
   IntakeOutput CollectStraight(const IntakeSensors& s, double vertical_v,
-                               std::uint64_t now_ns);
+                               double unjam_back_out_v, std::uint64_t now_ns);
   IntakeOutput CollectHorizontal(const IntakeSensors& s) const;
   IntakeOutput HoldStraight(const IntakeSensors& s) const;
   IntakeOutput EjectL1(const IntakeSensors& s) const;

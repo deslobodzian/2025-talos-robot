@@ -697,6 +697,7 @@ TEST_F(SuperstructureAloneTest, StaleOrNonFiniteSubsystemStateReleasesLanes) {
   ASSERT_TRUE(stale_state.has_value());
   EXPECT_FALSE(stale_state->enabled());
   EXPECT_FALSE(stale_state->transit_safe());
+  EXPECT_DOUBLE_EQ(stale_state->max_stable_accel_mps2(), 0.0);
   ExpectAllLanesReleased();
 
   // Refresh healthy states, then inject NaN into extension length_m.
@@ -713,6 +714,7 @@ TEST_F(SuperstructureAloneTest, StaleOrNonFiniteSubsystemStateReleasesLanes) {
   ASSERT_TRUE(nan_state.has_value());
   EXPECT_FALSE(nan_state->enabled());
   EXPECT_FALSE(nan_state->transit_safe());
+  EXPECT_DOUBLE_EQ(nan_state->max_stable_accel_mps2(), 0.0);
   ExpectAllLanesReleased();
 }
 
@@ -824,6 +826,37 @@ can_id = 4
            {"branch_clear_front_rad = 1.6\nbranch_clear_back_rad = 1.5",
             "branch_clear_back_rad"},
            {"max_collect_extension_m = 0.0", "max_collect_extension_m"},
+           {"balance.base_height_m = 0.0", "balance.base_height_m"},
+           {"balance.base_height_m = -0.1", "balance.base_height_m"},
+           {"balance.arm_m = -0.05", "balance.arm_m"},
+           {"balance.per_extension = -0.05", "balance.per_extension"},
+           {"balance.half_wheelbase_m = 0.0", "balance.half_wheelbase_m"},
+           {"balance.half_wheelbase_m = -0.2", "balance.half_wheelbase_m"},
+           {"balance.half_track_m = 0.0", "balance.half_track_m"},
+           {"balance.half_track_m = -0.2", "balance.half_track_m"},
+           {"balance.margin = 0.0", "balance.margin"},
+           {"balance.margin = 1.05", "balance.margin"},
+           {"balance.shoulder_vel_margin_per_radps = -0.01",
+            "balance.shoulder_vel_margin_per_radps"},
+           {"balance.extension_vel_margin_per_mps = -0.01",
+            "balance.extension_vel_margin_per_mps"},
+           {"balance.min_motion_margin = 0.0", "balance.min_motion_margin"},
+           {"balance.margin = 0.50\nbalance.min_motion_margin = 0.55",
+            "balance.min_motion_margin"},
+           {"balance.lookahead_s = -0.1", "balance.lookahead_s"},
+           {"balance.shoulder_speed_radps = 0.0",
+            "balance.shoulder_speed_radps"},
+           {"balance.extension_speed_mps = 0.0", "balance.extension_speed_mps"},
+           {"balance.max_accel_fall_rate_mps3 = -1.0",
+            "balance.max_accel_fall_rate_mps3"},
+           {"balance.max_accel_rise_rate_mps3 = -1.0",
+            "balance.max_accel_rise_rate_mps3"},
+           {"balance.base_forward_m = 0.288925\n"
+            "balance.half_wheelbase_m = 0.288925",
+            "balance.base_forward_m"},
+           {"balance.base_forward_m = -0.30\n"
+            "balance.half_wheelbase_m = 0.288925",
+            "balance.base_forward_m"},
        }) {
     SCOPED_TRACE(setting);
     auto s = Sim::FromToml(make_toml(setting));
@@ -962,6 +995,261 @@ TEST(SuperstructureBinary, DescribeAndReplay) {
   EXPECT_EQ(replay.status, 0) << replay.output;
   EXPECT_NE(replay.output.find("diverged=0 clean_exit=1"), std::string::npos)
       << replay.output;
+}
+
+// REQ-R4: the robot may accelerate less hard the higher its arm is, and an arm
+// commanded upward smoothly ramps its acceleration limit down ahead of the
+// motion rather than cliff-dropping in a single tick.
+TEST_F(SuperstructureTest, ReportsLessStableAccelerationWithTheArmUp) {
+  EnableTeleop();
+  constexpr double kL4TippingMps2 = 6.5;
+  constexpr double kGroundTippingMps2 = 13.3;
+  const PoseSetpoint kLow{};
+  const PoseSetpoint kL4{1.230457, 1.009650, 0.698132};
+  PlaceArm(kLow);
+  HoldGoal(SuperstructureGoal::CORAL_GROUND_INTAKE);
+  const double low_mps2 = State().max_stable_accel_mps2();
+  EXPECT_GT(low_mps2, kL4TippingMps2);
+  EXPECT_LT(low_mps2, kGroundTippingMps2);
+
+  // Immediately after commanding L4, lookahead + slew limiting begins ramping
+  // downward smoothly without jumping straight to the L4 limit in one tick.
+  HoldGoal(SuperstructureGoal::CORAL_L4, ManipulatorCmd::IDLE,
+           ManipulatorCmd::IDLE, 20ms);
+  const double early_raising_mps2 = State().max_stable_accel_mps2();
+  EXPECT_LT(early_raising_mps2, low_mps2);
+  EXPECT_GT(early_raising_mps2, MaxStableAccelMps2(Balance{}, kL4.shoulder_angle_rad,
+                                                   kL4.extension_length_m));
+
+  // Continued command ramps cleanly below the L4 tipping threshold.
+  HoldGoal(SuperstructureGoal::CORAL_L4, ManipulatorCmd::IDLE,
+           ManipulatorCmd::IDLE, 300ms);
+  const double settled_raising_mps2 = State().max_stable_accel_mps2();
+  EXPECT_LT(settled_raising_mps2, kL4TippingMps2);
+  EXPECT_GT(settled_raising_mps2, 0.5 * kL4TippingMps2);
+
+  PlaceArm(kL4);
+  HoldGoal(SuperstructureGoal::CORAL_GROUND_INTAKE);
+  EXPECT_LT(State().max_stable_accel_mps2(), kL4TippingMps2);
+}
+
+// REQ-R4: arm velocity derates max_stable_accel_mps2 while shoulder or
+// extension is moving fast, and disabling resets slew state cleanly.
+TEST_F(SuperstructureAloneTest,
+       DynamicArmVelocityDeratesAndSlewResetsOnDisable) {
+  EnableTeleop();
+  const auto step_with_vel = [&](const PoseSetpoint& pose,
+                                 SuperstructureGoal goal, double sh_vel,
+                                 double ext_vel, int ticks) {
+    for (int i = 0; i < ticks; ++i) {
+      sim.publish(shoulder::topics::kState,
+                  shoulder::ShoulderState{0, pose.shoulder_angle_rad,
+                                          pose.shoulder_angle_rad, sh_vel, true,
+                                          true, true});
+      sim.publish(extension::topics::kState,
+                  extension::ExtensionState{0, pose.extension_length_m,
+                                            pose.extension_length_m, ext_vel,
+                                            true, true, true});
+      sim.publish(wrist::topics::kState,
+                  wrist::WristState{0, pose.wrist_angle_rad,
+                                    pose.wrist_angle_rad, true, true, true});
+      sim.publish(
+          end_effector::topics::kState,
+          end_effector::EndEffectorState{
+              0, 0.0, 0.0, 0.0, end_effector::IntakeMode::OFF,
+              end_effector::IntakeAction::NEUTRAL, false, false, false, false,
+              true, false, false, false, true, true});
+      ct::PublishTarget(sim, "superstructure", "teleop",
+                        SuperstructureTarget{goal, ManipulatorCmd::IDLE,
+                                             ManipulatorCmd::IDLE});
+      sim.step(10ms);
+    }
+    const auto st = sim.latest<SuperstructureState>(topics::kState);
+    EXPECT_TRUE(st.has_value());
+    return st ? st->max_stable_accel_mps2() : 0.0;
+  };
+
+  const double static_stow =
+      step_with_vel(kStow, SuperstructureGoal::STOW, 0.0, 0.0, 4);
+  ASSERT_GT(static_stow, 0.0);
+
+  // Fast shoulder + extension velocity ramps the limit down below static.
+  const double moving_stow =
+      step_with_vel(kStow, SuperstructureGoal::STOW, 3.5, 2.5, 40);
+  EXPECT_LT(moving_stow, static_stow - 1.0);
+  EXPECT_GT(moving_stow, kMinStableAccelMps2);
+
+  // Stopping the arm relaxes the limit gently (does not snap back in 1 tick).
+  const double first_relax_tick =
+      step_with_vel(kStow, SuperstructureGoal::STOW, 0.0, 0.0, 1);
+  EXPECT_GT(first_relax_tick, moving_stow);
+  EXPECT_LT(first_relax_tick, static_stow);
+
+  // Disabling resets slew history so re-enabling initializes directly to the
+  // current static limit rather than ramping up from zero or stale state.
+  hw.enable(false);
+  const double disabled_accel =
+      step_with_vel(kStow, SuperstructureGoal::STOW, 0.0, 0.0, 2);
+  EXPECT_DOUBLE_EQ(disabled_accel, 0.0);
+
+  hw.enable(true);
+  const double reenabled_accel =
+      step_with_vel(kStow, SuperstructureGoal::STOW, 0.0, 0.0, 2);
+  EXPECT_NEAR(reenabled_accel, static_stow, 1e-6);
+}
+
+// REQ-R4, REQ-SAFE-50: unhealthy or disabled superstructure publishes 0.0 so
+// consumers know live balance acceleration is unavailable.
+TEST_F(SuperstructureTest,
+       ReportsZeroStableAccelerationWhenDisabledOrUnhealthy) {
+  EnableTeleop();
+  PlaceArm(kStow);
+  HoldGoal(SuperstructureGoal::STOW);
+  ASSERT_GT(State().max_stable_accel_mps2(), 0.0);
+
+  hw.enable(false);
+  HoldGoal(SuperstructureGoal::STOW);
+  EXPECT_FALSE(State().enabled());
+  EXPECT_DOUBLE_EQ(State().max_stable_accel_mps2(), 0.0);
+
+  hw.enable(true);
+  HoldGoal(SuperstructureGoal::STOW);
+  ASSERT_TRUE(State().enabled());
+  ASSERT_GT(State().max_stable_accel_mps2(), 0.0);
+
+  hw.set_connected("wrist", "wrist_motor", false);
+  HoldGoal(SuperstructureGoal::STOW);
+  EXPECT_FALSE(State().enabled());
+  EXPECT_DOUBLE_EQ(State().max_stable_accel_mps2(), 0.0);
+}
+
+// REQ-R4: direct unit coverage of Balance / MaxStableAccelMps2 edge inputs,
+// isotropic lateral half-track binding, and unstable-vs-unknown separation.
+TEST(BalanceTest, MaxStableAccelHandlesEdgeInputsAndIsotropicBounds) {
+  constexpr double kGravityMps2 = 9.81;
+  constexpr double kNan = std::numeric_limits<double>::quiet_NaN();
+  constexpr double kInf = std::numeric_limits<double>::infinity();
+  const Balance balance{};
+
+  // Negative extension clamps to 0.0.
+  EXPECT_DOUBLE_EQ(MaxStableAccelMps2(balance, 0.5, -0.3),
+                   MaxStableAccelMps2(balance, 0.5, 0.0));
+
+  // Negative shoulder clamps sin(shoulder_rad) to 0.0 for height while still
+  // projecting forward_m with cos(shoulder_rad).
+  const double neg_shoulder = -0.3;
+  const double expected_forward =
+      balance.base_forward_m + balance.arm_m * std::cos(neg_shoulder);
+  const double expected_lever =
+      std::min(balance.half_wheelbase_m - std::abs(expected_forward),
+               balance.half_track_m);
+  EXPECT_DOUBLE_EQ(
+      MaxStableAccelMps2(balance, neg_shoulder, 0.0),
+      balance.margin * kGravityMps2 * expected_lever / balance.base_height_m);
+
+  // Non-finite inputs and invalid balance structs return the 0.0 unknown
+  // sentinel.
+  EXPECT_DOUBLE_EQ(MaxStableAccelMps2(balance, kNan, 0.0), 0.0);
+  EXPECT_DOUBLE_EQ(MaxStableAccelMps2(balance, 0.0, kNan), 0.0);
+  EXPECT_DOUBLE_EQ(MaxStableAccelMps2(balance, kInf, 0.0), 0.0);
+  EXPECT_DOUBLE_EQ(MaxStableAccelMps2(balance, 0.0, kInf), 0.0);
+  {
+    Balance bad = balance;
+    bad.base_height_m = 0.0;
+    EXPECT_DOUBLE_EQ(MaxStableAccelMps2(bad, 0.0, 0.0), 0.0);
+  }
+  {
+    Balance bad = balance;
+    bad.half_track_m = 0.0;
+    EXPECT_DOUBLE_EQ(MaxStableAccelMps2(bad, 0.0, 0.0), 0.0);
+  }
+  {
+    Balance bad = balance;
+    bad.margin = 1.5;
+    EXPECT_DOUBLE_EQ(MaxStableAccelMps2(bad, 0.0, 0.0), 0.0);
+  }
+
+  // Statically unstable poses (lever_m <= 0.0) return the minimal positive
+  // floor rather than 0.0 so consumers never fall back upward.
+  const double unstable_accel = MaxStableAccelMps2(balance, 0.0, 5.0);
+  EXPECT_DOUBLE_EQ(unstable_accel, kMinStableAccelMps2);
+  EXPECT_GT(unstable_accel, 0.0);
+
+  // When |forward_m| is small, lateral half_track_m binds instead of
+  // half_wheelbase_m (e.g. L4 pose and zero-forward-offset pose).
+  const double centered_shoulder =
+      std::acos(-balance.base_forward_m / balance.arm_m);
+  const double centered_height =
+      balance.base_height_m + balance.arm_m * std::sin(centered_shoulder);
+  const double centered_accel =
+      MaxStableAccelMps2(balance, centered_shoulder, 0.0);
+  EXPECT_DOUBLE_EQ(centered_accel, balance.margin * kGravityMps2 *
+                                       balance.half_track_m / centered_height);
+
+  Balance wider_wheelbase = balance;
+  wider_wheelbase.half_wheelbase_m = 0.50;
+  EXPECT_DOUBLE_EQ(MaxStableAccelMps2(wider_wheelbase, centered_shoulder, 0.0),
+                   centered_accel);
+
+  Balance narrower_track = balance;
+  narrower_track.half_track_m = 0.20;
+  EXPECT_LT(MaxStableAccelMps2(narrower_track, centered_shoulder, 0.0),
+            centered_accel);
+}
+
+// REQ-R4: dynamic arm-motion derate, lookahead pose prediction, and asymmetric
+// slew-rate limiting behave monotonically and clamp safely.
+TEST(BalanceTest, DynamicMotionDerateLookaheadAndSlewLimiting) {
+  constexpr double kNan = std::numeric_limits<double>::quiet_NaN();
+  const Balance balance{};
+
+  // Velocity derates effective margin symmetrically in sign and floors at
+  // min_motion_margin.
+  const double static_a = MaxStableAccelMps2(balance, 1.0, 0.2, 0.0, 0.0);
+  const double moving_sh_pos = MaxStableAccelMps2(balance, 1.0, 0.2, 3.0, 0.0);
+  const double moving_sh_neg = MaxStableAccelMps2(balance, 1.0, 0.2, -3.0, 0.0);
+  const double moving_both = MaxStableAccelMps2(balance, 1.0, 0.2, 3.0, 2.0);
+  const double clamped_fast =
+      MaxStableAccelMps2(balance, 1.0, 0.2, 100.0, 100.0);
+  EXPECT_DOUBLE_EQ(moving_sh_pos, moving_sh_neg);
+  EXPECT_LT(moving_sh_pos, static_a);
+  EXPECT_LT(moving_both, moving_sh_pos);
+  EXPECT_NEAR(clamped_fast,
+              static_a * (balance.min_motion_margin / balance.margin), 1e-12);
+  EXPECT_DOUBLE_EQ(MaxStableAccelMps2(balance, 1.0, 0.2, kNan, 0.0), 0.0);
+  EXPECT_DOUBLE_EQ(MaxStableAccelMps2(balance, 1.0, 0.2, 0.0, kNan), 0.0);
+
+  // Lookahead tightens raising STOW -> L4 ahead of the arm without jumping
+  // straight to the full L4 static limit, and does not relax early on retract.
+  const double stow_a = MaxStableAccelMps2(balance, 0.0, 0.0);
+  const double l4_a = MaxStableAccelMps2(balance, 1.230457, 1.009650);
+  const double raise_target = TargetStableAccelMps2(
+      balance, /*shoulder_rad=*/0.0, /*extension_m=*/0.0, 0.0, 0.0,
+      /*cmd_shoulder_rad=*/1.230457, /*cmd_extension_m=*/0.05,
+      /*desired_shoulder_rad=*/1.230457, /*desired_extension_m=*/1.009650,
+      /*shoulder_retract_threshold_rad=*/0.698132);
+  EXPECT_LT(raise_target, stow_a);
+  EXPECT_GT(raise_target, l4_a);
+
+  const double retract_target = TargetStableAccelMps2(
+      balance, /*shoulder_rad=*/1.230457, /*extension_m=*/1.009650, 0.0, 0.0,
+      /*cmd_shoulder_rad=*/1.230457, /*cmd_extension_m=*/0.05,
+      /*desired_shoulder_rad=*/0.0, /*desired_extension_m=*/0.0,
+      /*shoulder_retract_threshold_rad=*/0.698132);
+  EXPECT_DOUBLE_EQ(retract_target, l4_a);
+
+  // Asymmetric slew-rate limiter enforces fall vs rise rates and holds the
+  // previous limit on non-positive or non-finite dt_s.
+  EXPECT_DOUBLE_EQ(SlewStableAccelMps2(balance, 6.0, 3.0, 0.05),
+                   6.0 - balance.max_accel_fall_rate_mps3 * 0.05);
+  EXPECT_DOUBLE_EQ(SlewStableAccelMps2(balance, 3.0, 6.0, 0.05),
+                   3.0 + balance.max_accel_rise_rate_mps3 * 0.05);
+  EXPECT_DOUBLE_EQ(SlewStableAccelMps2(balance, 3.0, 6.0, 0.0), 3.0);
+  EXPECT_DOUBLE_EQ(SlewStableAccelMps2(balance, 6.0, 3.0, 0.0), 6.0);
+  EXPECT_DOUBLE_EQ(SlewStableAccelMps2(balance, 3.0, 6.0, -0.01), 3.0);
+  EXPECT_DOUBLE_EQ(SlewStableAccelMps2(balance, 3.0, 6.0, kNan), 3.0);
+  EXPECT_DOUBLE_EQ(SlewStableAccelMps2(balance, 0.0, 4.5, 0.05), 4.5);
+  EXPECT_DOUBLE_EQ(SlewStableAccelMps2(balance, 4.5, 0.0, 0.05), 0.0);
 }
 
 }  // namespace

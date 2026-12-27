@@ -8,6 +8,7 @@
 #include "end_effector/end_effector_generated.h"
 #include "extension/extension_generated.h"
 #include "shoulder/shoulder_generated.h"
+#include "superstructure/balance.h"
 #include "superstructure/superstructure_generated.h"
 #include "talOS/devices/devices.h"
 #include "talOS/node/node.h"
@@ -32,6 +33,7 @@ class Superstructure {
  private:
   static PoseSetpoint ReadPose(const talos::Node& node, std::string_view key,
                                PoseSetpoint fallback);
+  static Balance ReadBalance(const talos::Node& node);
   static double ReadFinite(const talos::Node& node, std::string_view key,
                            double fallback);
   static double ReadPositive(const talos::Node& node, std::string_view key,
@@ -85,6 +87,7 @@ class Superstructure {
   double branch_clear_tolerance_rad_{0.0};
   double algae_wrist_follow_rad_{0.0};
   double max_collect_extension_m_{0.0};
+  Balance balance_{};
 
   std::uint64_t piece_debounce_ns_{0};
   std::optional<std::uint64_t> coral_beam_since_ns_{};
@@ -100,6 +103,9 @@ class Superstructure {
   // Shoulder angle kept while the extension retracts.
   std::optional<double> shoulder_hold_rad_{};
   std::optional<double> algae_wrist_hold_rad_{};
+  // Slew-limited acceleration ceiling published on `/superstructure/state`.
+  std::optional<double> smoothed_stable_accel_mps2_{};
+  std::optional<std::uint64_t> last_balance_time_ns_{};
 
   PoseSetpoint stow_pose_{};
   PoseSetpoint coral_ground_intake_pose_{};

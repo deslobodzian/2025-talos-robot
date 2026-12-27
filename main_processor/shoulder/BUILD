@@ -16,7 +16,10 @@ cc_library(
     hdrs = ["shoulder.h"],
     include_prefix = "shoulder",
     strip_include_prefix = ".",
-    visibility = ["//main_processor/superstructure:__pkg__"],
+    visibility = [
+        "//main_processor/simulation/reefscape_2025:__pkg__",
+        "//main_processor/superstructure:__pkg__",
+    ],
     deps = [
         ":messages",
         "@talos//talOS/configuration",

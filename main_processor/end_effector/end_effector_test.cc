@@ -98,6 +98,17 @@ class EndEffectorTest : public ct::ActuatorNodeFixture<EndEffector> {
     expect("intake_right", right_v);
   }
 
+  void ExpectVerticalPositionHold(double left_rot, double right_rot) const {
+    EXPECT_EQ(hw.motor_request("end_effector", "intake_top").mode,
+              Mode::kNeutral);
+    const auto left = hw.motor_request("end_effector", "intake_left");
+    const auto right = hw.motor_request("end_effector", "intake_right");
+    EXPECT_EQ(left.mode, Mode::kPosition);
+    EXPECT_NEAR(left.demand, left_rot, 1e-9);
+    EXPECT_EQ(right.mode, Mode::kPosition);
+    EXPECT_NEAR(right.demand, right_rot, 1e-9);
+  }
+
   EndEffectorState State() const {
     return LatestOrFail<EndEffectorState>(topics::kState);
   }
@@ -137,6 +148,100 @@ TEST_F(EndEffectorTest, RangesSteerTheRollers) {
   EXPECT_EQ(State().action(), IntakeAction::HOLD);
   EXPECT_TRUE(State().has_coral());
   EXPECT_FALSE(State().has_coral_horizontal());
+}
+
+// REQ-R3: HOLD_CORAL_STRAIGHT (when centered) and INDEX_CORAL_FORWARD (once
+// indexed past coral_back) actively hold their latched shaft angles, even when
+// disturbed, and coordinate intake_top during indexing and straightening.
+TEST_F(EndEffectorTest, ActivePositionHoldAndCoordinatedTopRoller) {
+  Teleop();
+  hw.set_motor("end_effector", "intake_left", 2.25, 0.0);
+  hw.set_motor("end_effector", "intake_right", -1.75, 0.0);
+  SetRanges(true, true, false, false);
+  Hold(IntakeMode::HOLD_CORAL_STRAIGHT, 40ms);
+  EXPECT_EQ(State().action(), IntakeAction::HOLD);
+  ExpectVerticalPositionHold(2.25, -1.75);
+
+  // An external disturbance moves the wheels; the latched goal does not drift.
+  hw.set_motor("end_effector", "intake_left", 2.30, 0.8);
+  hw.set_motor("end_effector", "intake_right", -1.70, 0.8);
+  Hold(IntakeMode::HOLD_CORAL_STRAIGHT, 40ms);
+  ExpectVerticalPositionHold(2.25, -1.75);
+
+  // Straightening drives intake_top at surface-speed-matched voltage.
+  SetRanges(true, false, false, false);
+  Hold(IntakeMode::HOLD_CORAL_STRAIGHT, 40ms);
+  EXPECT_EQ(State().action(), IntakeAction::INDEX_FORWARD);
+  ExpectVolts(-1.87, -1.0, -1.0);
+
+  SetRanges(false, true, false, false);
+  Hold(IntakeMode::HOLD_CORAL_STRAIGHT, 40ms);
+  EXPECT_EQ(State().action(), IntakeAction::INDEX_BACKWARD);
+  ExpectVolts(2.81, 1.5, 1.5);
+
+  // INDEX_CORAL_FORWARD drives coordinated top roller while back is seen, then
+  // latches the new shaft angle once back clears.
+  SetRanges(true, true, false, false);
+  Hold(IntakeMode::INDEX_CORAL_FORWARD, 40ms);
+  EXPECT_EQ(State().action(), IntakeAction::INDEX_FORWARD);
+  ExpectVolts(-1.87, -1.0, -1.0);
+
+  hw.set_motor("end_effector", "intake_left", 1.90, 0.0);
+  hw.set_motor("end_effector", "intake_right", -2.10, 0.0);
+  SetRanges(false, true, false, false);
+  Hold(IntakeMode::INDEX_CORAL_FORWARD, 40ms);
+  EXPECT_EQ(State().action(), IntakeAction::HOLD);
+  ExpectVerticalPositionHold(1.90, -2.10);
+}
+
+// REQ-R3: Leaving hold (eject, collect, disable, or disconnect) returns cleanly
+// to voltage/neutral and re-entry latches the new shaft angle without snapping
+// back to a stale zero. Entering hold at high speed brakes before latching.
+TEST_F(EndEffectorTest, HoldExitReentryDisableAndHighSpeedCapture) {
+  Teleop();
+  hw.set_motor("end_effector", "intake_left", 1.0, 0.0);
+  hw.set_motor("end_effector", "intake_right", -1.0, 0.0);
+  SetRanges(true, true, false, false);
+  Hold(IntakeMode::HOLD_CORAL_STRAIGHT, 40ms);
+  ExpectVerticalPositionHold(1.0, -1.0);
+
+  // Eject exits hold cleanly into open-loop voltage.
+  Hold(IntakeMode::EJECT_CORAL_BACKWARD, 40ms);
+  ExpectVolts(12.0, 12.0, 12.0);
+
+  // High-speed capture after spinning to a new angle brakes passively first,
+  // then latches the settled angle once wheels slow below hold_latch_max_rps.
+  hw.set_motor("end_effector", "intake_left", 14.5, 6.0);
+  hw.set_motor("end_effector", "intake_right", -13.5, 6.0);
+  Hold(IntakeMode::EJECT_CORAL_BACKWARD, 20ms);
+  Hold(IntakeMode::HOLD_CORAL_STRAIGHT, 40ms);
+  ExpectVolts(0.0, 0.0, 0.0);
+
+  hw.set_motor("end_effector", "intake_left", 15.2, 0.1);
+  hw.set_motor("end_effector", "intake_right", -14.2, 0.1);
+  Hold(IntakeMode::HOLD_CORAL_STRAIGHT, 40ms);
+  ExpectVerticalPositionHold(15.2, -14.2);
+
+  // Disable clears the latch and goes neutral; re-enabling at a new position
+  // latches the fresh angle rather than jumping back.
+  hw.set_driver_station(ct::DsPacket(ds::kTeleop));
+  Hold(IntakeMode::HOLD_CORAL_STRAIGHT, 40ms);
+  ExpectNeutral();
+
+  hw.set_motor("end_effector", "intake_left", 20.0, 0.0);
+  hw.set_motor("end_effector", "intake_right", -19.0, 0.0);
+  sim.step(20ms);
+  Teleop();
+  Hold(IntakeMode::HOLD_CORAL_STRAIGHT, 40ms);
+  ExpectVerticalPositionHold(20.0, -19.0);
+
+  // Mid-hold motor reset drops zeroed() and masks the motor briefly; once it
+  // returns at a reset rotor angle (0.0), EndEffector re-zeroes and latches the
+  // new angle instead of commanding the stale pre-reset offset.
+  hw.reset_device("end_effector", "intake_left");
+  hw.set_motor("end_effector", "intake_left", 0.0, 0.0);
+  Hold(IntakeMode::HOLD_CORAL_STRAIGHT, 60ms);
+  ExpectVerticalPositionHold(0.0, -19.0);
 }
 
 // REQ-R3: Algae detection reads rotor speed, not roller speed.
@@ -364,6 +469,8 @@ command_timeout_us = 100000
                         Case{"[subsystems.end_effector.unjam]\n"
                              "stall_s = -0.1\n",
                              "unjam.stall_s"},
+                        Case{"hold_latch_max_rps = -0.5\n",
+                             "hold_latch_max_rps"},
                         Case{"[subsystems.end_effector.algae_detection]\n"
                              "captured_rps = -90.0\n",
                              "algae_detection"}}) {

@@ -207,7 +207,12 @@ wheel_heights_m = [-0.0873, -0.1718]
 wheel_radius_m = 0.0508
 wheel_half_width_m = 0.0127
 wheel_mass_kg = 0.12
+# Fore-aft shaft stiffness plus independent per-wheel lateral stiffness
+# (softer green upper wheel, firmer blue lower wheel) so ±3-5 mm vertical Coral
+# shifts keep all four vertical wheels loaded and lift carpet Coral above the
+# lower guides.
 wheel_stiffness_n_per_m = 8000.0
+wheel_lateral_stiffness_n_per_m = [4500.0, 7500.0]
 wheel_flex_mass_kg = 0.15
 lower_roller_xz_m = [0.2508, -0.0556]
 upper_roller_xz_m = [0.2774, 0.1251]
@@ -372,7 +377,7 @@ wrist_rad = -0.174533
 
 [kinematics.poses.CORAL_STATION]
 shoulder_rad = 1.204277
-extension_m = 0.142240
+extension_m = 0.121920
 wrist_rad = -0.541052
 
 [kinematics.poses.CORAL_L1]

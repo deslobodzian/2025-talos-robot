@@ -1,8 +1,10 @@
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <map>
 #include <numbers>
 #include <optional>
@@ -147,9 +149,21 @@ TEST(ConfigTest, MujocoRobotParamsAndPosesMatchRuntimeConfig) {
 
   ASSERT_TRUE(config.simulation.chassis.has_value());
   ASSERT_TRUE(config.simulation.chassis->traction_coefficient.has_value());
+  ASSERT_TRUE(config.simulation.chassis->moment_of_inertia_kg_m2.has_value());
   const auto mass_kg = params.at_path("robot.mass_kg").value<double>();
   ASSERT_TRUE(mass_kg.has_value());
   EXPECT_DOUBLE_EQ(*mass_kg, config.simulation.chassis->mass_kg);
+  // Populated baseline CG height and yaw inertia keep SwerveDynamicModel's
+  // quasi-static weight transfer and yaw dynamics active (not 0.0).
+  const toml::table* balance_tbl =
+      GetSubsystemTable(config, "superstructure", "balance");
+  ASSERT_NE(balance_tbl, nullptr);
+  const auto base_height_m = (*balance_tbl)["base_height_m"].value<double>();
+  ASSERT_TRUE(base_height_m.has_value());
+  EXPECT_GE(config.simulation.chassis->cg_height_m, *base_height_m);
+  EXPECT_LE(config.simulation.chassis->cg_height_m, 0.45);
+  EXPECT_GE(*config.simulation.chassis->moment_of_inertia_kg_m2, 5.0);
+  EXPECT_LE(*config.simulation.chassis->moment_of_inertia_kg_m2, 7.5);
 
   const auto friction = params.at_path("swerve.friction").value<double>();
   ASSERT_TRUE(friction.has_value());
@@ -341,6 +355,42 @@ TEST(ConfigTest, AutonomousAccelerationStaysWithinTheDrivetrainSlewLimits) {
         EXPECT_LE(planned, slew);
       }
     }
+    const double linear_slew =
+        (*drivetrain)["max_linear_accel_mps2"].value_or(0.0);
+    if (linear_slew > 0.0) {
+      const double path_planned =
+          (*autonomous)["path_max_linear_accel_mps2"].value_or(
+              (*autonomous)["max_linear_accel_mps2"].value_or(4.0));
+      EXPECT_LE(path_planned, linear_slew);
+    }
+  }
+}
+
+// REQ-DEV-51, REQ-R4
+TEST(ConfigTest, SuperstructureBalanceMatchesDrivetrainGeometry) {
+  for (const char* path : kDeployments) {
+    SCOPED_TRACE(path);
+    const auto config = ParseRobotConfig(path);
+    const toml::table* balance =
+        GetSubsystemTable(config, "superstructure", "balance");
+    ASSERT_NE(balance, nullptr);
+    const auto half_wheelbase_m =
+        (*balance)["half_wheelbase_m"].value<double>();
+    const auto half_track_m = (*balance)["half_track_m"].value<double>();
+    ASSERT_TRUE(half_wheelbase_m.has_value());
+    ASSERT_TRUE(half_track_m.has_value());
+
+    const auto geometry = drivetrain::BuildSwerveGeometry(config, "drivetrain");
+    ASSERT_FALSE(geometry.modules.empty());
+    double min_half_wheelbase_m = std::numeric_limits<double>::infinity();
+    double min_half_track_m = std::numeric_limits<double>::infinity();
+    for (const auto& module : geometry.modules) {
+      min_half_wheelbase_m =
+          std::min(min_half_wheelbase_m, std::abs(module.x_m));
+      min_half_track_m = std::min(min_half_track_m, std::abs(module.y_m));
+    }
+    EXPECT_DOUBLE_EQ(*half_wheelbase_m, min_half_wheelbase_m);
+    EXPECT_DOUBLE_EQ(*half_track_m, min_half_track_m);
   }
 }
 

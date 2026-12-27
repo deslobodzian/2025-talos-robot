@@ -16,7 +16,10 @@ cc_library(
     hdrs = ["end_effector.h"],
     include_prefix = "end_effector",
     strip_include_prefix = ".",
-    visibility = ["//main_processor/superstructure:__pkg__"],
+    visibility = [
+        "//main_processor/simulation/reefscape_2025:__pkg__",
+        "//main_processor/superstructure:__pkg__",
+    ],
     deps = [
         ":messages",
         "//main_processor/end_effector/control:intake_controller",

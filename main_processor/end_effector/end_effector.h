@@ -38,6 +38,8 @@ class EndEffector {
         top_gear_{RotorRotPerRollerRot(node, "intake_top")},
         left_gear_{RotorRotPerRollerRot(node, "intake_left")},
         right_gear_{RotorRotPerRollerRot(node, "intake_right")},
+        hold_latch_max_rps_{
+            ReadNonNegative(node, "hold_latch_max_rps", kDefaultHoldLatchMaxRps)},
         controller_{ReadVoltages(node), ReadAlgae(node), ReadUnjam(node)} {}
 
   void update() {
@@ -60,10 +62,13 @@ class EndEffector {
     const double top_rps = top_.velocity();
     const double left_rps = left_.velocity();
     const double right_rps = right_.velocity();
+    const double left_pos = left_.position();
+    const double right_pos = right_.position();
     const double top_supply_a = top_.supply_current_a();
     const bool feedback_finite =
         std::isfinite(top_rps) && std::isfinite(left_rps) &&
-        std::isfinite(right_rps) && std::isfinite(top_supply_a);
+        std::isfinite(right_rps) && std::isfinite(left_pos) &&
+        std::isfinite(right_pos) && std::isfinite(top_supply_a);
 
     const EndEffectorTarget* target = target_.get();
     const bool drive = target != nullptr && IsKnown(target->mode()) &&
@@ -80,10 +85,16 @@ class EndEffector {
       out = controller_.Update(mode, sensors_, now_ns);
     } else {
       controller_.Reset();
+      vertical_hold_latched_ = false;
     }
     Apply(top_, out.top_v);
-    Apply(left_, out.left_v);
-    Apply(right_, out.right_v);
+    if (drive && out.hold_vertical) {
+      ApplyVerticalHold(left_rps, right_rps);
+    } else {
+      vertical_hold_latched_ = false;
+      Apply(left_, out.left_v);
+      Apply(right_, out.right_v);
+    }
 
     state_.send(EndEffectorState{
         now_ns,
@@ -106,6 +117,8 @@ class EndEffector {
   }
 
  private:
+  static constexpr double kDefaultHoldLatchMaxRps = 0.5;
+
   static bool IsKnown(IntakeMode mode) noexcept {
     return mode >= IntakeMode::MIN && mode <= IntakeMode::MAX;
   }
@@ -116,6 +129,34 @@ class EndEffector {
     } else {
       motor.set_voltage(volts);
     }
+  }
+
+  // Latches each vertical wheel's current shaft angle once the wheels have
+  // slowed below `hold_latch_max_rps_` (so high-speed intake capture brakes
+  // cleanly without reversing back out), then holds that angle in closed-loop
+  // position control. Re-zeroes lazily on boot or after any motor reset.
+  void ApplyVerticalHold(double left_rps, double right_rps) {
+    if (!left_.zeroed() || !right_.zeroed()) {
+      vertical_hold_latched_ = false;
+      if (!left_.zeroed()) left_.rezero(0.0);
+      if (!right_.zeroed()) right_.rezero(0.0);
+    }
+    if (left_.zeroed() && right_.zeroed()) {
+      if (!vertical_hold_latched_ &&
+          std::abs(left_rps) <= hold_latch_max_rps_ &&
+          std::abs(right_rps) <= hold_latch_max_rps_) {
+        hold_left_rot_ = left_.position();
+        hold_right_rot_ = right_.position();
+        vertical_hold_latched_ = true;
+      }
+      if (vertical_hold_latched_) {
+        left_.set_position(hold_left_rot_);
+        right_.set_position(hold_right_rot_);
+        return;
+      }
+    }
+    left_.stop();
+    right_.stop();
   }
 
   static double RotorRotPerRollerRot(talos::Node& node, std::string_view name) {
@@ -156,6 +197,8 @@ class EndEffector {
     read("hold_horizontal_top_v", v.hold_horizontal_top_v);
     read("index_forward_v", v.index_forward_v);
     read("index_backward_v", v.index_backward_v);
+    read("index_forward_top_v", v.index_forward_top_v);
+    read("index_backward_top_v", v.index_backward_top_v);
     read("index_side_v", v.index_side_v);
     read("index_side_fast_v", v.index_side_fast_v);
     read("straight_to_horizontal_v", v.straight_to_horizontal_v);
@@ -214,6 +257,10 @@ class EndEffector {
   double top_gear_{1.0};
   double left_gear_{1.0};
   double right_gear_{1.0};
+  double hold_latch_max_rps_{kDefaultHoldLatchMaxRps};
+  bool vertical_hold_latched_{false};
+  double hold_left_rot_{0.0};
+  double hold_right_rot_{0.0};
   IntakeController controller_;
   IntakeSensors sensors_{};
 };

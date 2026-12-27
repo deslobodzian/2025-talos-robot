@@ -1,7 +1,7 @@
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("@rules_cc//cc:cc_test.bzl", "cc_test")
 load("@rules_python//python:defs.bzl", "py_binary", "py_library", "py_test")
-load("@talos//talOS/build:mujoco.bzl", "talos_field_glb_parity_test", "talos_mujoco_gateway")
+load("@talos//talOS/build:mujoco.bzl", "talos_field_glb_parity_test", "talos_mujoco_gateway", "talos_mujoco_stepped_sim")
 
 # The 2025 FRC field (REEFSCAPE) as a MuJoCo model, deterministic glTF binary
 # for Studio, 2025 game rules, and MuJoCo simulation gateway binary.
@@ -207,4 +207,58 @@ talos_mujoco_gateway(
     field_model = ":reefscape_2025.xml",
     rules = ":rules",
     visibility = ["//visibility:public"],
+)
+
+# The robot's nodes, this field and its rules on one simulated clock, as fast
+# as the host runs them (REQ-R2):
+#   bazel run //main_processor/simulation/reefscape_2025:stepped_sim -- \
+#     --auto ground_coral_cycle
+talos_mujoco_stepped_sim(
+    name = "stepped_sim",
+    srcs = ["stepped_sim_main.cc"],
+    args = [
+        "--config",
+        "$(rootpath //main_processor/configuration:robot_physics_sim.toml)",
+    ],
+    data = [
+        "//main_processor/configuration:robot_physics_sim.toml",
+        "//main_processor/configuration:robot_physics_sim_config",
+    ],
+    field_model = ":reefscape_2025.xml",
+    rules = ":rules",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//main_processor/autonomous",
+        "//main_processor/driver",
+        "//main_processor/drivetrain",
+        "//main_processor/end_effector",
+        "//main_processor/extension",
+        "//main_processor/shoulder",
+        "//main_processor/superstructure",
+        "//main_processor/vision:stepped_vision",
+        "//main_processor/wrist",
+        "@talos//frc/autonomous:messages",
+        "@talos//frc/perception/world_tracker:world_tracker_node",
+        "@talos//frc/pose_estimator:ego_pose3d_cc",
+        "@talos//frc/pose_estimator:pose_estimator_cc",
+    ],
+)
+
+# component (REQ-R2, REQ-R3, REQ-R4): every scoring routine on the stepped
+# simulator, 27 runs of 7 to 18 simulated seconds.
+py_test(
+    name = "stepped_sim_test",
+    size = "medium",
+    srcs = ["stepped_sim_test.py"],
+    data = [
+        ":stepped_sim",
+        "//main_processor/configuration:robot_physics_sim.toml",
+        "//main_processor/configuration:robot_physics_sim_config",
+    ],
+    env = {
+        "CONFIG": "$(rlocationpath //main_processor/configuration:robot_physics_sim.toml)",
+        "STEPPED_SIM": "$(rlocationpath :stepped_sim)",
+    },
+    legacy_create_init = False,
+    deps = ["@rules_python//python/runfiles"],
 )

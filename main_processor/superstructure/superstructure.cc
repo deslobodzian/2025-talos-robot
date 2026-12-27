@@ -68,7 +68,7 @@ constexpr PoseSetpoint kDefaultCoralGroundIntakePose = Pose2910(0.0, 0.0, -2.0);
 constexpr PoseSetpoint kDefaultCoralGroundHorizontalPose =
     Pose2910(0.0, 3.0, -10.0);
 constexpr PoseSetpoint kDefaultMarkPunchPose = Pose2910(0.0, 0.0, 20.0);
-constexpr PoseSetpoint kDefaultCoralStationPose = Pose2910(5.6, 69.0, -31.0);
+constexpr PoseSetpoint kDefaultCoralStationPose = Pose2910(4.8, 69.0, -31.0);
 constexpr PoseSetpoint kDefaultCoralL1Pose = Pose2910(0.0, 35.0, -8.0);
 constexpr PoseSetpoint kDefaultCoralL2Pose = Pose2910(9.45, 38.0, 118.0);
 constexpr PoseSetpoint kDefaultCoralL3Pose = Pose2910(19.0, 56.0, 95.0);
@@ -218,6 +218,7 @@ Superstructure::Superstructure(talos::Node& node)
                                            kDefaultAlgaeWristFollowRad)},
       max_collect_extension_m_{ReadPositive(node, "max_collect_extension_m",
                                             kDefaultMaxCollectExtensionM)},
+      balance_{ReadBalance(node)},
       piece_debounce_ns_{static_cast<std::uint64_t>(std::llround(
           ReadNonNegative(node, "piece_debounce_s", kDefaultPieceDebounceS) *
           kNsPerS))},
@@ -323,6 +324,8 @@ void Superstructure::update() {
     arrived_goal_.reset();
     shoulder_hold_rad_.reset();
     algae_wrist_hold_rad_.reset();
+    smoothed_stable_accel_mps2_.reset();
+    last_balance_time_ns_.reset();
     state_.send(SuperstructureState{
         now_ns,
         goal,
@@ -333,6 +336,7 @@ void Superstructure::update() {
         false,
         false,
         has_coral_horizontal,
+        /*max_stable_accel_mps2=*/0.0,
     });
     return;
   }
@@ -440,6 +444,30 @@ void Superstructure::update() {
   wrist_lane_.send(wrist::WristTarget{cmd_wrist_rad});
   end_effector_lane_.send(end_effector::EndEffectorTarget{mode});
 
+  // Look ahead along the arm's motion limits, derate for active arm velocity,
+  // and slew-rate limit the published acceleration ceiling so raising or
+  // retracting the arm never injects 1-tick step drops into the follower.
+  const double target_stable_accel_mps2 = TargetStableAccelMps2(
+      balance_, shoulder_rad, ext_m, shoulder_->velocity_radps(),
+      extension_->velocity_mps(), cmd_shoulder_rad, cmd_ext_m,
+      desired.shoulder_angle_rad, desired.extension_length_m,
+      shoulder_retract_threshold_rad_);
+  const double dt_s =
+      (last_balance_time_ns_.has_value() && now_ns > *last_balance_time_ns_)
+          ? static_cast<double>(now_ns - *last_balance_time_ns_) / kNsPerS
+          : 0.0;
+  const double max_stable_accel_mps2 =
+      smoothed_stable_accel_mps2_.has_value()
+          ? SlewStableAccelMps2(balance_, *smoothed_stable_accel_mps2_,
+                                target_stable_accel_mps2, dt_s)
+          : target_stable_accel_mps2;
+  if (max_stable_accel_mps2 > 0.0) {
+    smoothed_stable_accel_mps2_ = max_stable_accel_mps2;
+  } else {
+    smoothed_stable_accel_mps2_.reset();
+  }
+  last_balance_time_ns_ = now_ns;
+
   const SuperstructureGoal achieved_goal =
       at_goal ? goal : SuperstructureGoal::STOW;
 
@@ -453,6 +481,7 @@ void Superstructure::update() {
       transit_safe,
       true,
       has_coral_horizontal,
+      max_stable_accel_mps2,
   });
 }
 
@@ -615,6 +644,61 @@ PoseSetpoint Superstructure::ReadPose(const talos::Node& node,
                  fallback.extension_length_m),
       ReadFinite(node, base + ".wrist_angle_rad", fallback.wrist_angle_rad),
   };
+}
+
+Balance Superstructure::ReadBalance(const talos::Node& node) {
+  constexpr Balance kDefault;
+  const double margin = ReadPositive(node, "balance.margin", kDefault.margin);
+  const double default_min_margin =
+      std::min(kDefault.min_motion_margin, margin);
+  const Balance balance{
+      .base_height_m =
+          ReadPositive(node, "balance.base_height_m", kDefault.base_height_m),
+      .arm_m = ReadNonNegative(node, "balance.arm_m", kDefault.arm_m),
+      .per_extension = ReadNonNegative(node, "balance.per_extension",
+                                       kDefault.per_extension),
+      .base_forward_m =
+          ReadFinite(node, "balance.base_forward_m", kDefault.base_forward_m),
+      .half_wheelbase_m = ReadPositive(node, "balance.half_wheelbase_m",
+                                       kDefault.half_wheelbase_m),
+      .half_track_m =
+          ReadPositive(node, "balance.half_track_m", kDefault.half_track_m),
+      .margin = margin,
+      .shoulder_vel_margin_per_radps = ReadNonNegative(
+          node, "balance.shoulder_vel_margin_per_radps",
+          kDefault.shoulder_vel_margin_per_radps),
+      .extension_vel_margin_per_mps = ReadNonNegative(
+          node, "balance.extension_vel_margin_per_mps",
+          kDefault.extension_vel_margin_per_mps),
+      .min_motion_margin = ReadPositive(node, "balance.min_motion_margin",
+                                        default_min_margin),
+      .lookahead_s =
+          ReadNonNegative(node, "balance.lookahead_s", kDefault.lookahead_s),
+      .shoulder_speed_radps = ReadPositive(node, "balance.shoulder_speed_radps",
+                                           kDefault.shoulder_speed_radps),
+      .extension_speed_mps = ReadPositive(node, "balance.extension_speed_mps",
+                                          kDefault.extension_speed_mps),
+      .max_accel_fall_rate_mps3 = ReadNonNegative(
+          node, "balance.max_accel_fall_rate_mps3",
+          kDefault.max_accel_fall_rate_mps3),
+      .max_accel_rise_rate_mps3 = ReadNonNegative(
+          node, "balance.max_accel_rise_rate_mps3",
+          kDefault.max_accel_rise_rate_mps3)};
+  if (std::abs(balance.base_forward_m) >= balance.half_wheelbase_m) {
+    throw std::invalid_argument(
+        std::string{node.name()} +
+        ": |balance.base_forward_m| must be < balance.half_wheelbase_m");
+  }
+  if (balance.margin > 1.0) {
+    throw std::invalid_argument(std::string{node.name()} +
+                                ": balance.margin must be <= 1");
+  }
+  if (balance.min_motion_margin > balance.margin) {
+    throw std::invalid_argument(
+        std::string{node.name()} +
+        ": balance.min_motion_margin must be <= balance.margin");
+  }
+  return balance;
 }
 
 double Superstructure::ReadFinite(const talos::Node& node, std::string_view key,

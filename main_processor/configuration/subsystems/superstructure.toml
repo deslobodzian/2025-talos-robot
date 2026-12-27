@@ -31,7 +31,29 @@ algae_wrist_follow_rad = 0.174533
 max_collect_extension_m = 0.254
 # 2910 acts on the CANranges directly; this lets the rollers square the Coral up
 # before the arm lifts it.
-piece_debounce_s = 0.1
+piece_debounce_s = 0.04
+
+# How hard the robot can accelerate for where the arm is: its centre of gravity
+# climbs from 18 cm to 40 cm, and at L4 it would lift its wheels at 6.5 m/s^2.
+# Dynamic velocity derating, short-horizon lookahead, and asymmetric slew-rate
+# limiting cover arm reaction torques and eliminate 1-tick acceleration cliffs.
+# Fitted to the simulation model's masses; weigh and refit for a real robot.
+[balance]
+base_height_m = 0.188
+arm_m = 0.080
+per_extension = 0.123
+base_forward_m = -0.043
+half_wheelbase_m = 0.288925
+half_track_m = 0.263525
+margin = 0.54
+shoulder_vel_margin_per_radps = 0.04
+extension_vel_margin_per_mps = 0.06
+min_motion_margin = 0.35
+lookahead_s = 0.25
+shoulder_speed_radps = 4.1
+extension_speed_mps = 3.2
+max_accel_fall_rate_mps3 = 12.0
+max_accel_rise_rate_mps3 = 5.0
 
 # Team 2910's published ArmPoseConstants (extension, shoulder, wrist), reef-
 # facing poses for the Reef.
@@ -60,10 +82,12 @@ shoulder_angle_rad = 0.052360
 extension_length_m = 0.000000
 wrist_angle_rad = -0.174533
 
-# 5.6 in, 69 deg, -31 deg
+# 4.8 in, 69 deg, -31 deg. 2910 publishes 5.6 in; in this model a Coral then comes
+# down the chute onto the front of the claw's lower guides, and some 1 in 10 are
+# thrown out. From 4.4 to 5.2 in they are taken in.
 [poses.coral_station]
 shoulder_angle_rad = 1.204277
-extension_length_m = 0.142240
+extension_length_m = 0.121920
 wrist_angle_rad = -0.541052
 
 # 0 in, 35 deg, -8 deg

@@ -12,7 +12,9 @@ How the soft parts are modelled:
   cylinder is an analytic contact; a flat cylinder's rim gave spurious vertical
   normals that jammed the Coral.
 - The give of the wheels is in their shafts: each hangs on springs, so the
-  squeeze force follows the compression.
+  squeeze force follows the compression. Along its shaft a wheel is rigid, though
+  real rubber leans. Springs there too (2/3 as stiff) lost Coral lying crosswise on
+  the floor and did not stop the wedging that `_GUIDE_CONTACT` is about.
 - The claw touches only the massless solid `grip` geom of a piece, by contact
   bits of its own. Coral stays hollow to the Reef.
 - An Algae is rigid here, while the real ball gives and wraps round the rollers.
@@ -45,11 +47,15 @@ _PLATE_CONTACT = {
     "solref": "0.006 1",
     "friction": "0.3 0.005 0.0001",
 }
-# The guides' gap is only 2.7 mm a side narrower than a Coral: softer than this, the
-# claw coming up fast pushes the tube down through them, as rigid ones never let it.
+# The guides' gap is 2.7 mm a side narrower than a Coral, and a Coral pressed into it
+# squeezes oval. MuJoCo's contact stiffness at rest is m / (d * tc^2 * (1 - d)), with d
+# solimp's impedance and tc solref's time constant: some 2e5 N/m a contact here for a
+# Coral of 0.6 kg, two contacts a side. A thin ring of the Coral's PVC (6 mm wall,
+# 54 mm mean radius, 1.2 GPa, 0.17 m of it bearing) gives 3e5 N/m a side, an estimate.
+# At d = 0.98, six times as stiff, a Coral wedged there for good in 1 release of 60.
 _GUIDE_CONTACT = _PLATE_CONTACT | {
     "solref": "0.005 1",
-    "solimp": "0.95 0.98 0.001",
+    "solimp": "0.86 0.86 0.001",
 }
 
 _FLEX_INERTIA = "0.001 0.001 0.001"
@@ -186,33 +192,93 @@ def _add_vertical_wheels(b, wrist, name, side_y, axis) -> None:
     radius = float(ee["wheel_radius_m"])
     mass = float(ee["wheel_mass_kg"])
     heights = [float(z) for z in ee["wheel_heights_m"]]
-    flex = _add_flex_body(
+    shaft_stiffness = float(ee["wheel_stiffness_n_per_m"])
+    lateral_stiffnesses = [
+        float(k) for k in ee["wheel_lateral_stiffness_n_per_m"]
+    ]
+    if len(lateral_stiffnesses) != len(heights):
+        raise ValueError(
+            "wheel_lateral_stiffness_n_per_m must match wheel_heights_m length"
+        )
+    shaft_flex_mass = float(ee["wheel_flex_mass_kg"]) / (len(heights) + 1)
+    shaft_x = float(ee["shaft_x_m"])
+    shaft_y = side_y * float(ee["shaft_y_m"])
+    colours = (b.rgba["wheel_upper"], b.rgba["wheel_lower"])
+    half_width = float(ee["wheel_half_width_m"])
+
+    # Shared fore-aft `flex_x` shaft carrying per-wheel independent lateral
+    # `flex_y` slides coupled in spin via `<equality><joint>` so a ±3-5 mm
+    # vertical Coral shift keeps all four vertical wheels firmly loaded.
+    # The upper wheel carries `<name>_hinge` at `(shaft_x, ±shaft_y, 0)` to
+    # preserve Studio's articulated GLB joint hierarchy.
+    shaft_flex = _add_flex_body(
         b,
         wrist,
         f"{name}_flex",
-        (float(ee["shaft_x_m"]), side_y * float(ee["shaft_y_m"]), 0.0),
-        (("x", "1 0 0"), ("y", "0 1 0")),
-        float(ee["wheel_stiffness_n_per_m"]),
-        float(ee["wheel_flex_mass_kg"]),
+        (shaft_x, shaft_y, 0.0),
+        (("x", "1 0 0"),),
+        shaft_stiffness,
+        shaft_flex_mass,
         (0.0, 0.0, sum(heights) / len(heights)),
     )
-    body = _add_spin_body(b, flex, name, axis, b.armature(b.p["motors"][name]))
-    colours = (b.rgba["wheel_upper"], b.rgba["wheel_lower"])
-    half_width = float(ee["wheel_half_width_m"])
-    for idx, (height, rgba) in enumerate(zip(heights, colours)):
+    primary_flex_y = _add_flex_body(
+        b,
+        shaft_flex,
+        f"{name}_wheel_0_flex",
+        (0.0, 0.0, 0.0),
+        (("y", "0 1 0"),),
+        lateral_stiffnesses[0],
+        shaft_flex_mass,
+        (0.0, 0.0, heights[0]),
+    )
+    primary_body = _add_spin_body(
+        b, primary_flex_y, name, axis, b.armature(b.p["motors"][name])
+    )
+    for idx, (height, rgba, lat_k) in enumerate(
+        zip(heights, colours, lateral_stiffnesses)
+    ):
+        if idx == 0:
+            wheel_body = primary_body
+            wheel_pos = (0.0, 0.0, height)
+        else:
+            wheel_flex_y = _add_flex_body(
+                b,
+                shaft_flex,
+                f"{name}_wheel_{idx}_flex",
+                (0.0, 0.0, height),
+                (("y", "0 1 0"),),
+                lat_k,
+                shaft_flex_mass,
+                (0.0, 0.0, 0.0),
+            )
+            wheel_body = _add_spin_body(
+                b, wheel_flex_y, f"{name}_wheel_{idx}_body", axis, 0.0
+            )
+            wheel_pos = (0.0, 0.0, 0.0)
+            ET.SubElement(
+                b.equality,
+                "joint",
+                name=f"{name}_wheel_{idx}_shaft",
+                joint1=f"{name}_wheel_{idx}_body_hinge",
+                joint2=f"{name}_hinge",
+                polycoef="0 1 0 0 0",
+                solref="0.005 1",
+                solimp="0.99 0.999 0.001",
+            )
         b._add_geom(
-            body, f"{name}_wheel_{idx}", "sphere", (0.0, 0.0, height), (radius,),
+            wheel_body, f"{name}_wheel_{idx}", "sphere", wheel_pos, (radius,),
             rgba=rgba, mass=b.num(mass), record_solid=False, group="3",
             friction=f"{b.num(float(ee['coral_friction']))} 0.005 0.0005",
             **_CORAL_CONTACT,
         )
         b._add_geom(
-            body, f"{name}_tread_{idx}", "cylinder", (0.0, 0.0, height),
+            primary_body, f"{name}_tread_{idx}", "cylinder", (0.0, 0.0, height),
             (radius, half_width), rgba=rgba, record_solid=False, **b.visual_only,
         )
         # A mark on the face, so that spin is visible.
         b._add_geom(
-            body, f"{name}_mark_{idx}", "box", (0.5 * radius, 0.0, height),
+            primary_body, f"{name}_mark_{idx}", "box",
+            (0.5 * radius, 0.0, height),
             (0.4 * radius, 0.004, half_width + 0.001),
             rgba=b.rgba["accent_gold"], record_solid=False, **b.visual_only,
         )

@@ -1,3 +1,4 @@
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("@rules_python//python:defs.bzl", "py_test")
 load("@talos_vision//:vision_node.bzl", "talos_vision_server")
 
@@ -12,6 +13,28 @@ talos_vision_server(
     data = [
         "//main_processor/vision/data:2025-reefscape-welded-centre.json",
     ],
+)
+
+cc_library(
+    name = "stepped_vision",
+    testonly = True,
+    srcs = ["stepped_vision.cc"],
+    hdrs = ["stepped_vision.h"],
+    implementation_deps = [
+        "//main_processor/vision/data:field_layout_2025",
+        "@gpu_apriltags//:pose",
+        "@talos//talOS/hardware:sim_messages",
+        "@talos//talOS/hardware:sim_vision_id",
+        "@talos//talOS/msgs:geometry",
+        "@vision//core:detector_hdr",
+        "@vision//core:field_layout",
+        "@vision//core:frame",
+        "@vision//core:pipeline",
+    ],
+    include_prefix = "vision",
+    strip_include_prefix = ".",
+    visibility = ["//main_processor/simulation/reefscape_2025:__pkg__"],
+    deps = ["@talos//talOS/node"],
 )
 
 py_test(

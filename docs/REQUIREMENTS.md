@@ -58,7 +58,7 @@ tests are tagged with (rows stay in talOS's catalogue).
 |---|---|---|
 | `main_processor` (`bundle_test`) | none | REQ-OPS-34, REQ-OPS-47, REQ-OPS-48, REQ-OPS-50, REQ-DEV-30 |
 | `main_processor/autonomous` | REQ-SAFE-33, REQ-SAFE-34, REQ-DEV-27, REQ-DEV-28 | REQ-CONTRACT-01, REQ-CONTRACT-18, REQ-RT-06 |
-| `main_processor/configuration` | REQ-SAFE-34, REQ-DEV-27 | REQ-OPS-39, REQ-SAFE-49, REQ-DEV-51 |
+| `main_processor/configuration` | REQ-SAFE-34, REQ-DEV-27 | REQ-OPS-39, REQ-SAFE-49, REQ-DEV-51, REQ-DEV-57 |
 | `main_processor/configuration/mujoco` | none | REQ-DEV-41, REQ-DEV-42, REQ-DEV-56 |
 | `main_processor/driver` | none | REQ-SAFE-02, REQ-SAFE-13, REQ-SAFE-14, REQ-SAFE-31, REQ-CONTRACT-18, REQ-OPS-55, REQ-RT-06 |
 | `main_processor/drivetrain` | none | REQ-SAFE-02, REQ-SAFE-04, REQ-SAFE-07, REQ-SAFE-09, REQ-SAFE-22, REQ-CONTRACT-18, REQ-CONTRACT-25, REQ-RT-06 |
@@ -68,7 +68,7 @@ tests are tagged with (rows stay in talOS's catalogue).
 | `main_processor/pose_estimator` | none | REQ-CONTRACT-18, REQ-CONTRACT-26, REQ-RT-06 |
 | `main_processor/shoulder` | none | REQ-SAFE-02, REQ-SAFE-04, REQ-SAFE-07, REQ-SAFE-09, REQ-CONTRACT-18, REQ-CONTRACT-25, REQ-RT-06 |
 | `main_processor/simulation` | REQ-SAFE-33, REQ-DEV-38, REQ-DEV-62 | REQ-SAFE-31, REQ-SAFE-49, REQ-DEV-05, REQ-DEV-37 |
-| `main_processor/simulation/reefscape_2025` | REQ-DEV-38, REQ-DEV-62, REQ-DEV-58 | REQ-RT-06 |
+| `main_processor/simulation/reefscape_2025` | REQ-CONTRACT-47, REQ-DEV-38, REQ-DEV-62, REQ-DEV-58 | REQ-DEV-05, REQ-DEV-63, REQ-RT-06 |
 | `main_processor/superstructure` | REQ-SAFE-50 | REQ-SAFE-02, REQ-SAFE-07, REQ-SAFE-09, REQ-CONTRACT-18, REQ-RT-06 |
 | `main_processor/testing` | none | none (shared test support library) |
 | `main_processor/vision` | REQ-CONTRACT-27, REQ-DEV-11 | none (instantiates `@talos_vision//:vision_node.bzl` `talos_vision_server`) |

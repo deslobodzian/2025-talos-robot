@@ -8,9 +8,11 @@ teleop = ["super", "teleop"]
 autonomous = ["super", "auto"]
 
 # Team 2910's 2025 intake: an X60 on the top rollers and an X44 a side, 30 A supply,
-# 100 A stator, brake, in voltage control. sensor_to_mechanism_ratio is by the gears
-# in 2910's CAD: (40/9)*(16/10) to the lower top roller, (40/12)*(40/14) to a side. Voltages default to 2910's
-# (intake_controller.h); override them under [voltages].
+# 100 A stator, brake; voltage control for intake/index/eject plus slot0 closed-loop
+# position hold (`position_frame = "rezero"`) on `intake_left` and `intake_right`
+# while holding a seated Coral. sensor_to_mechanism_ratio is by the gears in 2910's
+# CAD: (40/9)*(16/10) to the lower top roller, (40/12)*(40/14) to a side. Voltages
+# default to 2910's (intake_controller.h); override them under [voltages].
 
 [motors.intake_top]
 type = "TalonFX"
@@ -35,6 +37,8 @@ supply_limit_a = 30.0
 stator_limit_a = 100.0
 max_voltage = 12.0
 sensor_to_mechanism_ratio = 9.523810
+position_frame = "rezero"
+slot0 = { p = 25.0, i = 0.0, d = 0.08, s = 0.0, v = 0.0, a = 0.0, g = 0.0 }
 
 [motors.intake_left]
 type = "TalonFX"
@@ -47,6 +51,8 @@ supply_limit_a = 30.0
 stator_limit_a = 100.0
 max_voltage = 12.0
 sensor_to_mechanism_ratio = 9.523810
+position_frame = "rezero"
+slot0 = { p = 25.0, i = 0.0, d = 0.08, s = 0.0, v = 0.0, a = 0.0, g = 0.0 }
 
 # Four CANranges look down through the claw's roof plate: a Coral in the claw is
 # about 0.01 m away, the carpet about 0.13 m in the ground pose. Settings are

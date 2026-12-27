@@ -27,6 +27,8 @@ namespace fa = frc::autonomous;
 constexpr double kFieldLengthM = 17.548;
 constexpr double kFieldWidthM = 8.052;
 constexpr int kDefaultEjectDurationUs = 450000;
+constexpr int kDefaultEjectTailUs = 100000;
+constexpr int kDefaultProcessorEjectTailUs = 250000;
 constexpr double kDefaultSpinupTimeoutS = 3.5;
 constexpr double kDefaultCollectTimeoutS = 3.5;
 constexpr double kDefaultDriveTimeoutS = 10.0;
@@ -85,6 +87,12 @@ fa::AutoCoordinatorOptions Autonomous::MakeOptions() {
     routine_params_.push_back(RoutineParams{
         .eject_duration = std::chrono::microseconds{fa::RoutinePositiveIntParam(
             ctx.node, ctx.name, "eject_duration_us", kDefaultEjectDurationUs)},
+        .eject_tail = std::chrono::microseconds{fa::RoutinePositiveIntParam(
+            ctx.node, ctx.name, "eject_tail_us", kDefaultEjectTailUs)},
+        .processor_eject_tail =
+            std::chrono::microseconds{fa::RoutinePositiveIntParam(
+                ctx.node, ctx.name, "processor_eject_tail_us",
+                kDefaultProcessorEjectTailUs)},
         .spinup_timeout_s = fa::RoutineParam(
             ctx.node, ctx.name, "spinup_timeout_s", kDefaultSpinupTimeoutS,
             /*positive=*/true),
@@ -127,6 +135,8 @@ fa::AutoCoordinatorOptions Autonomous::MakeOptions() {
   options.on_reset_routine = [this]() noexcept {
     spinup_started_.reset();
     collecting_ = false;
+    releasing_ = false;
+    eject_clear_timer_.Reset();
   };
   options.on_stop_subsystem = [this](std::string_view subsystem,
                                      std::string_view /*source*/) noexcept {
@@ -206,6 +216,17 @@ std::optional<double> Autonomous::measured_supply_voltage_v() const noexcept {
   return voltage_v;
 }
 
+std::optional<double> Autonomous::stable_accel_mps2() const noexcept {
+  if (superstructure_state_.fresh() && superstructure_state_->enabled()) {
+    const double accel_mps2 = superstructure_state_->max_stable_accel_mps2();
+    if (std::isfinite(accel_mps2) && accel_mps2 > 0.0) return accel_mps2;
+  }
+  // Not known (stale, disabled, non-finite, or 0.0 sentinel): only as hard as
+  // is safe with the arm anywhere. Statically unstable poses publish a minimal
+  // positive floor (kMinStableAccelMps2) and stay on the live branch above.
+  return auto_.drive_controller().config().max_linear_accel_mps2;
+}
+
 void Autonomous::UpdateLevel(talos::Time now) noexcept {
   // Written so that a NaN is not level.
   const bool level = attitude_.fresh() && attitude_->valid() &&
@@ -221,8 +242,10 @@ void Autonomous::UpdateLevel(talos::Time now) noexcept {
 void Autonomous::update() {
   ConsumeAutoSelect();
   UpdateLevel(node_.now());
+  eject_clear_timer_.BeginTick(node_.now());
   const auto tick =
-      auto_.Step(ds_, pose_, node_.now(), measured_supply_voltage_v());
+      auto_.Step(ds_, pose_, node_.now(), measured_supply_voltage_v(),
+                 stable_accel_mps2());
   if (!tick.active) {
     drive_.release();
     superstructure_.release();

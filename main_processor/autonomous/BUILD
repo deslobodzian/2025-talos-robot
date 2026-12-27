@@ -50,6 +50,8 @@ cc_library(
     deps = [
         ":autonomous",
         "@googletest//:gtest",
+        "@talos//frc/trajectory",
+        "@talos//talOS/configuration",
         "@talos//talOS/devices:testing",
         "@talos//talOS/node:testing",
         "@talos//talOS/process:runfile_test_support",

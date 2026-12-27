@@ -15,6 +15,8 @@ exports_files([
 
 exports_files(glob(["subsystems/*.toml"]))
 
+exports_files(glob(["fields/*.toml"]))
+
 exports_files(glob(
     ["trajectories/*"],
     allow_empty = True,
@@ -23,6 +25,11 @@ exports_files(glob(
 filegroup(
     name = "robot_config",
     srcs = ["robot.toml"] + CONFIG_FILES,
+)
+
+filegroup(
+    name = "robot_physics_sim_config",
+    srcs = ["robot_physics_sim.toml"] + PHYSICS_CONFIG_FILES,
 )
 
 cc_test(
@@ -43,6 +50,23 @@ cc_test(
         "@talos//talOS/configuration",
         "@talos//talOS/configuration:xbox_symbols",
         "@talos//talOS/telemetry:dashboard_layout",
+        "@vision//core:field_layout",
+    ],
+)
+
+cc_test(
+    name = "trajectories_test",
+    size = "small",
+    srcs = ["trajectories_test.cc"],
+    data = [":robot_config"],
+    deps = [
+        "//main_processor/vision/data:field_layout_2025",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+        "@talos//frc/trajectory",
+        "@talos//talOS/configuration",
+        "@talos//talOS/configuration:field_config",
+        "@talos//talOS/geometry:footprint_clearance",
         "@vision//core:field_layout",
     ],
 )

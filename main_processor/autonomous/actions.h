@@ -12,7 +12,7 @@
 
 namespace autonomous {
 
-static_assert(sizeof(superstructure::SuperstructureState) == 16,
+static_assert(sizeof(superstructure::SuperstructureState) == 24,
               "SuperstructureState wire size changed");
 
 // Zero-allocation facade over /superstructure/state, staged target lane,
@@ -28,7 +28,7 @@ class RobotContext {
   virtual bool level_for_release() const noexcept = 0;
   virtual bool has_coral() const noexcept = 0;
   virtual bool has_algae() const noexcept = 0;
-  virtual bool eject_completed() const noexcept = 0;
+  virtual bool eject_completed(bool is_processor = false) const noexcept = 0;
   virtual double collect_timeout_s() const noexcept = 0;
 
   virtual void command_superstructure(
@@ -38,7 +38,7 @@ class RobotContext {
   virtual void release_superstructure() noexcept = 0;
 
   // Eject timer control (persisted across disable/restart by AutoCoordinator).
-  virtual void mark_ejecting(talos::Time now) noexcept = 0;
+  virtual void mark_ejecting(talos::Time now, bool piece_present) noexcept = 0;
   virtual void reset_eject_timer() noexcept = 0;
 
   // Tracks active collection steps so collect_timeout_s bounds collection

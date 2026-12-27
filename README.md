@@ -55,6 +55,27 @@ the floor and scores it at L4. Studio shows the robot in Team 2910's own CAD
 ([`robot_cad_glb.py`](main_processor/configuration/mujoco/robot_cad_glb.py)); the
 physics is `robot.xml`, whose geometry was measured from it. The CAD is 2910's work.
 
+### Faster than real time
+
+`stepped_sim` runs the same node code and physics in one program on a
+simulated clock, about ten times faster than real time. The same flags give
+the same run, to the last digit:
+
+```sh
+bazel build //main_processor/simulation/reefscape_2025:stepped_sim
+sim() {
+  bazel-bin/main_processor/simulation/reefscape_2025/stepped_sim \
+    --config main_processor/configuration/robot_physics_sim.toml "$@"
+}
+sim --auto ground_coral_cycle              # prints the score and the time it took
+sim --auto ground_coral_cycle --seed 2     # other random effects
+sim --auto ground_coral_cycle --set autonomous.xy_feedback_per_m_mps=4.0
+sim --auto ground_coral_cycle --trace-out /tmp/run.csv   # pose and score, every 5 ms
+```
+
+Use it to try many versions of a routine or a gain. It has no Studio view, and
+it does not check processes, network or timing, so finish with `./robot sim`.
+
 ## Moving the talOS pin
 
 Commit and push general `talos` changes in the

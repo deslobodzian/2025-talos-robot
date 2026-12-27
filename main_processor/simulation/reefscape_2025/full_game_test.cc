@@ -84,6 +84,9 @@ constexpr double kDriveStatorA = 80.0;
 constexpr double kSteerStatorA = 40.0;
 constexpr double kRollerStatorA = 100.0;
 constexpr double kRollerSupplyA = 30.0;
+constexpr double kRollerHoldKp = 25.0;
+constexpr double kRollerHoldKd = 0.08;
+constexpr double kRollerHoldLatchMaxRps = 0.5;
 // end_effector.toml: back, front, front left, front right.
 constexpr std::array<double, 4> kRangeDetectM = {0.05, 0.07, 0.07, 0.07};
 constexpr double kRangeHysteresisM = 0.01;
@@ -94,7 +97,7 @@ constexpr int kStepsPerIntakeTick = 4;  // the node's 10 ms
 // Blue Reef: centre to a face, and 2910's tag-to-robot-centre standoffs.
 constexpr double kReefFaceM = 0.8315;
 constexpr double kReefStandoffM = 22.0 * kMPerIn;
-constexpr double kPieceDebounceS = 0.1;  // superstructure.toml
+constexpr double kPieceDebounceS = 0.04;  // superstructure.toml
 // The model's Coral goes over the L4 pipe from 19.5 to 22 in; 2910 used 22 in.
 constexpr double kL4StandoffM = 21.5 * kMPerIn;
 constexpr double kL1StandoffM = 21.0 * kMPerIn;
@@ -368,6 +371,17 @@ class Spectre {
     placer_.Move(coral(), pos, axis);
   }
   // Turns the preloaded Coral about its own axis, where it lies.
+  // `pos` and `axis` in the wrist's frame.
+  void PlaceCoralInClaw(const std::array<mjtNum, 3>& pos,
+                        const std::array<mjtNum, 3>& axis) {
+    const int wrist = Id(m(), mjOBJ_BODY, "wrist");
+    std::array<mjtNum, 3> world{};
+    std::array<mjtNum, 3> world_axis{};
+    mju_mulMatVec3(world.data(), d().xmat + 9 * wrist, pos.data());
+    mju_addTo3(world.data(), d().xpos + 3 * wrist);
+    mju_mulMatVec3(world_axis.data(), d().xmat + 9 * wrist, axis.data());
+    PlaceCoral(world, world_axis);
+  }
   void RollCoral(double angle_rad) {
     const mjtNum* now = d().qpos + m().jnt_qposadr[m().body_jntadr[coral()]];
     std::array<double, 7> qpos{};
@@ -486,6 +500,21 @@ class Spectre {
     volts_ = controller_.Update(
         mode_, sensors_,
         static_cast<uint64_t>(std::llround(steps_ * kPhysicsStepS * 1e9)));
+    if (volts_.hold_vertical) {
+      const PlantRotor left = plant_->rotor(kIntakeLeft);
+      const PlantRotor right = plant_->rotor(kIntakeRight);
+      if (!vertical_hold_latched_ &&
+          std::fabs(left.velocity_rps) / kSideRollerGear <=
+              kRollerHoldLatchMaxRps &&
+          std::fabs(right.velocity_rps) / kSideRollerGear <=
+              kRollerHoldLatchMaxRps) {
+        hold_left_rot_ = left.position_rot / kSideRollerGear;
+        hold_right_rot_ = right.position_rot / kSideRollerGear;
+        vertical_hold_latched_ = true;
+      }
+    } else {
+      vertical_hold_latched_ = false;
+    }
   }
 
   void DriveRollers(std::array<PlantDrive, kMotorCount>& drives) const {
@@ -494,9 +523,22 @@ class Spectre {
       drives[motor] = LimitedDrive(volts, curve, plant_->rotor(motor),
                                    kRollerStatorA, kRollerSupplyA);
     };
+    const auto hold_roller = [&](std::size_t motor, double goal_rot) {
+      const PlantRotor r = plant_->rotor(motor);
+      const double volts =
+          kRollerHoldKp * (goal_rot - r.position_rot / kSideRollerGear) -
+          kRollerHoldKd * (r.velocity_rps / kSideRollerGear);
+      drives[motor] =
+          LimitedDrive(volts, kX44, r, kRollerStatorA, kRollerSupplyA);
+    };
     roller(kIntakeTop, kX60, -volts_.top_v);
-    roller(kIntakeLeft, kX44, volts_.left_v);
-    roller(kIntakeRight, kX44, -volts_.right_v);
+    if (volts_.hold_vertical && vertical_hold_latched_) {
+      hold_roller(kIntakeLeft, hold_left_rot_);
+      hold_roller(kIntakeRight, hold_right_rot_);
+    } else {
+      roller(kIntakeLeft, kX44, volts_.left_v);
+      roller(kIntakeRight, kX44, -volts_.right_v);
+    }
   }
 
   void DriveArm(std::array<PlantDrive, kMotorCount>& drives) {
@@ -589,6 +631,9 @@ class Spectre {
   IntakeController controller_;
   IntakeSensors sensors_;
   IntakeOutput volts_;
+  bool vertical_hold_latched_{false};
+  double hold_left_rot_{0.0};
+  double hold_right_rot_{0.0};
   IntakeMode mode_{IntakeMode::HOLD_CORAL_STRAIGHT};
   // cruise_velocity_rps and acceleration_rps2.
   Profile shoulder_{0.65, 2.6};
@@ -745,6 +790,26 @@ INSTANTIATE_TEST_SUITE_P(
                       RolledCoral{"Roll26", 26.0, 21.0 * kMPerIn, 0.004}),
     [](const auto& info) { return std::string(info.param.name); });
 
+// REQ-R3: a Coral on its way out, its outer end down between the claw's lower
+// guides, is pushed on through: the pipe gives. Between rigid guides it stuck.
+class GuideWedge : public ::testing::TestWithParam<int> {};
+
+TEST_P(GuideWedge, EjectingFreesTheCoral) {
+  const double tilt = GetParam() * kRadPerDeg;
+  Spectre robot{{5.6, 1.6, 0.0}, Mode::kTeleop};
+  robot.Arm("CORAL_L4");
+  robot.Intake(IntakeMode::OFF);
+  robot.Run(2.0);
+  robot.PlaceCoralInClaw({0.005, 0.0, -0.113},
+                         {std::cos(tilt), 0.0, -std::sin(tilt)});
+  robot.Intake(IntakeMode::EJECT_CORAL_BACKWARD);
+  robot.Run(0.45);  // autonomous.toml eject_duration_us
+  EXPECT_FALSE(robot.sensors().back || robot.sensors().front)
+      << robot.Where(robot.coral());
+}
+
+INSTANTIATE_TEST_SUITE_P(Tilt, GuideWedge, ::testing::Range(15, 20));
+
 struct GroundCoral {
   const char* name;
   bool crosswise;
@@ -893,10 +958,13 @@ TEST(FullGame2025, UnpoweredRollersDoNotPickUpACoral) {
 }
 
 // REQ-R2, REQ-R3: a Coral the human player drops down the chute is drawn in and
-// carried off.
-TEST(FullGame2025, CoralStationFeedsTheClaw) {
-  // autonomous.toml's coral_station_12: 0.42 m off the station's wall.
-  const FieldPose at{7.6761, 3.0308, 0.942478};
+// carried off, with the robot where it should stop and a little short of there.
+class StationIntake : public ::testing::TestWithParam<int> {};
+
+TEST_P(StationIntake, FeedsTheClaw) {
+  // The end of reef_a_to_station.path.json: 0.42 m off the station's wall.
+  const FieldPose station{7.6761, 3.0308, 0.942478};
+  const FieldPose at = station.Offset(-0.01 * GetParam());
   Spectre robot{at.Offset(-0.8), Mode::kTeleop};
   robot.PlaceCoral({5.0, -3.0, 0.0575}, {1.0, 0.0, 0.0});  // no preload
   robot.Arm("CORAL_STATION");
@@ -912,6 +980,8 @@ TEST(FullGame2025, CoralStationFeedsTheClaw) {
   EXPECT_TRUE(robot.sensors().straight());
   EXPECT_GE(robot.score().held_coral_count, 1u);
 }
+
+INSTANTIATE_TEST_SUITE_P(CmShort, StationIntake, ::testing::Values(0, 1, 2, 3));
 
 // The shoulder goes first, as SuperstructureNode sends it: the wrist turning
 // under a ball at full reach throws it.

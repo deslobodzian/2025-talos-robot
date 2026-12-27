@@ -14,10 +14,13 @@ talos_messages(
 cc_library(
     name = "superstructure",
     srcs = ["superstructure.cc"],
-    hdrs = ["superstructure.h"],
+    hdrs = [
+        "balance.h",
+        "superstructure.h",
+    ],
     include_prefix = "superstructure",
     strip_include_prefix = ".",
-    visibility = ["//visibility:private"],
+    visibility = ["//main_processor/simulation/reefscape_2025:__pkg__"],
     deps = [
         ":messages",
         "//main_processor/end_effector:messages",

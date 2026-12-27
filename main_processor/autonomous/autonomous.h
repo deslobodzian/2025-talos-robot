@@ -41,6 +41,8 @@ class Autonomous final : private RobotContext {
  private:
   struct RoutineParams {
     std::chrono::microseconds eject_duration{};
+    std::chrono::microseconds eject_tail{};
+    std::chrono::microseconds processor_eject_tail{};
     double spinup_timeout_s{0.0};
     double collect_timeout_s{0.0};
   };
@@ -51,6 +53,8 @@ class Autonomous final : private RobotContext {
   void ConsumeAutoSelect() noexcept;
   void UpdateLevel(talos::Time now) noexcept;
   std::optional<double> measured_supply_voltage_v() const noexcept;
+  // How hard paths may accelerate with the arm where it is.
+  std::optional<double> stable_accel_mps2() const noexcept;
 
   // RobotContext implementation (zero heap allocation, REQ-RT-06).
   bool superstructure_at_goal(
@@ -58,8 +62,11 @@ class Autonomous final : private RobotContext {
   bool level_for_release() const noexcept override;
   bool has_coral() const noexcept override;
   bool has_algae() const noexcept override;
-  bool eject_completed() const noexcept override {
-    return auto_.active_timer().Completed(active_params_.eject_duration);
+  bool eject_completed(bool is_processor = false) const noexcept override {
+    const auto tail = is_processor ? active_params_.processor_eject_tail
+                                   : active_params_.eject_tail;
+    return auto_.active_timer().Completed(active_params_.eject_duration) ||
+           (releasing_ && eject_clear_timer_.Completed(tail));
   }
   double collect_timeout_s() const noexcept override {
     return active_params_.collect_timeout_s;
@@ -72,13 +79,19 @@ class Autonomous final : private RobotContext {
   void release_superstructure() noexcept override {
     staged_superstructure_.reset();
   }
-  void mark_ejecting(talos::Time now) noexcept override {
+  void mark_ejecting(talos::Time now, bool piece_present) noexcept override {
     releasing_ = true;
     auto_.active_timer().MarkActive(now);
+    if (piece_present) {
+      eject_clear_timer_.Reset();
+    } else {
+      eject_clear_timer_.MarkActive(now);
+    }
   }
   void reset_eject_timer() noexcept override {
     releasing_ = false;
     auto_.active_timer().Reset();
+    eject_clear_timer_.Reset();
   }
   void mark_collecting(bool active) noexcept override { collecting_ = active; }
 
@@ -88,6 +101,7 @@ class Autonomous final : private RobotContext {
   std::optional<talos::Time> spinup_started_;
   bool collecting_{false};
   bool releasing_{false};
+  frc::autonomous::ActiveTimer eject_clear_timer_{};
   double max_release_tilt_rad_{0.0};
   double release_level_s_{0.0};
   std::optional<talos::Time> level_since_;
