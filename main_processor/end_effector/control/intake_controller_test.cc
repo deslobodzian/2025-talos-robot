@@ -122,15 +122,15 @@ struct JamRun {
 };
 
 JamRun RunStalled(IntakeController& controller, const std::string& tripped,
-                  double seconds) {
+                  double seconds,
+                  IntakeMode mode = IntakeMode::COLLECT_CORAL_STRAIGHT) {
   IntakeSensors s = Tripped(tripped);
   s.left_rotor_rps = 2.0;
   s.right_rotor_rps = 2.0;
   JamRun run;
   for (std::uint64_t now_ns = kTickNs;
        static_cast<double>(now_ns) * 1e-9 < seconds; now_ns += kTickNs) {
-    const IntakeOutput out =
-        controller.Update(IntakeMode::COLLECT_CORAL_STRAIGHT, s, now_ns);
+    const IntakeOutput out = controller.Update(mode, s, now_ns);
     if (out.action != IntakeAction::COLLECT) {
       run.first_release_s = static_cast<double>(now_ns) * 1e-9;
       run.release = out.action;
@@ -157,6 +157,15 @@ TEST(IntakeController, StalledWheelsReleaseTheCoralsSide) {
   EXPECT_EQ(from_right.release, IntakeAction::UNJAM_RIGHT);
   EXPECT_EQ(from_right.output.left_v, 12.0);
   EXPECT_EQ(from_right.output.right_v, -10.0);
+
+  // Station intake runs at 5 V: back-out stays net-inward (-2.5 V vs +5 V) so
+  // a wedged chute Coral turns in rather than being ejected onto the floor.
+  IntakeController station;
+  const JamRun from_station =
+      RunStalled(station, "l", 1.0, IntakeMode::COLLECT_CORAL_STATION);
+  EXPECT_EQ(from_station.release, IntakeAction::UNJAM_LEFT);
+  EXPECT_EQ(from_station.output.left_v, -2.5);
+  EXPECT_EQ(from_station.output.right_v, 5.0);
 }
 
 TEST(IntakeController, UnjamCanBeDisabled) {

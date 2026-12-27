@@ -234,6 +234,14 @@ TEST_F(EndEffectorTest, HoldExitReentryDisableAndHighSpeedCapture) {
   Teleop();
   Hold(IntakeMode::HOLD_CORAL_STRAIGHT, 40ms);
   ExpectVerticalPositionHold(20.0, -19.0);
+
+  // Mid-hold motor reset drops zeroed() and masks the motor briefly; once it
+  // returns at a reset rotor angle (0.0), EndEffector re-zeroes and latches the
+  // new angle instead of commanding the stale pre-reset offset.
+  hw.reset_device("end_effector", "intake_left");
+  hw.set_motor("end_effector", "intake_left", 0.0, 0.0);
+  Hold(IntakeMode::HOLD_CORAL_STRAIGHT, 60ms);
+  ExpectVerticalPositionHold(0.0, -19.0);
 }
 
 // REQ-R3: Algae detection reads rotor speed, not roller speed.
@@ -461,6 +469,8 @@ command_timeout_us = 100000
                         Case{"[subsystems.end_effector.unjam]\n"
                              "stall_s = -0.1\n",
                              "unjam.stall_s"},
+                        Case{"hold_latch_max_rps = -0.5\n",
+                             "hold_latch_max_rps"},
                         Case{"[subsystems.end_effector.algae_detection]\n"
                              "captured_rps = -90.0\n",
                              "algae_detection"}}) {

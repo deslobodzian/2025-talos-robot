@@ -65,7 +65,7 @@ _CORAL_CONTACT = {
     "condim": "4",
     "priority": "1",
     "solref": "0.006 1",
-    "solimp": "0.85 0.96 0.004",
+    "solimp": "0.8 0.95 0.006",
 }
 _ALGAE_CONTACT = {
     "contype": "0",

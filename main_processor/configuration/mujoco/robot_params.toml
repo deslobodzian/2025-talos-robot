@@ -211,8 +211,8 @@ wheel_mass_kg = 0.12
 # (softer green upper wheel, firmer blue lower wheel) so ±3-5 mm vertical Coral
 # shifts keep all four vertical wheels loaded and lift carpet Coral above the
 # lower guides.
-wheel_stiffness_n_per_m = 12000.0
-wheel_lateral_stiffness_n_per_m = [4500.0, 9800.0]
+wheel_stiffness_n_per_m = 8000.0
+wheel_lateral_stiffness_n_per_m = [4500.0, 7500.0]
 wheel_flex_mass_kg = 0.15
 lower_roller_xz_m = [0.2508, -0.0556]
 upper_roller_xz_m = [0.2774, 0.1251]

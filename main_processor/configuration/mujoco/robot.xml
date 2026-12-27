@@ -125,7 +125,7 @@
               <inertial pos="0 0 0" mass="0.1" diaginertia="0.001 0.001 0.001" />
               <body name="intake_top">
                 <joint name="intake_top_hinge" type="hinge" axis="0 -1 0" armature="0.00242726" frictionloss="0.482" damping="0.0003" />
-                <geom name="intake_top_coral" type="capsule" size="0.0254 0.1238" xyaxes="1 0 0 0 0 1" rgba="0.94 0.96 0.98 1" mass="0.35" friction="1.2 0.005 0.0005" contype="0" conaffinity="32" condim="4" priority="1" solref="0.006 1" solimp="0.85 0.96 0.004" />
+                <geom name="intake_top_coral" type="capsule" size="0.0254 0.1238" xyaxes="1 0 0 0 0 1" rgba="0.94 0.96 0.98 1" mass="0.35" friction="1.2 0.005 0.0005" contype="0" conaffinity="32" condim="4" priority="1" solref="0.006 1" solimp="0.8 0.95 0.006" />
                 <geom name="intake_top_flute_0" type="box" pos="0.0274 0 0" size="0.003 0.118848 0.003" rgba="0.14 0.16 0.18 1" contype="0" conaffinity="0" mass="0" />
                 <geom name="intake_top_flute_1" type="box" pos="0 0 0.0274" size="0.003 0.118848 0.003" xyaxes="0 0 1 0 1 0" rgba="0.14 0.16 0.18 1" contype="0" conaffinity="0" mass="0" />
                 <geom name="intake_top_flute_2" type="box" pos="-0.0274 0 0" size="0.003 0.118848 0.003" xyaxes="-1 0 0 0 1 0" rgba="0.14 0.16 0.18 1" contype="0" conaffinity="0" mass="0" />
@@ -147,7 +147,7 @@
               <inertial pos="0 0 0" mass="0.1" diaginertia="0.001 0.001 0.001" />
               <body name="intake_top_upper">
                 <joint name="intake_top_upper_hinge" type="hinge" axis="0 1 0" damping="0.0003" />
-                <geom name="intake_top_upper_coral" type="capsule" size="0.0254 0.1238" xyaxes="1 0 0 0 0 1" rgba="0.94 0.96 0.98 1" mass="0.35" friction="1.2 0.005 0.0005" contype="0" conaffinity="32" condim="4" priority="1" solref="0.006 1" solimp="0.85 0.96 0.004" />
+                <geom name="intake_top_upper_coral" type="capsule" size="0.0254 0.1238" xyaxes="1 0 0 0 0 1" rgba="0.94 0.96 0.98 1" mass="0.35" friction="1.2 0.005 0.0005" contype="0" conaffinity="32" condim="4" priority="1" solref="0.006 1" solimp="0.8 0.95 0.006" />
                 <geom name="intake_top_upper_flute_0" type="box" pos="0.0274 0 0" size="0.003 0.118848 0.003" rgba="0.14 0.16 0.18 1" contype="0" conaffinity="0" mass="0" />
                 <geom name="intake_top_upper_flute_1" type="box" pos="0 0 0.0274" size="0.003 0.118848 0.003" xyaxes="0 0 1 0 1 0" rgba="0.14 0.16 0.18 1" contype="0" conaffinity="0" mass="0" />
                 <geom name="intake_top_upper_flute_2" type="box" pos="-0.0274 0 0" size="0.003 0.118848 0.003" xyaxes="-1 0 0 0 1 0" rgba="0.14 0.16 0.18 1" contype="0" conaffinity="0" mass="0" />
@@ -164,14 +164,14 @@
               </body>
             </body>
             <body name="intake_left_flex" pos="0.1397 0.09525 0">
-              <joint name="intake_left_flex_x" type="slide" axis="1 0 0" stiffness="12000" damping="73.4847" limited="true" range="-0.02 0.02" />
+              <joint name="intake_left_flex_x" type="slide" axis="1 0 0" stiffness="8000" damping="60" limited="true" range="-0.02 0.02" />
               <inertial pos="0 0 -0.12955" mass="0.05" diaginertia="0.001 0.001 0.001" />
               <body name="intake_left_wheel_0_flex" pos="0 0 0">
                 <joint name="intake_left_wheel_0_flex_y" type="slide" axis="0 1 0" stiffness="4500" damping="45" limited="true" range="-0.02 0.02" />
                 <inertial pos="0 0 -0.0873" mass="0.05" diaginertia="0.001 0.001 0.001" />
                 <body name="intake_left">
                   <joint name="intake_left_hinge" type="hinge" axis="0 0 -1" armature="0.00226757" frictionloss="0.482" damping="0.0003" />
-                  <geom name="intake_left_wheel_0" type="sphere" pos="0 0 -0.0873" size="0.0508" rgba="0.20 0.68 0.30 1" mass="0.12" group="3" friction="1.2 0.005 0.0005" contype="0" conaffinity="32" condim="4" priority="1" solref="0.006 1" solimp="0.85 0.96 0.004" />
+                  <geom name="intake_left_wheel_0" type="sphere" pos="0 0 -0.0873" size="0.0508" rgba="0.20 0.68 0.30 1" mass="0.12" group="3" friction="1.2 0.005 0.0005" contype="0" conaffinity="32" condim="4" priority="1" solref="0.006 1" solimp="0.8 0.95 0.006" />
                   <geom name="intake_left_tread_0" type="cylinder" pos="0 0 -0.0873" size="0.0508 0.0127" rgba="0.20 0.68 0.30 1" contype="0" conaffinity="0" mass="0" />
                   <geom name="intake_left_mark_0" type="box" pos="0.0254 0 -0.0873" size="0.02032 0.004 0.0137" rgba="0.90 0.70 0.16 1" contype="0" conaffinity="0" mass="0" />
                   <geom name="intake_left_tread_1" type="cylinder" pos="0 0 -0.1718" size="0.0508 0.0127" rgba="0.16 0.42 0.86 1" contype="0" conaffinity="0" mass="0" />
@@ -179,23 +179,23 @@
                 </body>
               </body>
               <body name="intake_left_wheel_1_flex" pos="0 0 -0.1718">
-                <joint name="intake_left_wheel_1_flex_y" type="slide" axis="0 1 0" stiffness="9800" damping="66.4078" limited="true" range="-0.02 0.02" />
+                <joint name="intake_left_wheel_1_flex_y" type="slide" axis="0 1 0" stiffness="7500" damping="58.0948" limited="true" range="-0.02 0.02" />
                 <inertial pos="0 0 0" mass="0.05" diaginertia="0.001 0.001 0.001" />
                 <body name="intake_left_wheel_1_body">
                   <joint name="intake_left_wheel_1_body_hinge" type="hinge" axis="0 0 -1" damping="0.0003" />
-                  <geom name="intake_left_wheel_1" type="sphere" size="0.0508" rgba="0.16 0.42 0.86 1" mass="0.12" group="3" friction="1.2 0.005 0.0005" contype="0" conaffinity="32" condim="4" priority="1" solref="0.006 1" solimp="0.85 0.96 0.004" />
+                  <geom name="intake_left_wheel_1" type="sphere" size="0.0508" rgba="0.16 0.42 0.86 1" mass="0.12" group="3" friction="1.2 0.005 0.0005" contype="0" conaffinity="32" condim="4" priority="1" solref="0.006 1" solimp="0.8 0.95 0.006" />
                 </body>
               </body>
             </body>
             <body name="intake_right_flex" pos="0.1397 -0.09525 0">
-              <joint name="intake_right_flex_x" type="slide" axis="1 0 0" stiffness="12000" damping="73.4847" limited="true" range="-0.02 0.02" />
+              <joint name="intake_right_flex_x" type="slide" axis="1 0 0" stiffness="8000" damping="60" limited="true" range="-0.02 0.02" />
               <inertial pos="0 0 -0.12955" mass="0.05" diaginertia="0.001 0.001 0.001" />
               <body name="intake_right_wheel_0_flex" pos="0 0 0">
                 <joint name="intake_right_wheel_0_flex_y" type="slide" axis="0 1 0" stiffness="4500" damping="45" limited="true" range="-0.02 0.02" />
                 <inertial pos="0 0 -0.0873" mass="0.05" diaginertia="0.001 0.001 0.001" />
                 <body name="intake_right">
                   <joint name="intake_right_hinge" type="hinge" axis="0 0 -1" armature="0.00226757" frictionloss="0.482" damping="0.0003" />
-                  <geom name="intake_right_wheel_0" type="sphere" pos="0 0 -0.0873" size="0.0508" rgba="0.20 0.68 0.30 1" mass="0.12" group="3" friction="1.2 0.005 0.0005" contype="0" conaffinity="32" condim="4" priority="1" solref="0.006 1" solimp="0.85 0.96 0.004" />
+                  <geom name="intake_right_wheel_0" type="sphere" pos="0 0 -0.0873" size="0.0508" rgba="0.20 0.68 0.30 1" mass="0.12" group="3" friction="1.2 0.005 0.0005" contype="0" conaffinity="32" condim="4" priority="1" solref="0.006 1" solimp="0.8 0.95 0.006" />
                   <geom name="intake_right_tread_0" type="cylinder" pos="0 0 -0.0873" size="0.0508 0.0127" rgba="0.20 0.68 0.30 1" contype="0" conaffinity="0" mass="0" />
                   <geom name="intake_right_mark_0" type="box" pos="0.0254 0 -0.0873" size="0.02032 0.004 0.0137" rgba="0.90 0.70 0.16 1" contype="0" conaffinity="0" mass="0" />
                   <geom name="intake_right_tread_1" type="cylinder" pos="0 0 -0.1718" size="0.0508 0.0127" rgba="0.16 0.42 0.86 1" contype="0" conaffinity="0" mass="0" />
@@ -203,11 +203,11 @@
                 </body>
               </body>
               <body name="intake_right_wheel_1_flex" pos="0 0 -0.1718">
-                <joint name="intake_right_wheel_1_flex_y" type="slide" axis="0 1 0" stiffness="9800" damping="66.4078" limited="true" range="-0.02 0.02" />
+                <joint name="intake_right_wheel_1_flex_y" type="slide" axis="0 1 0" stiffness="7500" damping="58.0948" limited="true" range="-0.02 0.02" />
                 <inertial pos="0 0 0" mass="0.05" diaginertia="0.001 0.001 0.001" />
                 <body name="intake_right_wheel_1_body">
                   <joint name="intake_right_wheel_1_body_hinge" type="hinge" axis="0 0 -1" damping="0.0003" />
-                  <geom name="intake_right_wheel_1" type="sphere" size="0.0508" rgba="0.16 0.42 0.86 1" mass="0.12" group="3" friction="1.2 0.005 0.0005" contype="0" conaffinity="32" condim="4" priority="1" solref="0.006 1" solimp="0.85 0.96 0.004" />
+                  <geom name="intake_right_wheel_1" type="sphere" size="0.0508" rgba="0.16 0.42 0.86 1" mass="0.12" group="3" friction="1.2 0.005 0.0005" contype="0" conaffinity="32" condim="4" priority="1" solref="0.006 1" solimp="0.8 0.95 0.006" />
                 </body>
               </body>
             </body>

@@ -38,10 +38,11 @@ IntakeOutput IntakeController::Update(IntakeMode mode,
     case IntakeMode::OFF:
       return {};
     case IntakeMode::COLLECT_CORAL_STRAIGHT:
-      return CollectStraight(sensors, volts_.collect_vertical_v, now_ns);
+      return CollectStraight(sensors, volts_.collect_vertical_v,
+                             volts_.index_side_fast_v, now_ns);
     case IntakeMode::COLLECT_CORAL_STATION:
       return CollectStraight(sensors, volts_.collect_station_vertical_v,
-                             now_ns);
+                             0.5 * volts_.collect_station_vertical_v, now_ns);
     case IntakeMode::COLLECT_CORAL_HORIZONTAL:
       return CollectHorizontal(sensors);
     case IntakeMode::HOLD_CORAL_STRAIGHT:
@@ -95,6 +96,7 @@ void IntakeController::ResetJam() noexcept {
 
 IntakeOutput IntakeController::CollectStraight(const IntakeSensors& s,
                                                double vertical_v,
+                                               double unjam_back_out_v,
                                                std::uint64_t now_ns) {
   if (!s.valid) return {};
   // 2910's published code stops as soon as the rear sensor trips. A Coral lying
@@ -113,8 +115,9 @@ IntakeOutput IntakeController::CollectStraight(const IntakeSensors& s,
   }
   if (now_ns < unjam_until_ns_) {
     // Turned about its middle: pulling on one side alone only drives it harder
-    // against what it is wedged on.
-    const double back_out_v = -volts_.index_side_fast_v;
+    // against what it is wedged on. Keep net inward voltage positive so station
+    // unjam turns the Coral in instead of spitting it out onto the floor.
+    const double back_out_v = -unjam_back_out_v;
     return unjam_left_
                ? IntakeOutput{volts_.collect_top_v, back_out_v, vertical_v,
                               false, IntakeAction::UNJAM_LEFT}

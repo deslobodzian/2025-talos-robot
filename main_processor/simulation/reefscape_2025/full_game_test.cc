@@ -84,8 +84,8 @@ constexpr double kDriveStatorA = 80.0;
 constexpr double kSteerStatorA = 40.0;
 constexpr double kRollerStatorA = 100.0;
 constexpr double kRollerSupplyA = 30.0;
-constexpr double kRollerHoldKp = 60.0;
-constexpr double kRollerHoldKd = 0.25;
+constexpr double kRollerHoldKp = 25.0;
+constexpr double kRollerHoldKd = 0.08;
 constexpr double kRollerHoldLatchMaxRps = 0.5;
 // end_effector.toml: back, front, front left, front right.
 constexpr std::array<double, 4> kRangeDetectM = {0.05, 0.07, 0.07, 0.07};
@@ -97,7 +97,7 @@ constexpr int kStepsPerIntakeTick = 4;  // the node's 10 ms
 // Blue Reef: centre to a face, and 2910's tag-to-robot-centre standoffs.
 constexpr double kReefFaceM = 0.8315;
 constexpr double kReefStandoffM = 22.0 * kMPerIn;
-constexpr double kPieceDebounceS = 0.1;  // superstructure.toml
+constexpr double kPieceDebounceS = 0.04;  // superstructure.toml
 // The model's Coral goes over the L4 pipe from 19.5 to 22 in; 2910 used 22 in.
 constexpr double kL4StandoffM = 21.5 * kMPerIn;
 constexpr double kL1StandoffM = 21.0 * kMPerIn;

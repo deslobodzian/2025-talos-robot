@@ -38,7 +38,7 @@ carry simulation-fitted parameters that have not been verified on hardware.**
 `robot.toml` `[simulation.chassis]` sets `cg_height_m = 0.26` and
 `moment_of_inertia_kg_m2 = 6.14` from MuJoCo's `robot.xml` dry masses (which also omit
 the third shoulder and extension motors tracked in `R25-7`). `subsystems/end_effector.toml`
-sets `intake_left`/`intake_right` `slot0` position-hold gains (`p = 60.0`, `d = 0.25`)
+sets `intake_left`/`intake_right` `slot0` position-hold gains (`p = 25.0`, `d = 0.08`)
 and relies on `hold_latch_max_rps = 0.5`. `subsystems/superstructure.toml` uses
 `[poses.coral_station] extension_length_m = 0.121920` (4.8 in vs 2910's published
 5.6 in, adjusted for simulated chute contact), `piece_debounce_s = 0.04`, and a

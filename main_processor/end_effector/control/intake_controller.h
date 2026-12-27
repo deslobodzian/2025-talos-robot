@@ -117,7 +117,7 @@ class IntakeController {
 
  private:
   IntakeOutput CollectStraight(const IntakeSensors& s, double vertical_v,
-                               std::uint64_t now_ns);
+                               double unjam_back_out_v, std::uint64_t now_ns);
   IntakeOutput CollectHorizontal(const IntakeSensors& s) const;
   IntakeOutput HoldStraight(const IntakeSensors& s) const;
   IntakeOutput EjectL1(const IntakeSensors& s) const;
