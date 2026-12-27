@@ -145,7 +145,8 @@ TEST(TrajectoriesTest, AllAutonomousPathsArePresentAndSmooth) {
   ASSERT_NE(paths, config.trajectories.end());
   for (const char* expected :
        {"algae_to_processor", "mark_1_to_reef_kl", "reef_a_to_algae_f3",
-        "reef_a_to_mark_1", "reef_a_to_station", "station_to_reef_b"}) {
+        "reef_a_to_mark_1", "reef_a_to_station", "start_to_reef_a",
+        "station_to_reef_b"}) {
     EXPECT_TRUE(paths->second.contains(expected)) << "missing path " << expected;
   }
   for (const auto& [name, file] : paths->second) {

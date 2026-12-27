@@ -9,10 +9,13 @@
     {"x_m": 7.6690, "y_m": 3.0214, "yaw_rad": 0.9425, "stop": true},
     {"x_m": 4.55, "y_m": 1.99, "yaw_rad": 0.51},
     {"x_m": 2.83, "y_m": 1.45, "yaw_rad": 0.84, "tangent_rad": -2.35},
-    {"x_m": 2.69, "y_m": 0.05, "yaw_rad": 0},
-    {"x_m": 2.5741, "y_m": -0.1643, "yaw_rad": 0, "stop": true}
+    {"x_m": 2.15, "y_m": 0.20, "yaw_rad": 0},
+    {"x_m": 2.5741, "y_m": -0.1643, "yaw_rad": 0, "tangent_rad": 0},
+    {"x_m": 2.915, "y_m": -0.1643, "yaw_rad": 0, "tangent_rad": 0, "stop": true}
   ],
-  "zones": [],
+  "zones": [
+    {"name": "reef_b_approach", "s_start_m": 7.191, "s_end_m": 7.532225, "max_linear_mps": 0.6, "corridor_m": 0.02}
+  ],
   "obstacles": [],
   "events": [
     {"name": "stow", "s_m": 0, "action": "hold_stow"},

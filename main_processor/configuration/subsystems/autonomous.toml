@@ -23,8 +23,8 @@ max_angular_radps = 5.5
 # Below the 6.5 m/s^2 that tips the robot with the arm at L4.
 max_linear_accel_mps2 = 4.5
 # On paths, when the arm is low enough: the superstructure's balance lowers it
-# as the arm rises (mark_1_to_reef_kl uses 6.5 and relies on [balance];
-# station_to_reef_b caps itself at 4.5).
+# as the arm rises (outbound paths use 6.5 and rely on [balance]; the three L4
+# approach paths cap themselves at 4.5 for smooth braking and launch).
 path_max_linear_accel_mps2 = 6.5
 max_angular_accel_radps2 = 10.0
 replan_step_m = 0.15
@@ -59,8 +59,11 @@ drive_timeout_s = 10.0
 #   the wall instead, the bumper stuck 3 cm to one side in 1 run in 15. It ends 5 mm
 #   off the wall (0.432 m centre-to-face vs 0.427 m half-bumper): 2910's station pose
 #   lines the claw up with the chute reliably only this close.
-# - station_to_reef_b, reef_a_to_mark_1: raise the claw once past the Reef's corner.
+# - start_to_reef_a, station_to_reef_b, mark_1_to_reef_kl: single continuous
+#   approaches straight into the L4 branch through a final 0.6 m/s, 2 cm
+#   corridor SpatialZone so the arm settles and the chassis stops without rocking.
 [trajectories]
+start_to_reef_a = "../trajectories/start_to_reef_a.path.json"
 reef_a_to_station = "../trajectories/reef_a_to_station.path.json"
 station_to_reef_b = "../trajectories/station_to_reef_b.path.json"
 reef_a_to_mark_1 = "../trajectories/reef_a_to_mark_1.path.json"
@@ -74,37 +77,8 @@ x_m = 2.9741
 y_m = 0.0
 yaw_rad = 0.0
 
-# Blue Reef Tag 21 face, at x = 3.4533 m: 21.5 in from the tag to the robot centre,
-# in line with a branch at y = +/-0.1643 m; 2910 used 22 in. The simulated Coral goes
-# cleanly over the L4 pipe from x = 2.894 to 2.958 m, and the robot comes to rest 0.5
-# to 3 cm past this pose.
-[subsystem.pose.reef_l4_a_approach]
-x_m = 2.5741
-y_m = 0.1643
-yaw_rad = 0.0
-
-# At L4 a robot 2 cm too close wedges the Coral between the branch and the claw, so
-# these poses are held to half the usual tolerance. Braking from the usual speed with
-# the arm up there tips the robot 5 degrees, and it rolls away as it rocks back.
-[subsystem.pose.reef_l4_a]
-x_m = 2.9072
-y_m = 0.1643
-yaw_rad = 0.0
-position_tolerance_m = 0.010
-max_linear_mps = 0.6
-
-[subsystem.pose.reef_l4_b_approach]
-x_m = 2.5741
-y_m = -0.1643
-yaw_rad = 0.0
-
-[subsystem.pose.reef_l4_b]
-x_m = 2.9072
-y_m = -0.1643
-yaw_rad = 0.0
-position_tolerance_m = 0.010
-max_linear_mps = 0.6
-
+# Blue Reef Tag 21 face, at x = 3.4533 m: backoff poses in line with branches A/B
+# at y = +/-0.1643 m.
 [subsystem.pose.reef_backoff]
 x_m = 2.5741
 y_m = 0.1643
@@ -139,17 +113,11 @@ yaw_rad = 0.0
 max_linear_mps = 1.52
 
 # Blue Reef Tag 17 face, 60 deg round towards the Processor from the wall's.
+# Used for final backoff after scoring at K/L.
 [subsystem.pose.reef_kl_approach]
 x_m = 5.2829
 y_m = 1.3996
 yaw_rad = -2.094395
-
-[subsystem.pose.reef_kl]
-x_m = 5.1163
-y_m = 1.1111
-yaw_rad = -2.094395
-position_tolerance_m = 0.010
-max_linear_mps = 0.6
 
 # Routines.
 [subsystem.routine.none]
@@ -171,8 +139,7 @@ start_x_m = 1.6241
 start_y_m = 0.0
 start_yaw_rad = 0.0
 steps = [
-  "deadline drive_to reef_l4_a_approach & do prepare_coral_l4",
-  "deadline drive_to reef_l4_a & do prepare_coral_l4",
+  "mpcc start_to_reef_a",
   "do score_coral_l4",
   "deadline drive_to reef_backoff & do release_coral_l4",
   "do stow",
@@ -184,13 +151,11 @@ start_x_m = 1.6241
 start_y_m = 0.0
 start_yaw_rad = 0.0
 steps = [
-  "deadline drive_to reef_l4_a_approach & do prepare_coral_l4",
-  "deadline drive_to reef_l4_a & do prepare_coral_l4",
+  "mpcc start_to_reef_a",
   "do score_coral_l4",
   "mpcc reef_a_to_station",
   "do intake_coral_station",
   "mpcc station_to_reef_b",
-  "deadline drive_to reef_l4_b & do prepare_coral_l4",
   "do score_coral_l4",
   "deadline drive_to reef_backoff_b & do release_coral_l4",
 ]
@@ -204,8 +169,7 @@ start_x_m = 1.6241
 start_y_m = 0.0
 start_yaw_rad = 0.0
 steps = [
-  "deadline drive_to reef_l4_a_approach & do prepare_coral_l4",
-  "deadline drive_to reef_l4_a & do prepare_coral_l4",
+  "mpcc start_to_reef_a",
   "do score_coral_l4",
   "mpcc reef_a_to_algae_f3",
   "deadline do strip_algae_l2 & drive_to reef_algae_f3",
@@ -220,13 +184,11 @@ start_x_m = 1.6241
 start_y_m = 0.0
 start_yaw_rad = 0.0
 steps = [
-  "deadline drive_to reef_l4_a_approach & do prepare_coral_l4",
-  "deadline drive_to reef_l4_a & do prepare_coral_l4",
+  "mpcc start_to_reef_a",
   "do score_coral_l4",
   "mpcc reef_a_to_mark_1",
   "deadline do intake_coral_ground & drive_to mark_1_collect",
   "mpcc mark_1_to_reef_kl",
-  "deadline drive_to reef_kl & do prepare_coral_l4",
   "do score_coral_l4",
   "deadline drive_to reef_kl_approach & do release_coral_l4",
 ]
