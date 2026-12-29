@@ -9,9 +9,6 @@
 #include <chrono>
 #include <cmath>
 #include <cstdint>
-#include <cstdlib>
-#include <filesystem>
-#include <memory>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -20,9 +17,9 @@
 #include "drivetrain/topics.h"
 #include "frc/pose_estimator/pose_estimator_node.h"
 #include "geometry/geometry_generated.h"
+#include "main_processor/testing/node_binary_test_support.h"
 #include "pose_estimator/pose_estimator_message_generated.h"
 #include "pose_estimator/topics.h"
-#include "rules_cc/cc/runfiles/runfiles.h"
 #include "talOS/devices/testing.h"
 #include "talOS/driver_station/driver_station.h"
 #include "talOS/node/allocation_probe.h"
@@ -32,7 +29,6 @@ namespace {
 
 using namespace std::chrono_literals;
 using frc::pose_estimator::PoseEstimatorNode;
-using rules_cc::cc::runfiles::Runfiles;
 using talos::driver_station::Alliance;
 using talos::testing::AllocationProbe;
 using talos::testing::Sim;
@@ -209,31 +205,19 @@ TEST_F(PoseEstimatorNodeTest, UpdateDoesNotAllocate) {
 }
 
 TEST(PoseEstimatorBinaryTest, DescribeAndReplayWork) {
-  std::string err;
-  std::unique_ptr<Runfiles> rf(Runfiles::CreateForTest(&err));
-  ASSERT_NE(rf, nullptr) << err;
-  const char* bin_env = std::getenv("POSE_ESTIMATOR_BINARY");
-  const char* cfg_env = std::getenv("POSE_ESTIMATOR_CONFIG");
-  ASSERT_NE(bin_env, nullptr);
-  ASSERT_NE(cfg_env, nullptr);
-  const std::string bin = rf->Rlocation(bin_env);
-  const std::string cfg = rf->Rlocation(cfg_env);
-  ASSERT_FALSE(bin.empty());
-  ASSERT_FALSE(cfg.empty());
-
-  const std::string describe_cmd =
-      "'" + bin + "' --describe --config '" + cfg + "' >/dev/null";
-  EXPECT_EQ(std::system(describe_cmd.c_str()), 0);
+  const auto describe = robot_testing::RunNodeFromEnv(
+      {"--describe"}, {}, "POSE_ESTIMATOR_BINARY", "POSE_ESTIMATOR_CONFIG");
+  EXPECT_EQ(describe.status, 0) << describe.output;
 
   const std::string log =
-      (std::filesystem::path(::testing::TempDir()) / "pose_estimator.tlog")
-          .string();
-  const std::string sim_cmd = "'" + bin + "' --sim --duration-s 1 --config '" +
-                              cfg + "' --log '" + log + "' >/dev/null";
-  ASSERT_EQ(std::system(sim_cmd.c_str()), 0);
-  const std::string replay_cmd =
-      "'" + bin + "' --replay '" + log + "' --config '" + cfg + "' >/dev/null";
-  EXPECT_EQ(std::system(replay_cmd.c_str()), 0);
+      robot_testing::TestTempPath("pose_estimator.tlog").string();
+  const auto sim_run = robot_testing::RunNodeFromEnv(
+      {"--sim", "--duration-s", "1", "--log", log}, {},
+      "POSE_ESTIMATOR_BINARY", "POSE_ESTIMATOR_CONFIG");
+  ASSERT_EQ(sim_run.status, 0) << sim_run.output;
+  const auto replay = robot_testing::RunNodeFromEnv(
+      {"--replay", log}, {}, "POSE_ESTIMATOR_BINARY", "POSE_ESTIMATOR_CONFIG");
+  EXPECT_EQ(replay.status, 0) << replay.output;
 }
 
 }  // namespace

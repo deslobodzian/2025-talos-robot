@@ -62,6 +62,7 @@ cc_test(
         "//main_processor/end_effector",
         "//main_processor/extension",
         "//main_processor/shoulder",
+        "//main_processor/testing:node_binary_test_support",
         "//main_processor/wrist",
         "@googletest//:gtest_main",
         "@talos//talOS/devices:testing",

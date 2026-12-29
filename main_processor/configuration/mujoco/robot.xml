@@ -164,7 +164,7 @@
               </body>
             </body>
             <body name="intake_left_flex" pos="0.1397 0.09525 0">
-              <joint name="intake_left_flex_x" type="slide" axis="1 0 0" stiffness="8000" damping="60" limited="true" range="-0.02 0.02" />
+              <joint name="intake_left_flex_x" type="slide" axis="1 0 0" stiffness="8000" damping="60" limited="true" range="-0.02 0.01" />
               <inertial pos="0 0 -0.12955" mass="0.05" diaginertia="0.001 0.001 0.001" />
               <body name="intake_left_wheel_0_flex" pos="0 0 0">
                 <joint name="intake_left_wheel_0_flex_y" type="slide" axis="0 1 0" stiffness="4500" damping="45" limited="true" range="-0.02 0.02" />
@@ -188,7 +188,7 @@
               </body>
             </body>
             <body name="intake_right_flex" pos="0.1397 -0.09525 0">
-              <joint name="intake_right_flex_x" type="slide" axis="1 0 0" stiffness="8000" damping="60" limited="true" range="-0.02 0.02" />
+              <joint name="intake_right_flex_x" type="slide" axis="1 0 0" stiffness="8000" damping="60" limited="true" range="-0.02 0.01" />
               <inertial pos="0 0 -0.12955" mass="0.05" diaginertia="0.001 0.001 0.001" />
               <body name="intake_right_wheel_0_flex" pos="0 0 0">
                 <joint name="intake_right_wheel_0_flex_y" type="slide" axis="0 1 0" stiffness="4500" damping="45" limited="true" range="-0.02 0.02" />

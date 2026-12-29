@@ -24,8 +24,8 @@ cc_test(
         "POSE_ESTIMATOR_CONFIG": "$(rlocationpath testdata/robot.toml)",
     },
     deps = [
+        "//main_processor/testing:node_binary_test_support",
         "@googletest//:gtest_main",
-        "@rules_cc//cc/runfiles",
         "@talos//frc/drivetrain:messages",
         "@talos//frc/pose_estimator:messages",
         "@talos//frc/pose_estimator:pose_estimator_cc",

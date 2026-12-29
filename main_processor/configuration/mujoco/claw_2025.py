@@ -59,6 +59,10 @@ _GUIDE_CONTACT = _PLATE_CONTACT | {
 }
 
 _FLEX_INERTIA = "0.001 0.001 0.001"
+# Keep the vertical wheel shaft's synthetic fore-aft compliance clear of the
+# front corner CANrange rays (MuJoCo <rangefinder> hits all non-transparent
+# child geoms regardless of geom group).
+_WHEEL_SENSOR_CLEARANCE_M = 0.001
 _CORAL_CONTACT = {
     "contype": "0",
     "conaffinity": CORAL_GRIP_BIT,
@@ -77,13 +81,28 @@ _ALGAE_CONTACT = {
 }
 
 
-def _add_flex_body(b, parent, name, pos, axes, stiffness_n_per_m, mass_kg, com):
+def _add_flex_body(
+    b,
+    parent,
+    name,
+    pos,
+    axes,
+    stiffness_n_per_m,
+    mass_kg,
+    com,
+    axis_ranges=None,
+):
     """A body on springs along `axes`, damped at half of critical."""
     ee = b.p["end_effector"]
     body = ET.SubElement(parent, "body", name=name, pos=b.nums(*pos))
     travel = float(ee["flex_travel_m"])
     damping = 2.0 * 0.5 * math.sqrt(stiffness_n_per_m * float(ee["flex_moving_mass_kg"]))
     for label, axis in axes:
+        lo, hi = (
+            axis_ranges[label]
+            if axis_ranges and label in axis_ranges
+            else (-travel, travel)
+        )
         ET.SubElement(
             body,
             "joint",
@@ -93,7 +112,7 @@ def _add_flex_body(b, parent, name, pos, axes, stiffness_n_per_m, mass_kg, com):
             stiffness=b.num(stiffness_n_per_m),
             damping=b.num(damping),
             limited="true",
-            range=b.nums(-travel, travel),
+            range=b.nums(lo, hi),
         )
     ET.SubElement(
         body,
@@ -209,8 +228,23 @@ def _add_vertical_wheels(b, wrist, name, side_y, axis) -> None:
     # Shared fore-aft `flex_x` shaft carrying per-wheel independent lateral
     # `flex_y` slides coupled in spin via `<equality><joint>` so a ±3-5 mm
     # vertical Coral shift keeps all four vertical wheels firmly loaded.
+    # Cap forward `+x` travel behind the front corner CANrange rays so synthetic
+    # shaft compliance never pushes the spinning wheel under `coral_front_left`
+    # or `coral_front_right`.
     # The upper wheel carries `<name>_hinge` at `(shaft_x, ±shaft_y, 0)` to
     # preserve Studio's articulated GLB joint hierarchy.
+    travel = float(ee["flex_travel_m"])
+    corner_sensor_xs = [
+        float(sensor["position_m"][0])
+        for sensor in b.p.get("range_sensors", ())
+        if sensor.get("name") in ("coral_front_left", "coral_front_right")
+    ]
+    max_forward_x = travel
+    if corner_sensor_xs:
+        max_forward_x = min(
+            travel,
+            max(0.0, min(corner_sensor_xs) - shaft_x - radius - _WHEEL_SENSOR_CLEARANCE_M),
+        )
     shaft_flex = _add_flex_body(
         b,
         wrist,
@@ -220,6 +254,7 @@ def _add_vertical_wheels(b, wrist, name, side_y, axis) -> None:
         shaft_stiffness,
         shaft_flex_mass,
         (0.0, 0.0, sum(heights) / len(heights)),
+        axis_ranges={"x": (-travel, max_forward_x)},
     )
     primary_flex_y = _add_flex_body(
         b,

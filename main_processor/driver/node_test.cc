@@ -4,7 +4,6 @@
 // field-frame tests live in @talos//frc/driver:teleop_drive_test.
 
 #include <gtest/gtest.h>
-#include <sys/wait.h>
 
 #include <algorithm>
 #include <chrono>
@@ -76,7 +75,7 @@ ds::DriverStationData DsState(std::uint32_t flags,
 
 using Result = robot_testing::NodeRunResult;
 
-Result RunNode(const std::string& args) {
+Result RunNode(std::initializer_list<std::string_view> args) {
   return robot_testing::RunNodeFromEnv(args);
 }
 
@@ -515,7 +514,7 @@ robot_relative_button_id = "RB"
 }
 
 TEST(DriverBinary, DescribeDeclaresTargetLaneAndRezeroParam) {
-  const Result describe = RunNode("--describe");
+  const Result describe = RunNode({"--describe"});
   ASSERT_EQ(describe.status, 0) << describe.output;
   talos::introspect::Description description;
   std::string error;
@@ -561,12 +560,11 @@ TEST(DriverBinary, DescribeDeclaresTargetLaneAndRezeroParam) {
 }
 
 TEST(DriverBinary, LoggedSimRunReplaysWithoutDivergence) {
-  const char* tmp = std::getenv("TEST_TMPDIR");
   const std::string log =
-      std::string{tmp != nullptr ? tmp : "/tmp"} + "/driver_node_test.tlog";
-  const Result run = RunNode("--sim --duration-s 1 --log '" + log + "'");
+      robot_testing::TestTempPath("driver_node_test.tlog").string();
+  const Result run = RunNode({"--sim", "--duration-s", "1", "--log", log});
   ASSERT_EQ(run.status, 0) << run.output;
-  const Result replay = RunNode("--sim --replay '" + log + "'");
+  const Result replay = RunNode({"--sim", "--replay", log});
   EXPECT_EQ(replay.status, 0) << replay.output;
   EXPECT_NE(replay.output.find("diverged=0 clean_exit=1"), std::string::npos)
       << replay.output;

@@ -11,4 +11,4 @@ extra_args=()
 if [ ! -d "$ROOT/main_processor" ]; then
   extra_args+=(--node-matrix-path "$ROOT/tools")
 fi
-exec bash "$ROOT/talos/tools/robot_source_lints.sh" --repo-root "$ROOT" "${extra_args[@]}" "$@"
+exec bash "$ROOT/talos/tools/robot_source_lints.sh" --repo-root "$ROOT" ${extra_args[@]+"${extra_args[@]}"} "$@"

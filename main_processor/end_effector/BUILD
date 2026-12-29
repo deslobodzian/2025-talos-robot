@@ -53,6 +53,7 @@ cc_test(
     },
     deps = [
         ":end_effector",
+        "//main_processor/testing:node_binary_test_support",
         "@googletest//:gtest_main",
         "@talos//talOS/devices:testing",
         "@talos//talOS/node:allocation_probe",

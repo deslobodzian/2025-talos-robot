@@ -1,13 +1,11 @@
 #include "superstructure/superstructure.h"
 
 #include <gtest/gtest.h>
-#include <sys/wait.h>
 
 #include <chrono>
 #include <cmath>
 #include <cstdint>
-#include <cstdio>
-#include <cstdlib>
+#include <initializer_list>
 #include <limits>
 #include <numbers>
 #include <stdexcept>
@@ -18,6 +16,7 @@
 #include "end_effector/topics.h"
 #include "extension/extension.h"
 #include "extension/topics.h"
+#include "main_processor/testing/node_binary_test_support.h"
 #include "shoulder/shoulder.h"
 #include "shoulder/topics.h"
 #include "superstructure/topics.h"
@@ -59,28 +58,10 @@ std::string ConfigPath() {
   return talos::testing::RunfileFromEnv("TALOS_TEST_CONFIG");
 }
 
-struct NodeRunResult {
-  int status{0};
-  std::string output;
-};
+using NodeRunResult = robot_testing::NodeRunResult;
 
-NodeRunResult RunNode(std::string_view args) {
-  const std::string bin = talos::testing::RunfileFromEnv("TALOS_TEST_NODE");
-  const std::string cmd = "'" + bin + "' " + std::string{args} + " --config '" +
-                          ConfigPath() + "' 2>&1";
-  FILE* pipe = ::popen(cmd.c_str(), "r");
-  if (pipe == nullptr) {
-    throw std::runtime_error("popen failed");
-  }
-  NodeRunResult result;
-  constexpr std::size_t kChunkBytes = 4096;
-  char buf[kChunkBytes];
-  while (const std::size_t n = std::fread(buf, 1, sizeof buf, pipe)) {
-    result.output.append(buf, n);
-  }
-  const int raw = ::pclose(pipe);
-  result.status = WIFEXITED(raw) ? WEXITSTATUS(raw) : -1;
-  return result;
+NodeRunResult RunNode(std::initializer_list<std::string_view> args) {
+  return robot_testing::RunNodeFromEnv(args);
 }
 
 class SuperstructureTest : public ::testing::Test {
@@ -981,17 +962,16 @@ piece_debounce_s = 0.10
 }
 
 TEST(SuperstructureBinary, DescribeAndReplay) {
-  const NodeRunResult desc = RunNode("--describe");
+  const NodeRunResult desc = RunNode({"--describe"});
   EXPECT_EQ(desc.status, 0) << desc.output;
   EXPECT_NE(desc.output.find("/superstructure/state"), std::string::npos);
 
-  const char* tmp = std::getenv("TEST_TMPDIR");
   const std::string log =
-      std::string{tmp != nullptr ? tmp : "/tmp"} + "/superstructure_test.tlog";
+      robot_testing::TestTempPath("superstructure_test.tlog").string();
   const NodeRunResult sim_run =
-      RunNode("--sim --duration-s 1 --log '" + log + "'");
+      RunNode({"--sim", "--duration-s", "1", "--log", log});
   ASSERT_EQ(sim_run.status, 0) << sim_run.output;
-  const NodeRunResult replay = RunNode("--replay '" + log + "'");
+  const NodeRunResult replay = RunNode({"--replay", log});
   EXPECT_EQ(replay.status, 0) << replay.output;
   EXPECT_NE(replay.output.find("diverged=0 clean_exit=1"), std::string::npos)
       << replay.output;

@@ -1,6 +1,5 @@
 #include <gmock/gmock.h>
 #include <gtest/gtest.h>
-#include <sys/mman.h>
 
 #include <chrono>
 #include <cmath>
@@ -26,7 +25,7 @@ using namespace std::chrono_literals;
 namespace ds = talos::driver_station;
 
 using frc::autonomous::kProgressObject;
-using frc::autonomous::ProgressShmName;
+using frc::autonomous::UnlinkProgressShm;
 using superstructure::ManipulatorCmd;
 using superstructure::SuperstructureGoal;
 using ::testing::ElementsAre;
@@ -364,7 +363,7 @@ TEST_F(AutonomousTest, ScoreCoralFinishesEarlyAfterClearTail) {
 // so score_algae_barge ignores !has_algae() and runs the full eject_duration_us
 // rather than cutting off early at eject_tail_us or processor_eject_tail_us.
 TEST(AutonomousBargeScoreTest, ScoreAlgaeBargeRunsFullEjectDuration) {
-  ::shm_unlink(ProgressShmName(kProgressObject).c_str());
+  UnlinkProgressShm(kProgressObject);
   const std::string toml = R"(
 [robot]
 name = "barge_score_test"
@@ -729,7 +728,7 @@ TEST_F(AutonomousTest, GroundCoralCycleKnocksOverThenIntakesFromTheMark) {
 // REQ-SAFE-33
 TEST(AutonomousLifecycleTest, RestartInSameMatchResumesEjectWithoutRefiring) {
   talos::testing::ScopedTempDir output;
-  ::shm_unlink(ProgressShmName(kProgressObject).c_str());
+  UnlinkProgressShm(kProgressObject);
   {
     Life first{output.path(), "1"};
     first.Mode(0, 14);
@@ -772,7 +771,7 @@ TEST(AutonomousLifecycleTest, RestartInSameMatchResumesEjectWithoutRefiring) {
 double ProbeMpccStartSpeedMps(
     int ticks,
     const std::function<void(talos::testing::Sim&, int)>& publish_super) {
-  ::shm_unlink(ProgressShmName(kProgressObject).c_str());
+  UnlinkProgressShm(kProgressObject);
   talos::testing::Sim sim{Runfile("TALOS_TEST_CONFIG")};
   sim.add<Autonomous>("autonomous");
   talos::testing::SimHardware hw{sim};
