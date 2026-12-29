@@ -8,6 +8,7 @@ load(":robot_physics_sim_manifest.bzl", PHYSICS_CONFIG_FILES = "CONFIG_FILES", P
 package(default_visibility = ["//visibility:public"])
 
 exports_files([
+    "auto_actions.json",
     "robot.toml",
     "robot_field.toml",
     "robot_physics_sim.toml",

@@ -1,0 +1,325 @@
+{
+  "schema_version": 1,
+  "actions": [
+    {
+      "default_timeout_s": 0.0,
+      "kind": "cpp",
+      "name": "hold_algae_l2",
+      "requirements": [
+        "superstructure"
+      ],
+      "subsystem": "superstructure",
+      "summary": "Hold Algae at ALGAE_REEF_L2 during parallel drive"
+    },
+    {
+      "default_timeout_s": 0.0,
+      "kind": "cpp",
+      "name": "hold_algae_l3",
+      "requirements": [
+        "superstructure"
+      ],
+      "subsystem": "superstructure",
+      "summary": "Hold Algae at ALGAE_REEF_L3 during parallel drive"
+    },
+    {
+      "default_timeout_s": 0.0,
+      "kind": "cpp",
+      "name": "hold_coral_ground",
+      "requirements": [
+        "superstructure"
+      ],
+      "subsystem": "superstructure",
+      "summary": "Hold a Coral with the claw still at the floor"
+    },
+    {
+      "default_timeout_s": 0.0,
+      "kind": "cpp",
+      "name": "hold_stow",
+      "requirements": [
+        "superstructure"
+      ],
+      "subsystem": "superstructure",
+      "summary": "Hold superstructure in STOW during parallel drive"
+    },
+    {
+      "default_timeout_s": 0.0,
+      "kind": "cpp",
+      "name": "intake_coral_ground",
+      "requirements": [
+        "superstructure"
+      ],
+      "subsystem": "superstructure",
+      "summary": "Intake Coral from floor until detected"
+    },
+    {
+      "default_timeout_s": 0.0,
+      "kind": "cpp",
+      "name": "intake_coral_station",
+      "requirements": [
+        "superstructure"
+      ],
+      "subsystem": "superstructure",
+      "summary": "Intake Coral from Coral Station until detected"
+    },
+    {
+      "default_timeout_s": 0.0,
+      "kind": "cpp",
+      "name": "prepare_algae_barge",
+      "requirements": [
+        "superstructure"
+      ],
+      "subsystem": "superstructure",
+      "summary": "Move superstructure to ALGAE_BARGE during parallel drive"
+    },
+    {
+      "default_timeout_s": 0.0,
+      "kind": "cpp",
+      "name": "prepare_algae_l2",
+      "requirements": [
+        "superstructure"
+      ],
+      "subsystem": "superstructure",
+      "summary": "Move to ALGAE_REEF_L2 and spin Algae intake during parallel drive"
+    },
+    {
+      "default_timeout_s": 0.0,
+      "kind": "cpp",
+      "name": "prepare_algae_l3",
+      "requirements": [
+        "superstructure"
+      ],
+      "subsystem": "superstructure",
+      "summary": "Move to ALGAE_REEF_L3 and spin Algae intake during parallel drive"
+    },
+    {
+      "default_timeout_s": 0.0,
+      "kind": "cpp",
+      "name": "prepare_algae_processor",
+      "requirements": [
+        "superstructure"
+      ],
+      "subsystem": "superstructure",
+      "summary": "Move superstructure to ALGAE_PROCESSOR during parallel drive"
+    },
+    {
+      "default_timeout_s": 0.0,
+      "kind": "cpp",
+      "name": "prepare_coral_ground",
+      "requirements": [
+        "superstructure"
+      ],
+      "subsystem": "superstructure",
+      "summary": "Lower arm to floor Coral intake during parallel drive"
+    },
+    {
+      "default_timeout_s": 0.0,
+      "kind": "cpp",
+      "name": "prepare_coral_l1",
+      "requirements": [
+        "superstructure"
+      ],
+      "subsystem": "superstructure",
+      "summary": "Move superstructure to CORAL_L1 during parallel drive"
+    },
+    {
+      "default_timeout_s": 0.0,
+      "kind": "cpp",
+      "name": "prepare_coral_l2",
+      "requirements": [
+        "superstructure"
+      ],
+      "subsystem": "superstructure",
+      "summary": "Move superstructure to CORAL_L2 during parallel drive"
+    },
+    {
+      "default_timeout_s": 0.0,
+      "kind": "cpp",
+      "name": "prepare_coral_l3",
+      "requirements": [
+        "superstructure"
+      ],
+      "subsystem": "superstructure",
+      "summary": "Move superstructure to CORAL_L3 during parallel drive"
+    },
+    {
+      "default_timeout_s": 0.0,
+      "kind": "cpp",
+      "name": "prepare_coral_l4",
+      "requirements": [
+        "superstructure"
+      ],
+      "subsystem": "superstructure",
+      "summary": "Move superstructure to CORAL_L4 during parallel drive"
+    },
+    {
+      "default_timeout_s": 0.0,
+      "kind": "cpp",
+      "name": "prepare_coral_station",
+      "requirements": [
+        "superstructure"
+      ],
+      "subsystem": "superstructure",
+      "summary": "Move to CORAL_STATION and spin Coral intake during parallel drive"
+    },
+    {
+      "default_timeout_s": 0.0,
+      "kind": "cpp",
+      "name": "prepare_mark_punch",
+      "requirements": [
+        "superstructure"
+      ],
+      "subsystem": "superstructure",
+      "summary": "Raise claw to knock over a Coral on its mark"
+    },
+    {
+      "default_timeout_s": 0.0,
+      "kind": "cpp",
+      "name": "release_coral_l4",
+      "requirements": [
+        "superstructure"
+      ],
+      "subsystem": "superstructure",
+      "summary": "Keep ejecting at CORAL_L4 while backing off the branch"
+    },
+    {
+      "default_timeout_s": 0.0,
+      "kind": "cpp",
+      "name": "score_algae_barge",
+      "requirements": [
+        "superstructure"
+      ],
+      "subsystem": "superstructure",
+      "summary": "Settle at ALGAE_BARGE and eject Algae"
+    },
+    {
+      "default_timeout_s": 0.0,
+      "kind": "cpp",
+      "name": "score_algae_processor",
+      "requirements": [
+        "superstructure"
+      ],
+      "subsystem": "superstructure",
+      "summary": "Settle at ALGAE_PROCESSOR and eject Algae"
+    },
+    {
+      "default_timeout_s": 0.0,
+      "kind": "cpp",
+      "name": "score_coral_l1",
+      "requirements": [
+        "superstructure"
+      ],
+      "subsystem": "superstructure",
+      "summary": "Settle at CORAL_L1 and eject Coral"
+    },
+    {
+      "default_timeout_s": 0.0,
+      "kind": "cpp",
+      "name": "score_coral_l2",
+      "requirements": [
+        "superstructure"
+      ],
+      "subsystem": "superstructure",
+      "summary": "Settle at CORAL_L2 and sleeve Coral onto L2 pipe"
+    },
+    {
+      "default_timeout_s": 0.0,
+      "kind": "cpp",
+      "name": "score_coral_l3",
+      "requirements": [
+        "superstructure"
+      ],
+      "subsystem": "superstructure",
+      "summary": "Settle at CORAL_L3 and sleeve Coral onto L3 pipe"
+    },
+    {
+      "default_timeout_s": 0.0,
+      "kind": "cpp",
+      "name": "score_coral_l4",
+      "requirements": [
+        "superstructure"
+      ],
+      "subsystem": "superstructure",
+      "summary": "Settle at CORAL_L4 and sleeve Coral onto L4 pipe"
+    },
+    {
+      "default_timeout_s": 0.0,
+      "kind": "cpp",
+      "name": "settle_algae_l2",
+      "requirements": [
+        "superstructure"
+      ],
+      "subsystem": "superstructure",
+      "summary": "Move superstructure to ALGAE_REEF_L2 and wait until settled"
+    },
+    {
+      "default_timeout_s": 0.0,
+      "kind": "cpp",
+      "name": "settle_algae_l3",
+      "requirements": [
+        "superstructure"
+      ],
+      "subsystem": "superstructure",
+      "summary": "Move superstructure to ALGAE_REEF_L3 and wait until settled"
+    },
+    {
+      "default_timeout_s": 0.0,
+      "kind": "cpp",
+      "name": "settle_coral_l2",
+      "requirements": [
+        "superstructure"
+      ],
+      "subsystem": "superstructure",
+      "summary": "Move superstructure to CORAL_L2 and wait until settled"
+    },
+    {
+      "default_timeout_s": 0.0,
+      "kind": "cpp",
+      "name": "settle_coral_l3",
+      "requirements": [
+        "superstructure"
+      ],
+      "subsystem": "superstructure",
+      "summary": "Move superstructure to CORAL_L3 and wait until settled"
+    },
+    {
+      "default_timeout_s": 0.0,
+      "kind": "cpp",
+      "name": "settle_coral_l4",
+      "requirements": [
+        "superstructure"
+      ],
+      "subsystem": "superstructure",
+      "summary": "Move superstructure to CORAL_L4 and wait until settled"
+    },
+    {
+      "default_timeout_s": 0.0,
+      "kind": "cpp",
+      "name": "stow",
+      "requirements": [
+        "superstructure"
+      ],
+      "subsystem": "superstructure",
+      "summary": "Move superstructure to STOW and wait until settled"
+    },
+    {
+      "default_timeout_s": 0.0,
+      "kind": "cpp",
+      "name": "strip_algae_l2",
+      "requirements": [
+        "superstructure"
+      ],
+      "subsystem": "superstructure",
+      "summary": "Strip Algae from Reef L2 pipes until detected"
+    },
+    {
+      "default_timeout_s": 0.0,
+      "kind": "cpp",
+      "name": "strip_algae_l3",
+      "requirements": [
+        "superstructure"
+      ],
+      "subsystem": "superstructure",
+      "summary": "Strip Algae from Reef L3 pipes until detected"
+    }
+  ]
+}

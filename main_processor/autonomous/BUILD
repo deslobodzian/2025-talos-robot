@@ -80,13 +80,18 @@ cc_test(
     name = "autonomous_test",
     size = "small",
     srcs = ["autonomous_test.cc"],
-    data = _COMMON_TEST_DATA + [":node"],
+    data = _COMMON_TEST_DATA + [
+        ":node",
+        "//main_processor/configuration:auto_actions.json",
+    ],
     env = {
+        "TALOS_TEST_ACTIONS": "$(rlocationpath //main_processor/configuration:auto_actions.json)",
         "TALOS_TEST_CONFIG": "$(rlocationpath //main_processor/configuration:robot.toml)",
         "TALOS_TEST_NODE": "$(rlocationpath :node)",
     },
     deps = _COMMON_TEST_DEPS + [
         "//main_processor/testing:node_binary_test_support",
+        "@nlohmann_json//:json",
         "@talos//frc/autonomous:progress",
         "@talos//talOS/configuration",
         "@talos//talOS/node:allocation_probe",

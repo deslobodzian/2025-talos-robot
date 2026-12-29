@@ -36,6 +36,11 @@ class Autonomous final : private RobotContext {
  public:
   explicit Autonomous(talos::Node& node);
 
+  // Every action a routine may name, for exporting to Studio Auto.
+  const frc::autonomous::ActionRegistry& actions() const noexcept {
+    return auto_.actions();
+  }
+
   void update();
 
  private:

@@ -5,6 +5,7 @@
 #include <chrono>
 #include <cmath>
 #include <limits>
+#include <nlohmann/json.hpp>
 #include <numbers>
 #include <stdexcept>
 #include <string>
@@ -37,6 +38,17 @@ TEST(AutonomousBinaryTest, DescribeIncludesStateAndTargetLanes) {
   EXPECT_NE(res.output.find("/autonomous/state"), std::string::npos);
   EXPECT_NE(res.output.find("/superstructure/target/auto"), std::string::npos);
   EXPECT_NE(res.output.find("/drivetrain/target/auto"), std::string::npos);
+}
+
+// Studio Auto reads the actions from auto_actions.json, so an action added in
+// C++ and not there shows as unregistered. On a failure, copy the printed list
+// into main_processor/configuration/auto_actions.json. REQ-DEV-39
+TEST_F(AutonomousTest, ActionListForStudioAutoMatchesTheRegistry) {
+  const nlohmann::json listed = nlohmann::json::parse(
+      talos::testing::ReadTextFile(Runfile("TALOS_TEST_ACTIONS")));
+  const nlohmann::json registered =
+      nlohmann::json::parse(coordinator.actions().ExportManifestJson());
+  EXPECT_TRUE(listed == registered) << registered.dump(/*indent=*/2);
 }
 
 // REQ-RT-06
