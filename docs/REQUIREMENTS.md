@@ -30,7 +30,7 @@ talOS framework rows (defined in [talos/docs/REQUIREMENTS.md](../talos/docs/REQU
 | `REQ-R1` | Initialize `/home/deslo/Documents/2025-robot` on local `main`, pin `talos/` and `vision/` submodules, mirror Bazel/lint/pin harness (`REQ-DEV-30` in talOS). |
 | `REQ-R2` | Author `reefscape_2025` official FE-2025 MuJoCo 3.17.0 field, GLB, 22 AprilTags, hollow 12-stave PVC Coral & Algae game pieces, and `Reefscape2025Rules` (`REQ-DEV-38`, `REQ-DEV-62`, `REQ-DEV-58`). |
 | `REQ-R3` | Implement Team 2910 "Spectre" SDS MK5 swerve + 3-DOF pivoting 2-stage telescoping arm (`shoulder`, `extension`, `wrist`) + three-motor, four-CANrange Coral/Algae `end_effector`, moving pieces by simulated contact alone, + `superstructure` + `theia` AprilTag vision (`REQ-SAFE-34`, `REQ-SAFE-50`, `REQ-CONTRACT-27`, `REQ-CONTRACT-47`, `REQ-DEV-11`, `REQ-DEV-27`, `REQ-DEV-28`, and talOS `REQ-RT-06`). |
-| `REQ-R4` | Full Studio bridge + `//studio:web_dist` (`PCS2` dual Coral/Algae, `field.glb`, `robot.glb`, `/api/auto`, `dashboard.toml`), autonomous routines, `sim_tester` / `sim_acceptance_test` C1–C5 across T0/T1, and `./robot sim` (`REQ-SAFE-33`, and talOS `REQ-DEV-43`, `REQ-SAFE-49`). |
+| `REQ-R4` | Full Studio bridge + `//studio:web_dist` (`PCS2` dual Coral/Algae, `field.glb`, `robot.glb`, `/api/auto`, `dashboard.toml`), autonomous routines, `sim_tester` / `sim_acceptance_test` C1–C5 across T0/T1, and `robot sim` (`REQ-SAFE-33`, and talOS `REQ-DEV-43`, `REQ-SAFE-49`). |
 
 ## Catalogue
 

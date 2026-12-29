@@ -14,17 +14,17 @@ commands and paths as follows here:
 - talOS's commands name its own robots (`bench/main_processor/...`,
   `examples/...`); this robot's packages live under `main_processor/...`.
   talOS keeps no copy of this robot.
-- `./sim.sh` is talOS's; here simulation is `./robot sim` / `bazel run //:sim -- ...`
-  and Studio Auto is `bash tools/studio_auto.sh`.
-  Local lint and pre-push scripts are `bash tools/source_lints.sh` and
-  `bash prepush.sh` (`bash prepush.sh --install`); talOS's tools are
-  `talos/tools/...` or `bazel run @talos//tools:<name>`;
+- Simulation is `robot sim` / `bazel run //:sim -- ...` and Studio Auto is
+  `robot auto`. Developer setup is `robot setup` (`python3 talos/tools/setup.py`
+  before the CLI is installed). Local lint and pre-push checks run via
+  `robot lint` and `robot prepush` (`robot prepush --install`); talOS's tools
+  are `talos/tools/...` or `bazel run @talos//tools:<name>`;
   `bazel run @talos//tools:new_subsystem -- <name> --lang cpp|py` adds a
   subsystem here.
 - The build flags and lane configs (`fast`, `dev`, `heavy`, `integration`,
   `e2e`, `perf`, `ci`, `ci_macos`, `no_e2e`, `asan`, `tsan`, `release`) are
   talOS's `talos/talos.bazelrc`, which `.bazelrc` imports. The local no-Bazel
-  source and commissioning lints wrapped in `bash tools/source_lints.sh` run:
+  source and commissioning lints wrapped in `robot lint` run:
   - `talos/tools/check_layers.py --source-only --root .`
   - `talos/tools/check_links.py --root .`
   - `talos/tools/lint_test_time.py --root . --allowlist tools/lint_test_time_allowlist.txt`

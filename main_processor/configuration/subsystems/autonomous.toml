@@ -50,7 +50,7 @@ spinup_timeout_s = 3.5
 collect_timeout_s = 4.5
 drive_timeout_s = 10.0
 
-# The long drives, drawn and timed in Studio Auto (tools/studio_auto.sh) for Blue, like
+# The long drives, drawn and timed in Studio Auto (`robot auto`) for Blue, like
 # the poses. Their event markers move the arm on the way. Each keeps the bumpers 0.2 m
 # from the Reef as it rounds the corner, and:
 # - reef_a_*: starts straight back, for a raised claw dragged sideways hooks on the

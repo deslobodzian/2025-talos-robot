@@ -14,7 +14,7 @@ studio_webroot(
 
 # `bazel run //:sim -- [launcher arguments]` runs the robot on the 2025 REEFSCAPE
 # MuJoCo field (`//main_processor/simulation/reefscape_2025:sim_gateway`), e.g.
-# `./robot sim` serves Studio on http://100.105.58.37:5800 and /drive.
+# `robot sim` serves Studio on http://100.105.58.37:5800 and /drive.
 talos_sim(
     name = "sim",
     config = "//main_processor/configuration:robot_physics_sim.toml",

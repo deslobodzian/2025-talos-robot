@@ -2,9 +2,6 @@
 import %workspace%/talos/talos.bazelrc
 
 # A deployable bundle: `bazel build --config=release //main_processor:robot_bundle`
-# records this repository's revision and dirty flag in bundle_manifest.toml.
-# Per-OS lines rather than `build:release` because Bazel expands `build:<os>`
-# before explicit `--config=release`.
-build:linux --workspace_status_command=talos/tools/workspace_status.sh
-build:macos --workspace_status_command=talos/tools/workspace_status.sh
-build:windows --workspace_status_command=talos/tools/workspace_status.cmd
+# records this repository's revision and dirty flag in bundle_manifest.toml via
+# the cross-platform `talos-workspace-status` CLI.
+build:release --workspace_status_command=talos-workspace-status
