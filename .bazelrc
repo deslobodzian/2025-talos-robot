@@ -1,6 +1,11 @@
 # talOS's build flags, from the talos/ submodule MODULE.bazel's local_path_override names.
 import %workspace%/talos/talos.bazelrc
 
+# Share compiled artifacts across robot repositories, branches, and worktrees
+# (matches talOS's shared disk cache; explicit --disk_cache and ~/.bazelrc win).
+build --disk_cache=~/.cache/talos-bazel-disk
+build --experimental_disk_cache_gc_max_size=40G
+
 # A deployable bundle: `bazel build --config=release //main_processor:robot_bundle`
 # records this repository's revision and dirty flag in bundle_manifest.toml via
 # the cross-platform `talos-workspace-status` CLI.

@@ -77,3 +77,15 @@ studio_web(
     name = "studio_web",
     path = "talos/bazel-bin/studio/dist",
 )
+
+# Prebuilt -O3/-O2 Theia talOS server binaries from deslobodzian/theia Releases
+# so students skip compiling ~208 @vision / @gpu_apriltags / Metal targets.
+theia_prebuilt = use_repo_rule("//:tools/theia_prebuilt.bzl", "theia_prebuilt")
+
+theia_prebuilt(
+    name = "theia_prebuilt",
+    commit = "f22c5a7b8f6c",
+    sha256_darwin_arm64 = "8d68ff619a76a8cc5c6571030a09e33b22c8283efab102fc7dc7ebae6d7f3d59",
+    sha256_linux_x86_64 = "c783df7badd0558d1b5709a871710ef17bd2d1d83d5b99480606d1cc17d00263",
+    sha256_windows_x86_64 = "c1c272829430c1c5d58cb45e3bea3c8e6a1198070d5ab0e864fe5c2bba43075a",
+)

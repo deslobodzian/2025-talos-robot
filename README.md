@@ -30,12 +30,14 @@ python talos\tools\setup.py
 `--no-studio` (skip Node/pnpm checks). Reboot once on Windows if Developer Mode
 was newly enabled.
 
-Build Studio's static web bundle inside the `talos/` submodule so
-`//:studio_webroot` carries `/` and `/drive`:
+### Fast Student Builds (Prebuilt Web UI & Theia Binary)
 
-```sh
-(cd talos && bazel build //studio:web_dist)
-```
+No manual Node/pnpm build or local Theia C++ compilation is required:
+
+- **Shared Bazel disk cache**: `.bazelrc` enables `~/.cache/talos-bazel-disk` (40 GB) across robot repos, branches, and worktrees.
+- **Prebuilt Studio & Theia web UIs**: `robot sim` and `robot deploy` automatically fetch SHA-256-verified web bundles from GitHub Releases into `~/.cache/talos-web/` (falling back to local builds only if offline or editing web sources).
+- **Prebuilt `-O3` Theia binary**: `//main_processor/vision:vision` downloads the SHA-256-verified `deslobodzian/theia` release binary (`theia-binaries`) by default, skipping ~208 `@vision`/`@gpu_apriltags`/Metal targets during local dev and simulation.
+- **Optimization tiers**: `robot sim` and `bazel test --config=fast //...` compile C++ at `-O1` (MuJoCo C at `-O2`) for quick iteration (`robot sim --opt` for `-O3` sim). `robot deploy` always compiles full **`-O3`** (`--config=release`).
 
 ## Build, test, and deploy
 
@@ -105,9 +107,33 @@ or `bazel-bin\main_processor\simulation\reefscape_2025\stepped_sim.exe --config 
 It has no Studio view, and it does not check processes, network or timing, so
 finish with `robot sim`.
 
-## Moving the talOS pin
+## Developing `talOS` or `theia` Locally
 
-Commit and push general `talos` changes in the
-[talOS repository](https://github.com/deslobodzian/talOS) first,
-then update the `talos/` submodule commit here, rebuild
-`(cd talos && bazel build //studio:web_dist)`, and run `bazel test --config=fast //:talos_pin_test //:robot_pin_test`.
+You can point `2025-talos-robot` at a local `talOS` or `theia` checkout without editing `MODULE.bazel`:
+
+- **Local `talOS` checkout**:
+  ```sh
+  bazel test --override_module=talos=/path/to/talOS //...
+  bazel run  --override_module=talos=/path/to/talOS //:sim -- --start-studio-bridge
+  ```
+  For local Studio web edits inside `talos/`, run `(cd talos && bazel build //studio:web_dist)` — `studio_web` prefers a matching local build over the prebuilt cache (or set `TALOS_NO_PREBUILT_WEB=1`).
+
+- **Local `theia` C++ / web changes**:
+  Pass `--//main_processor/vision:from_source` to compile Theia from the `vision/` submodule instead of using the prebuilt binary, or combine with `--override_module` to point at a standalone `theia` checkout:
+  ```sh
+  # Build from the 2025-talos-robot/vision submodule:
+  bazel run --//main_processor/vision:from_source //:sim -- --start-studio-bridge
+
+  # Or point at a standalone local theia repo:
+  bazel run \
+    --//main_processor/vision:from_source \
+    --override_module=vision=/path/to/theia \
+    --override_module=talos_vision=/path/to/theia/adapters/talos \
+    --override_module=gpu_apriltags=/path/to/theia/third_party/gpu-apriltags \
+    //:sim -- --start-studio-bridge
+  ```
+  Edits under `vision/web/` automatically miss the published web stamp and fall back to `pnpm build` (or run `(cd vision/web && pnpm build)` / set `TALOS_NO_PREBUILT_WEB=1`).
+
+## Moving the `talOS` / `theia` Pin
+
+Commit and push changes in [`deslobodzian/talOS`](https://github.com/deslobodzian/talOS) or [`deslobodzian/theia`](https://github.com/deslobodzian/theia) `main` first (so GitHub Actions publishes the matching `studio-web`, `theia-web`, and `theia-binaries` release assets), update the `talos/` or `vision/` submodule commit here (plus `theia_prebuilt(...)` in `MODULE.bazel` for new Theia C++ releases), and run `bazel test --config=fast //:talos_pin_test //:robot_pin_test`.
