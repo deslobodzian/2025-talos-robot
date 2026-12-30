@@ -12,7 +12,7 @@ fail-closed by SHA-256 on download.
 load("@talos//talOS/build:contract.bzl", "TalosNodeInfo")
 
 _URL_TEMPLATE = (
-    "https://github.com/deslobodzian/theia/releases/download/theia-binaries/" +
+    "https://github.com/deslobodzian/theia/releases/download/theia-talos-{commit}/" +
     "theia-talos-{commit}-{plat}.tar.gz"
 )
 

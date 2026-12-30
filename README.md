@@ -36,7 +36,7 @@ No manual Node/pnpm build or local Theia C++ compilation is required:
 
 - **Shared Bazel disk cache**: `.bazelrc` enables `~/.cache/talos-bazel-disk` (40 GB) across robot repos, branches, and worktrees.
 - **Prebuilt Studio & Theia web UIs**: `robot sim` and `robot deploy` automatically fetch SHA-256-verified web bundles from GitHub Releases into `~/.cache/talos-web/` (falling back to local builds only if offline or editing web sources).
-- **Prebuilt `-O3` Theia binary**: `//main_processor/vision:vision` downloads the SHA-256-verified `deslobodzian/theia` release binary (`theia-binaries`) by default, skipping ~208 `@vision`/`@gpu_apriltags`/Metal targets during local dev and simulation.
+- **Prebuilt `-O3` Theia binary**: `//main_processor/vision:vision` downloads the SHA-256-verified `deslobodzian/theia` release binary (`theia-talos-<commit>`) by default, skipping ~208 `@vision`/`@gpu_apriltags`/Metal targets during local dev and simulation.
 - **Optimization tiers**: `robot sim` and `bazel test --config=fast //...` compile C++ at `-O1` (MuJoCo C at `-O2`) for quick iteration (`robot sim --opt` for `-O3` sim). `robot deploy` always compiles full **`-O3`** (`--config=release`).
 
 ## Build, test, and deploy
@@ -136,4 +136,4 @@ You can point `2025-talos-robot` at a local `talOS` or `theia` checkout without 
 
 ## Moving the `talOS` / `theia` Pin
 
-Commit and push changes in [`deslobodzian/talOS`](https://github.com/deslobodzian/talOS) or [`deslobodzian/theia`](https://github.com/deslobodzian/theia) `main` first (so GitHub Actions publishes the matching `studio-web`, `theia-web`, and `theia-binaries` release assets), update the `talos/` or `vision/` submodule commit here (plus `theia_prebuilt(...)` in `MODULE.bazel` for new Theia C++ releases), and run `bazel test --config=fast //:talos_pin_test //:robot_pin_test`.
+Commit and push changes in [`deslobodzian/talOS`](https://github.com/deslobodzian/talOS) or [`deslobodzian/theia`](https://github.com/deslobodzian/theia) `main` first (so GitHub Actions publishes the matching `studio-web`, `theia-web`, and `theia-talos-<commit>` release assets), update the `talos/` or `vision/` submodule commit here (plus `theia_prebuilt(...)` in `MODULE.bazel` for new Theia C++ releases), and run `bazel test --config=fast //:talos_pin_test //:robot_pin_test`.
